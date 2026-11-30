@@ -202,3 +202,24 @@ the heading wraps, the message box shows a scrollbar and its placeholder and foo
 | R-009.2 | A better layout for a phone in general | one column; the conversations list lies over the chat; the phone's Back button closes what is open; smaller welcome, a one-line message box and footer; what a mouse reveals by hovering is shown; tables scroll sideways instead of breaking words | D-041 | T-038 |
 
 Desktop layout (760 px and wider): unchanged.
+
+## R-010 · 2026-11-30 · The Studio must not stop — done
+
+Sent from the phone, after the Studio had stopped answering there:
+
+> Why does the background worker stop? Please ensure it doesnt
+
+**Why it stopped.** Since the morning the Studio had been running as a *preview server* of the Claude desktop
+session that built it: a child process of that app, started for looking at the UI during development. At 12:20
+the app ended it (its own record says "was stopped by the app"), about half an hour after this session's last
+turn. Nothing was wrong with Tharavu Labs itself; it was running in a place that is not meant to keep things
+running. **This was my omission:** I had named the risk at the end of the previous turn and asked a question
+about it instead of fixing it, while the user was already relying on the Studio from the phone.
+
+| # | Asked for | Where it is met | Decision | Tested |
+|---|---|---|---|---|
+| R-010.1 | Why it stops | above | — | — |
+| R-010.2 | Ensure it does not | a keeper process of its own, started at sign-in by a scheduled task and again every five minutes; it restarts the server whenever it ends; `stop.cmd` to stop on purpose | D-042 | T-039 |
+
+What still stops it, and is not changed (OPEN_QUESTIONS G-20): the PC switched off or restarted until someone
+signs in to Windows; signing out; `stop.cmd`.

@@ -119,6 +119,14 @@ Order follows dependencies and what the first real use showed ([PERFORMANCE.md](
 | 13.2 | Back button closes layers; welcome, message box and footer sized for a phone; hover-only controls shown on touch; tables scroll instead of breaking words | ☑ |
 | 13.3 | Checked at 375×812 (light, dark) and 1440×900; ledger | ☑ |
 
+## Phase 14 — The Studio keeps running (R-010) ☑
+
+| Step | What | Status |
+|---|---|---|
+| 14.1 | Why it stopped: it ran as a preview server of the Claude app, which ended it | ☑ |
+| 14.2 | `scripts/keeper.py`, `scripts/autostart.py`, the task "Tharavu Labs"; `stop.cmd`, `start.cmd` | ☑ |
+| 14.3 | Proven by ending the server, ending the keeper, and stopping and starting on purpose (T-039) | ☑ |
+
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting
-- ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-19, L-1 … L-3)
+- ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-20, L-1 … L-3)

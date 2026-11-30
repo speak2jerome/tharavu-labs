@@ -23,12 +23,34 @@ does it: its thinking, every command, the code, the output, the tables and the c
 ## Start and stop
 
 Double-click **`start.cmd`** (or run it from a terminal). It starts Docker Desktop if needed, then the server, and
-opens <http://127.0.0.1:8790>.
+opens <http://127.0.0.1:8790>. Run that way, the Studio lives in that window: closing it stops the Studio.
+
+### Keeping it running
+
+To have it run by itself, without a window, from the moment you sign in to Windows, and come back if it ever
+ends, install the background task once:
+
+```powershell
+.venv\Scripts\python.exe scripts\autostart.py
+```
+
+It adds a scheduled task called "Tharavu Labs" for your account (no administrator rights). From then on:
+
+| | |
+|---|---|
+| `start.cmd` | starts it in the background if it is stopped, and opens the browser |
+| `stop.cmd` | stops it and keeps it stopped, also after signing in again, until `start.cmd` |
+| **Stop runtime** in the Studio | frees the GPU (for a game, say) without stopping the Studio; **Start** loads the model again |
+| `.venv\Scripts\python.exe scripts\autostart.py --status` | what Windows knows about the task |
+| `.venv\Scripts\python.exe scripts\autostart.py --remove` | stops it and takes the task out |
+
+It runs while you are signed in to Windows. After a restart of the PC it starts when you sign in. What the
+keeper did is in `state\logs\keeper.log`; the server's own output is in `state\logs\server.log`.
 
 The server loads the model and starts the sandbox by itself (about a minute; the status bar at the bottom of the
 Studio shows progress and then the model, speed and context in use). **Stop runtime** in that bar unloads the
-model and frees the GPU; **Start** loads it again. Press Ctrl+C in the terminal window, or close it, to stop the
-server; that stops the runtime as well.
+model and frees the GPU; **Start** loads it again. Without the background task, press Ctrl+C in the terminal
+window, or close it, to stop the server; that stops the runtime as well.
 
 The model needs most of the GPU's memory. Close games and other GPU-heavy programs first; if a response slows to
 a crawl, see *Troubleshooting*.
@@ -140,8 +162,8 @@ To have results e-mailed, add a connection of type **E-mail (SMTP)** under **Sou
 login, the sender address and the list of addresses it may send to. The password is stored like any other
 credential, and a schedule can only send to addresses on that list.
 
-Schedules run while Tharavu Labs is running. For unattended use put a shortcut to `start.cmd` in your Startup
-folder (Win+R, `shell:startup`). A run missed by less than six hours is made up at the next start.
+Schedules run while Tharavu Labs is running. For unattended use install the background task (*Keeping it
+running*, above). A run missed by less than six hours is made up at the next start.
 
 ## Web lookups
 
@@ -176,8 +198,8 @@ phone. To switch it off: set the setting to **Off**, and remove the forwarder:
 tailscale serve --http=8790 off
 ```
 
-It works while the PC is on and awake, you are signed in to Windows (or Tailscale runs unattended), and Tharavu
-Labs is running. On a phone the Studio is one column: the button at the top left lists your conversations, the
+It works while the PC is on and awake, you are signed in to Windows, and Tharavu Labs is running (install the
+background task so that it always is: *Keeping it running*). On a phone the Studio is one column: the button at the top left lists your conversations, the
 grid button at the top right opens Files, Data, Sources, Memory, Schedules, Settings and System, and the
 phone's Back button closes them. The browser marks the address "not secure" because it is plain `http`; the
 traffic is encrypted by Tailscale between your devices.
@@ -279,6 +301,7 @@ itself created.
 | It cannot look at images | **System** shows whether the model can see. The vision part is a separate file: `.venv\Scripts\python.exe scripts\get_vision_projector.py`, then Stop runtime → Start. |
 | A scheduled run shows as missed | Tharavu Labs was not running, or the analyst was busy for the whole window. **Run it now** in **Schedules**. |
 | The phone shows "404 page not found" | You opened the Tailscale IP. Open the name shown under **Settings → From your phone or another computer**. |
+| The Studio stopped answering | Look at `state\logs\keeper.log`. If it was started from a window or from another program, it ended with it: install the background task (*Keeping it running*). `scripts\autostart.py --status` shows whether the task is there and whether `stop.cmd` is keeping it stopped. |
 | The phone cannot reach the address at all | Tailscale is off on the phone or on the PC (its tray icon), the PC is asleep, or Tharavu Labs is not running. "This API only answers on localhost" means the setting is Off. |
 | A scheduled e-mail was not sent | The run's line in **Schedules** shows the mail server's answer. Check the channel with **Test** under **Sources**. |
 

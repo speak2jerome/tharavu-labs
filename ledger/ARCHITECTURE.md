@@ -132,6 +132,10 @@ A blocking dialog of Power BI is read and reported in the command's answer inste
 
 ## Runtime
 
+- **Keeper** (D-042): the scheduled task "Tharavu Labs" starts `scripts/keeper.py` at sign-in and every five
+  minutes; the keeper starts da-server and starts it again whenever it ends. Task → keeper → da-server →
+  llama-server, each in a Windows job that closes with its parent, so nothing is orphaned. `stop.cmd` leaves
+  `state/keeper.off`, which keeps it stopped until `start.cmd`.
 - **Model**: llama-server started with the arguments LLMDyno generates for the selected profile. If a server is
   already running with the same model it is used and left running; a different model on the port is an error.
 - **Harness**: the id LLMDyno selected; config files, environment and the per-turn command come from LLMDyno's
@@ -214,6 +218,8 @@ the model, Docker or a database.
 | `decisions/<name>/` | a named decision: its definition, every recorded answer, the trained model, the audit report |
 | `web_cache/`, `look_cache/` | fetched pages (24 h) and image descriptions (by file hash and question) |
 | `logs/web.jsonl`, `logs/agent_calls.jsonl` | every web request and every `da` command the analyst ran |
+| `logs/keeper.log`, `logs/server.log` | when the keeper started and restarted the server; the server's own output |
+| `keeper.off`, `keeper.lock` | stopped on purpose (`stop.cmd`); one keeper at a time |
 
 ## Workspace layout (`H:\Python\Local DA\workspace`, mounted at `/workspace`)
 

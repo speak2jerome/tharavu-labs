@@ -21,6 +21,11 @@ Newest first. Covers files in the project and changes made to the machine.
   An earlier attempt had opened the sign-in page in the browser of another computer (the one the user was
   sitting at), where a web filter blocked it; nothing was changed there and the tab was closed.
 - The setting `remote_access` of Tharavu Labs was changed from `off` to `tailscale` (in `state\settings.json`).
+- A scheduled task **"Tharavu Labs"** was created for the user ADMIN (R-010, D-042; no administrator rights):
+  at sign-in and every five minutes it starts `scripts\keeper.py` without a window, which keeps the Studio
+  running. Remove it with `.venv\Scripts\python.exe scripts\autostart.py --remove`. The Studio now runs under
+  it; before, it ran as a preview server of the Claude app, which ended it at 12:20 while it was in use from
+  the phone. For the tests of T-039 the server and the keeper were killed on purpose, once each.
 - Removed `C:\LocalDA\pbi_probe` (throwaway Power BI projects from the first round's probes).
 - The end-to-end cases wrote test files into `workspace\outputs`, `workspace\pbi` and `workspace\notes` (names
   starting with `uc`), created and removed a schedule, facts, notes and permissions of their own, and changed
@@ -62,9 +67,13 @@ Newest first. Covers files in the project and changes made to the machine.
   (`Composer.tsx`); a chat with nothing in it opens at the top (`Transcript.tsx`); hover-only controls shown on
   touch, thin scrollbars for a mouse only, tables scroll sideways instead of breaking words (`index.css`);
   the layout shrinks for the on-screen keyboard (`index.html`).
+- **Keeping it running** (R-010, D-042): `scripts/keeper.py`, `scripts/autostart.py`, `stop.cmd`; `start.cmd`
+  starts the task when it is installed and only opens the browser when the Studio already runs;
+  `.gitattributes` (batch files keep Windows line endings); `.claude/launch.json` attaches to the running
+  Studio instead of starting one.
 - The file name of the user's own report no longer appears in examples and tests.
 - `.gitignore`: `state/`, `sandbox_home/`, `workspace/*`, environments, build output, logs.
-- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-041, ARCHITECTURE v4, TESTS T-020 onward,
+- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-042, ARCHITECTURE v4, TESTS T-020 onward,
   PERFORMANCE §3–4, OPEN_QUESTIONS, `docs/api.md` (queue, pictures).
 
 ## 2026-11-30 — second round (R-006)

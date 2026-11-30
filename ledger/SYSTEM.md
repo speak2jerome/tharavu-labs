@@ -74,6 +74,7 @@ Added in the second and third round (2026-11-30):
 | `scikit-learn` 1.9.1, `joblib` 1.6.0, `scipy` 1.18.1 | project venv | already present for tests; now runtime dependencies (decision models) |
 | A git repository | the project folder; remote `tharavu-labs` on GitHub (private) | `git init`, `gh repo create` |
 | Tailscale 1.102.2 (was installed; signed in on 2026-11-30, R-008) | machine `jerrys-pc`, `100.105.30.31`, `jerrys-pc.tail4e5f8c.ts.net`; not in unattended mode | `tailscale up`, Google sign-in in Chrome on this PC |
+| Scheduled task "Tharavu Labs" (user ADMIN, least privilege; at sign-in and every 5 minutes) | runs `.venv\Scripts\pythonw.exe scripts\keeper.py`; logs in `state\logs\keeper.log`, `server.log` | `scripts/autostart.py`; remove with `--remove` (R-010, D-042) |
 | A Tailscale forwarder to the Studio | `http://jerrys-pc.tail4e5f8c.ts.net:8790` → `127.0.0.1:8790`, tailnet only | `tailscale serve --bg --http=8790 http://127.0.0.1:8790`; remove with `tailscale serve --http=8790 off` |
 
 Models on disk (2026-11-30): Qwen3.8-27B UD-IQ3_XXS 10.2 GB (in use) with its projector 0.9 GB; Qwen3.6-35B-A3B

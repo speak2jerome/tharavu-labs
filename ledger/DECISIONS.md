@@ -122,6 +122,39 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-042 · The Studio runs under a keeper of its own, started by a scheduled task of the user — accepted
+2026-11-30 · from R-010
+
+The Studio had only ever been started from something that could take it down with it: a terminal window
+(`start.cmd`: closing the window ends it) or the Claude app's preview (which ended it when the session went
+quiet). For a tool that is used from a phone and runs schedules, it has to stand by itself. **Choice:**
+
+1. **A keeper** (`scripts/keeper.py`, run with `pythonw.exe`: no window). It starts the server and starts it
+   again whenever it ends, after 3 s, or with a growing pause (up to two minutes) when the server keeps ending
+   within a minute. It starts Docker Desktop first when Docker is not running, as `start.cmd` did. One keeper
+   at a time (a lock file). When something else already serves the port, it waits instead of fighting.
+2. **A scheduled task of the signed-in user** (`Tharavu Labs`, installed by `scripts/autostart.py`, no
+   administrator rights): at sign-in, and again every five minutes. A keeper that is running makes a second
+   one leave at once, so the repeat only matters when the keeper itself has been ended. No time limit, normal
+   priority (a task's default is below normal, which would slow the model), runs on battery.
+3. **Nothing is left behind.** The server is in a Windows job that closes with the keeper, as the model
+   server is in one that closes with the server (D-023): ending the keeper ends everything under it, and the
+   task then starts a fresh one.
+4. **Stopping on purpose.** `stop.cmd` leaves `state\keeper.off`; the keeper ends the server and exits, and
+   every later start of the task exits at once while the file is there, also after signing in again.
+   `start.cmd` removes the file and starts the task (and without the task installed runs the server in its
+   window, as before). **Stop runtime** in the Studio still frees the GPU without stopping the Studio.
+5. The development preview of the Claude app now attaches to the running Studio instead of starting one.
+
+**Why not a Windows service:** it needs administrator rights and runs outside the user's session, where there
+is no desktop for Power BI Desktop and no access to the vault key, which Windows ties to the user (D-006).
+**Why not a shortcut in the Startup folder:** a window somebody closes, and nothing that starts it again.
+
+**Limits.** It runs while the user is signed in to Windows: after a restart of the PC (Windows Update does
+that) nothing runs until someone signs in (G-20). A chat that is working when the server dies is cut off; it
+is closed as stopped at the next start (T-031) and has to be asked again; waiting messages are lost (G-13).
+Tested: T-039.
+
 ## D-041 · On a phone the Studio is one column: no icon rail, panels full-screen behind one button — accepted
 2026-11-30 · from R-009
 

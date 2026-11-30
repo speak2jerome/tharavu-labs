@@ -34,6 +34,38 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-039 · 2026-11-30 12:38–12:50 · The Studio keeps running (R-010, D-042) — PASS
+The real thing on JERRYS-PC: the task "Tharavu Labs" installed without administrator rights (the sign-in trigger
+was accepted), the Studio running under it, the model loaded.
+
+| What was done | What happened |
+|---|---|
+| Who owns the server | Task Scheduler (`svchost`) → `pythonw keeper.py` → `python run.py` → llama-server; nothing of it under the Claude app or a terminal. No window (window handle 0 on every process). Priority Normal on all of them, llama-server included |
+| **The server killed** (`Stop-Process -Force`, 12:39:05) | llama-server gone with it within 1.5 s; the keeper started a new server: answering after **10 s**, model loaded after **21 s**; the phone address answered |
+| **The keeper killed with everything under it** (`taskkill /T /F`, 12:44:42, 18 s before the task's five-minute repeat) | no process left after 1.5 s; the task started a new keeper at 12:45:01: answering **24 s** after the kill, model loaded after **34 s** (worst case five minutes more, when the kill falls just after a repeat); the phone address answered |
+| **`stop.cmd`** | stopped in 4 s; keeper, server and llama-server gone; video memory back to 1.1 GB; `state\keeper.off` present |
+| The task fired while stopped on purpose (`schtasks /run`, what also happens at sign-in) | nothing started |
+| **`start.cmd`** | the file removed, the task started, "Running" after 7 s, model loaded after 18 s |
+| `start.cmd` again while it runs | "Tharavu Labs is already running", nothing started twice |
+| Through `http://jerrys-pc.tail4e5f8c.ts.net:8790` after all of it | page 200, `/api/sessions` 200 |
+
+**Found and fixed on the way:** the two batch files waited with `timeout`, which refuses to run where there is no
+console to read a key from ("Input redirection is not supported") and so did not wait at all when started from
+another program; they wait with `ping` now, and the stop/start rows above are from the corrected files.
+
+**Automated**, `tests/test_keeper.py` (6, no real processes): a server that ends is started again until stop is
+asked; one that keeps ending at once is retried with pauses of 6, 12, 24, 48, 96, 120, 120 … seconds; stopped on
+purpose stays stopped and leaves no trace; a second keeper leaves; a port served by something else is left alone;
+the task definition is the user's own, repeats every five minutes, has no time limit, runs at normal priority,
+on battery, without a window.
+
+The user's chat from the phone (a dataset analysed, 16 commands, done in 135 s) had finished at 11:50, half an
+hour before the Studio was taken down at 12:20: nothing of it was lost.
+
+**Not tested:** a real sign-out and sign-in, and a restart of Windows (the task's sign-in trigger is registered
+and shown by Windows; it has not fired yet); the keeper starting Docker Desktop when Docker is down (the same
+commands as `start.cmd`, T-031, but not run from the keeper); many days of running (log rotation at 8 MB).
+
 ### T-038 · 2026-11-30 · The Studio at a phone's width (R-009, D-041) — PASS in emulation; not seen on the phone yet
 The built UI against the real backend, in the browser pane at 375×812 with touch emulation, light and dark.
 

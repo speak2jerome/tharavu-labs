@@ -1,0 +1,2 @@
+# Windows batch files need Windows line endings whatever the checkout settings are
+*.cmd text eol=crlf
