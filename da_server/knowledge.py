@@ -84,6 +84,38 @@ def _ref(conn: str, schema: str | None, name: str) -> str:
     return ".".join(p for p in (conn, schema, name) if p)
 
 
+# What is known about a *source* is the same in every workspace. What is known about a workspace's own tables
+# (files.*, cache.*) is not: two workspaces can each have a `files.sales`. Those are stored under a key that
+# carries the workspace ("files@<id>"; the main workspace keeps the plain name, so nothing stored earlier moves).
+LOCAL = ("files", "cache")
+
+
+def _ws() -> str:
+    from . import workspaces
+    wid = workspaces.current_id()
+    return "" if wid == workspaces.MAIN else "@" + wid
+
+
+def _conn_key(conn: str) -> str:
+    return conn + _ws() if conn in LOCAL else conn
+
+
+def _ref_key(ref: str) -> str:
+    head, dot, rest = ref.partition(".")
+    return (head + _ws() + dot + rest).lower() if head.lower() in LOCAL else ref.lower()
+
+
+def _mine(key: str) -> bool:
+    """Is a stored connection or reference visible from the current workspace?"""
+    base, at, wid = key.split(".", 1)[0].partition("@")
+    return base not in LOCAL or (("@" + wid) if at else "") == _ws()
+
+
+def _shown(key: str) -> str:
+    head, dot, rest = key.partition(".")
+    return head.split("@", 1)[0] + dot + rest
+
+
 def fingerprint(rows, columns: list[dict] | None) -> str:
     cols = "|".join(f"{c['name']}:{c.get('type', '')}" for c in columns or [])
     return hashlib.sha1(f"{rows}#{cols}".encode()).hexdigest()[:16]
@@ -94,6 +126,7 @@ def remember_objects(conn: str, objs: list[dict], with_columns: dict[str, list[d
     """Store a connection's listing. Tables that disappeared are forgotten; a table whose fingerprint changed
     keeps its profile row, which then no longer matches and counts as stale."""
     now = time.time()
+    plain, conn = conn, _conn_key(conn)
     with _lock:
         d = db()
         old = {(r[0] or "", r[1]): (r[2], r[3]) for r in d.execute("SELECT schema, name, columns, rows FROM objects WHERE conn = ?", (conn,))}
@@ -101,7 +134,7 @@ def remember_objects(conn: str, objs: list[dict], with_columns: dict[str, list[d
         for o in objs:
             key = (o.get("schema") or "", o["name"])
             seen.add(key)
-            cols = (with_columns or {}).get(_ref(conn, o.get("schema"), o["name"]))
+            cols = (with_columns or {}).get(_ref(plain, o.get("schema"), o["name"]))
             if cols is None and key in old and old[key][0]:
                 cols = json.loads(old[key][0])                   # a listing without columns keeps the known ones
             d.execute("INSERT OR REPLACE INTO objects VALUES (?,?,?,?,?,?,?,?,?)",
@@ -113,6 +146,7 @@ def remember_objects(conn: str, objs: list[dict], with_columns: dict[str, list[d
 
 
 def remember_columns(conn: str, schema: str | None, name: str, cols: list[dict]) -> None:
+    conn = _conn_key(conn)
     with _lock:
         row = db().execute("SELECT rows FROM objects WHERE conn = ? AND schema = ? AND name = ?", (conn, schema or "", name)).fetchone()
         if row is None:
@@ -126,20 +160,23 @@ def remember_columns(conn: str, schema: str | None, name: str, cols: list[dict])
 def objects(conn: str | None = None) -> list[dict]:
     q = "SELECT conn, schema, name, kind, rows, approx, columns, fingerprint, fetched_at FROM objects"
     with _lock:
-        cur = db().execute(q + (" WHERE conn = ?" if conn else "") + " ORDER BY conn, schema, name", (conn,) if conn else ())
-        return [{"conn": r[0], "schema": r[1] or None, "name": r[2], "kind": r[3], "rows": r[4], "approx": bool(r[5]),
-                 "columns": json.loads(r[6]) if r[6] else None, "fingerprint": r[7], "fetched_at": r[8],
-                 "ref": _ref(r[0], r[1] or None, r[2])} for r in cur]
+        cur = db().execute(q + (" WHERE conn = ?" if conn else "") + " ORDER BY conn, schema, name",
+                           (_conn_key(conn),) if conn else ())
+        rows = [r for r in cur if _mine(r[0])]
+    return [{"conn": _shown(r[0]), "schema": r[1] or None, "name": r[2], "kind": r[3], "rows": r[4], "approx": bool(r[5]),
+             "columns": json.loads(r[6]) if r[6] else None, "fingerprint": r[7], "fetched_at": r[8],
+             "ref": _ref(_shown(r[0]), r[1] or None, r[2])} for r in rows]
 
 
 def listing_age(conn: str) -> float | None:
     with _lock:
-        r = db().execute("SELECT fetched_at FROM listings WHERE conn = ?", (conn,)).fetchone()
+        r = db().execute("SELECT fetched_at FROM listings WHERE conn = ?", (_conn_key(conn),)).fetchone()
     return time.time() - r[0] if r else None
 
 
 def forget(conn: str) -> None:
     """A connection was removed or changed: nothing known about it can be trusted."""
+    conn = _conn_key(conn)
     with _lock:
         d = db()
         d.execute("DELETE FROM objects WHERE conn = ?", (conn,))
@@ -324,7 +361,7 @@ def _num(v):
 
 def _object_fingerprint(ref: str) -> str | None:
     parts = ref.split(".")
-    conn = parts[0].lower()
+    conn = _conn_key(parts[0].lower())
     name = parts[-1]
     schema = parts[1] if len(parts) > 2 else None
     with _lock:
@@ -339,7 +376,7 @@ def profile(ref: str, refresh: bool = False) -> dict:
     ttl = ttl_seconds("profile_ttl_hours", 168)
     fp = _object_fingerprint(ref)
     with _lock:
-        row = db().execute("SELECT fingerprint, profiled_at, rows, sampled, profile FROM profiles WHERE ref = ?", (ref.lower(),)).fetchone()
+        row = db().execute("SELECT fingerprint, profiled_at, rows, sampled, profile FROM profiles WHERE ref = ?", (_ref_key(ref),)).fetchone()
     reason = None
     if row is not None and not refresh:
         if time.time() - row[1] > ttl:
@@ -354,7 +391,7 @@ def profile(ref: str, refresh: bool = False) -> dict:
     now = time.time()
     with _lock:
         db().execute("INSERT OR REPLACE INTO profiles VALUES (?,?,?,?,?,?)",
-                     (ref.lower(), fp, now, total, 1 if sampled else 0, json.dumps(prof, default=str)))
+                     (_ref_key(ref), fp, now, total, 1 if sampled else 0, json.dumps(prof, default=str)))
     return {"profile": prof, "rows": total, "sampled": sampled, "profiled_at": now, "fresh": True,
             "stale_reason": reason or ("refresh was asked for" if refresh and row is not None else None)}
 
@@ -370,7 +407,7 @@ def profile_missing(time_budget_s: float = 240, max_tables: int = 80) -> dict:
             break
         ref = f"files.{o['name']}" if o["conn"] == "files" else o["ref"]
         with _lock:
-            row = db().execute("SELECT fingerprint, profiled_at FROM profiles WHERE ref = ?", (ref.lower(),)).fetchone()
+            row = db().execute("SELECT fingerprint, profiled_at FROM profiles WHERE ref = ?", (_ref_key(ref),)).fetchone()
         if row is not None and time.time() - row[1] <= ttl_seconds("profile_ttl_hours", 168) and row[0] in (None, o["fingerprint"]):
             continue
         try:
@@ -421,7 +458,7 @@ def quirks(ref: str, max_columns: int = 4) -> list[tuple[str, list[str]]]:
 
 def profiled(ref: str) -> dict | None:
     with _lock:
-        row = db().execute("SELECT profiled_at, rows, sampled, profile FROM profiles WHERE ref = ?", (ref.lower(),)).fetchone()
+        row = db().execute("SELECT profiled_at, rows, sampled, profile FROM profiles WHERE ref = ?", (_ref_key(ref),)).fetchone()
     return {"profiled_at": row[0], "rows": row[1], "sampled": bool(row[2]), "profile": json.loads(row[3])} if row else None
 
 
@@ -429,15 +466,15 @@ def profiled(ref: str) -> dict | None:
 def add_note(ref: str, text: str, by: str = "analyst", col: str | None = None) -> int:
     with _lock:
         cur = db().execute("INSERT INTO notes (ref, col, text, by, at) VALUES (?,?,?,?,?)",
-                           (ref.lower(), (col or "").lower() or None, " ".join(text.split())[:400], by, time.time()))
+                           (_ref_key(ref), (col or "").lower() or None, " ".join(text.split())[:400], by, time.time()))
         return int(cur.lastrowid)
 
 
 def notes(ref: str | None = None) -> list[dict]:
     with _lock:
         cur = db().execute("SELECT id, ref, col, text, by, at FROM notes" + (" WHERE ref = ?" if ref else "") + " ORDER BY ref, id",
-                           (ref.lower(),) if ref else ())
-        return [{"id": r[0], "ref": r[1], "column": r[2], "text": r[3], "by": r[4], "at": r[5]} for r in cur]
+                           (_ref_key(ref),) if ref else ())
+        return [{"id": r[0], "ref": _shown(r[1]), "column": r[2], "text": r[3], "by": r[4], "at": r[5]} for r in cur if _mine(r[1])]
 
 
 def delete_note(note_id: int) -> bool:
@@ -471,7 +508,7 @@ def data_map(max_lines: int | None = None) -> str | None:
     budget = max(1, (max_lines - 4 - min(len(all_notes), 12)) // max(1, len(by_conn)))
     for conn in sorted(by_conn, key=lambda c: (c == "files", c)):
         items = by_conn[conn]
-        head = "files in data/ (query as files.<name>)" if conn == "files" else f"{conn} ({types.get(conn, '?')})"
+        head = "files in data/ and uploads/ (query as files.<name>)" if conn == "files" else f"{conn} ({types.get(conn, '?')})"
         lines.append(f"- **{head}**")
         for o in items[:budget]:
             cols = [c["name"] for c in o["columns"] or []]
@@ -624,10 +661,12 @@ def cmd_find(word: str) -> dict:
     with _lock:
         profs = db().execute("SELECT ref, profile FROM profiles").fetchall()
     for ref, prof in profs:
+        if not _mine(ref):
+            continue
         for c in json.loads(prof).get("columns", []):
             for v, _ in c.get("top", []):
                 if w in str(v).lower():
-                    hits.append([ref, "value", f"{c['name']} = {v}"])
+                    hits.append([_shown(ref), "value", f"{c['name']} = {v}"])
     for n in notes():
         if w in n["text"].lower():
             hits.append([n["ref"], "note", n["text"][:90]])

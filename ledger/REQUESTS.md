@@ -223,3 +223,63 @@ about it instead of fixing it, while the user was already relying on the Studio 
 
 What still stops it, and is not changed (OPEN_QUESTIONS G-20): the PC switched off or restarted until someone
 signs in to Windows; signing out; `stop.cmd`.
+
+## R-011 · 2026-11-30 · "A new level": eleven additions — in progress
+
+> We are going to take this to a new level:
+>
+> 1. Metric/semantic layer - Need an place where data analyst can add business logics, calculations and everything
+>    the llm can call and use rather than assuming with versioning. The llm itself should also be able to add and
+>    maintain them - two seperate spaces - one for model and another for the user. Powerbi and its calculation can
+>    also be used as semantic layer.
+> 2. Knowledge base - A knowledge case the user can, add pick and choose to use. Use a vector db like chroma for this.
+> 3. Cross platform support - For now this is limited to windows. Add support for mac and linux. But powerbi would
+>    not work, but add proper fallback for those too
+> 4. Connector SDK - Let developers add their own integrations
+> 5. Plugin architecture - Support custom analytical capabilities
+> 6. Packaging and distribution - We need to make this a python and node library itself and opensource it, just
+>    like llm dyno
+> 7. Add workspace management. For now a new chat starts with existing workspace. A new chat should have the option
+>    to start with new workspace. When starting a chat give options to the users for weather they should carry over
+>    memory, knowledge base, semantic layer, workspace and if yes which of those as checkboxes.
+> 8. Option to attach files and add it to workspace called "uploads". When the file is large, instead of context
+>    dumping, first chunk it down and create a vector database, so the model can retrieve accordingly
+> 9. Create support for create long work documents
+> 10. Create support for creating excel workbooks with calculations and everything
+> 11. For now all ppts look more or less the same. Give the model the liberty to choose themes, layouts, contents
+>     and everything.
+>
+> Plan thoroughly and execute.
+
+How each item is read, and where it is met (filled in as the work lands; plan in [PLAN.md](PLAN.md), Phase 15):
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-011.1 | Metric / semantic layer, versioned, two spaces, Power BI as one | definitions (metrics, dimensions, datasets, calculations, rules) the analyst *calls* (`da sem query`) instead of inventing a formula; every change is a version; a space the user owns and one the model owns; Power BI measures imported and usable | | | |
+| R-011.2 | Knowledge base on a vector database, pick and choose | collections of documents, chunked and embedded (Chroma); chosen per chat | | | |
+| R-011.3 | macOS and Linux; fallbacks where Power BI cannot run | every Windows-only piece gets an equivalent or a stated fallback | | | |
+| R-011.4 | Connector SDK | a public, documented API and a way to install a connector without touching this repository | | | |
+| R-011.5 | Plugin architecture for analytical capabilities | plugins add commands, sandbox skills, guides, themes | | | |
+| R-011.6 | A Python and a Node library, open source, like LLMDyno | `pip install tharavu-labs` (CLI `tharavu`), `npm i tharavu-labs` (typed client, `npx tharavu-labs`), MIT like LLMDyno; publication itself is the user's go-ahead | | | |
+| R-011.7 | Workspaces; a new chat chooses what it carries over | several workspaces; the new-chat dialog has checkboxes for memory, knowledge base, semantic layer and workspace, each with "which" | | | |
+| R-011.8 | Attach files into `uploads`; large ones indexed, not dumped | a paper-clip in the message box; small text goes in with the message, anything large is chunked into the vector store and retrieved | | | |
+| R-011.9 | Long work documents | an outline and one file per section, assembled into Word / PDF / HTML with contents, numbering, figures, tables, cross-references | | | |
+| R-011.10 | Excel workbooks with calculations | a workbook builder with live formulas, tables, named cells, charts, formats; recalculated and checked for errors | | | |
+| R-011.11 | Decks that do not all look the same | many themes, custom themes, layout variants and free-form slides; the model chooses | | | |
+
+## R-012 · 2026-11-30 · Cloud models and local model management — in progress
+
+Sent while R-011 was being built:
+
+> 1. Option for invoking cloud models through APIs. Support for anthropic, openAI, Gemini, bedrock, azure foundry,
+>    google vertex and chinese models like kimi, deepseek etc. It should also be configurable like context window,
+>    token limit, cost limit, drop down model choosing, and all other configurations in Frontend
+> 2. Option for picking and choose locally runnable models, setting paramters and everything instead of doing
+>    everything manually.
+>
+> Add these as well and proceed
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-012.1 | Cloud models through provider APIs, configured in the Studio | provider accounts (Anthropic, OpenAI, Gemini, DeepSeek, Kimi, GLM, Qwen, MiniMax, OpenRouter …; Bedrock, Azure Foundry and Vertex through their OpenAI-compatible endpoints or a LiteLLM proxy), keys that never reach the sandbox, a model drop-down per chat, context window, output-token limit, reasoning effort, prices, cost limits per turn / day / provider | | | |
+| R-012.2 | Choose and tune local models in the Studio | search Hugging Face for GGUF models, see whether one fits this machine before downloading, download it, set its parameters (context, GPU layers, KV cache, thinking, sampling), pick it; also servers already running here (Ollama, LM Studio) | | | |

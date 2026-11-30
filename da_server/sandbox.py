@@ -106,17 +106,23 @@ def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transc
         time.sleep(0.25)
 
 
-def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, cpus: int = 12) -> None:
-    """Start the long-lived agent container. A turn is a `docker exec` into it."""
+def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, cpus: int = 12,
+                workspace: Path | None = None) -> None:
+    """Start the long-lived agent container on one workspace. A turn is a `docker exec` into it; a chat in another
+    workspace gets the container started again on that one (runtime._mount), so the agent only ever sees the
+    workspace of the chat it is working for."""
     remove(AGENT)
     home = config.SANDBOX_HOME
     home.mkdir(parents=True, exist_ok=True)
+    config.SANDBOX_SHARE.mkdir(parents=True, exist_ok=True)
+    workspace = Path(workspace or config.DEFAULT_WORKSPACE)
     env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), **(extra_env or {})}
     args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", f"{memory_gb}g",
             "--cpus", str(cpus), "--pids-limit", "4096", "--label", "org.localda.role=agent",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "-v", f"{host_path(config.WORKSPACE)}:/workspace", "-v", f"{host_path(home)}:/sessions",
-            "-v", f"{host_path(config.ROOT / 'da_client')}:/opt/da:ro", "-w", "/workspace"]
+            "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
+            "-v", f"{host_path(config.ROOT / 'da_client')}:/opt/da:ro",
+            "-v", f"{host_path(config.SANDBOX_SHARE)}:/opt/da_ext:ro", "-w", "/workspace"]
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
     # PID 1 is a reaper that does nothing else. Stopping a turn kills every other process in the container

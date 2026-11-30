@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 
 from .. import config, guides
-from ..commands import Arg, command, fail, ok
-from . import deck, pdf
+from ..commands import Arg, command, fail, ok, rows_table
+from . import deck, deck_themes, pdf
 
 guides.register("deck", deck.GUIDE)
 
@@ -25,9 +25,28 @@ def _problems(errors: list[str]) -> dict:
             "text": "\n".join(f"- {e}" for e in shown), "hint": "fix these in the spec file and run the command again; da deck guide shows the format"}
 
 
-@command("deck guide", "How to write a deck spec: slide types, fields, rules, an example.", group="Deliver")
-def cmd_guide() -> dict:
-    return ok("guide: deck", text=deck.GUIDE)
+@command("deck guide", "How to design and write a deck: themes, slide types, layouts, rules, an example. Topics: layouts "
+                       "(what each layout looks like), free (slides you compose yourself on a grid).",
+         [Arg("topic", "layouts or free (default: the main guide)", required=False)], group="Deliver",
+         examples=["da deck guide", "da deck guide layouts", "da deck guide free"])
+def cmd_guide(topic: str | None = None) -> dict:
+    if topic and topic.lower() not in ("layouts", "free"):
+        return fail(f"no deck guide '{topic}'", "topics: layouts, free")
+    return ok("guide: deck" + (f" ({topic.lower()})" if topic else ""), text=deck.deck_guide(topic))
+
+
+@command("deck themes", "The looks a deck can have: each theme's character, what it suits, its typefaces and style. Choose "
+                        "one by audience and subject, or base a theme of your own on one.", group="Deliver")
+def cmd_themes() -> dict:
+    rows = []
+    for name, t in deck_themes.THEMES.items():
+        st = t["style"]
+        fonts = t["fonts"]["heading"] + (" / " + t["fonts"]["body"] if t["fonts"]["body"] != t["fonts"]["heading"] else "")
+        rows.append([name, t["about"], fonts, f"titles: {st['header']} · cover: {st['cover']} · cards: {st['cards']}",
+                     f"#{t['colors']['bg']} / #{t['colors']['accent']}"])
+    return ok(f"{len(rows)} themes", table=rows_table(["theme", "character and use", "typefaces", "style", "ground / accent"], rows),
+              hint='"theme": "<name>" in the spec, or a theme of your own: "theme": {"base": "<name>", "colors": {…}, "fonts": {…}, '
+                   '"style": {…}} (da deck guide)')
 
 
 @command("deck check", "Validate a deck spec without building it.", [Arg("spec", "workspace path to the spec, e.g. outputs/review.json")],
@@ -43,7 +62,7 @@ def cmd_check(spec: str) -> dict:
 @command("deck build", "Build a presentation from a JSON deck spec: a designed .pptx, and a .pdf with --pdf.",
          [Arg("spec", "workspace path to the spec, e.g. outputs/review.json"),
           Arg("--out", "target .pptx (default: next to the spec, same name)", required=False),
-          Arg("--pdf", "also export a PDF through PowerPoint", "bool", False, False, dest="pdf_")],
+          Arg("--pdf", "also export a PDF (through PowerPoint, or LibreOffice where there is no PowerPoint)", "bool", False, False, dest="pdf_")],
          group="Deliver", examples=["da deck build outputs/fee_review.json --pdf"])
 def cmd_build(spec: str, out: str | None = None, pdf_: bool = False) -> dict:
     data, err = _load(spec)
@@ -68,5 +87,5 @@ def cmd_build(spec: str, out: str | None = None, pdf_: bool = False) -> dict:
             saved.append(config.rel(target.with_suffix(".pdf")))
         else:
             notes.append(f"the PDF was not created: {p['error']}")
-    return ok(f"{res['slides']} slide(s) built", saved=saved, notes=notes,
-              hint="tell the user where the files are; they open from the Studio's Files panel")
+    return ok(f"{res['slides']} slide(s) built, theme {res.get('theme', 'light')}", saved=saved, notes=notes,
+              hint=f'look at a slide before you hand it over: da look {res["path"]} --slide 2 "is anything cut off, crowded or hard to read?"')

@@ -97,9 +97,10 @@ def rows_table(columns: list[str], rows: list[list]) -> dict:
 RESULT_FILTERS: list = []             # callables (command name, result dict): may add notes or hints in place
 _optional_loaded = False
 # Command groups that register themselves on import. Each is optional: a missing piece must not take the rest down.
-OPTIONAL_MODULES = ["da_server.plans", "da_server.knowledge", "da_server.memory", "da_server.web", "da_server.look",
-                    "da_server.decisions", "da_server.schedules", "da_server.skills", "da_server.powerbi",
-                    "da_server.reports.commands"]
+OPTIONAL_MODULES = ["da_server.plans", "da_server.knowledge", "da_server.memory", "da_server.library", "da_server.semantic",
+                    "da_server.web", "da_server.look", "da_server.decisions", "da_server.schedules", "da_server.skills",
+                    "da_server.powerbi", "da_server.reports.commands", "da_server.reports.document_commands",
+                    "da_server.reports.workbook_commands", "da_server.plugins"]
 
 
 def load_optional() -> None:
@@ -240,7 +241,21 @@ def cmd_status() -> dict:
                                              " (none yet: the user adds them in the Studio's Connections tab)"),
              f"cached tables: {len(cat)}" + (" (" + ", ".join(c["name"] for c in cat[:12]) + ("…" if len(cat) > 12 else "") + ")" if cat else ""),
              f"data files: {len(eng.file_objects())} tabular, {len(eng.documents())} documents (da files)",
-             "workspace: /workspace  (data/ inputs · cache/ pulled data · outputs/ deliverables · pbi/ Power BI projects · notes/ scratch)"]
+             "workspace: /workspace  (data/ inputs · uploads/ attached files · cache/ pulled data · outputs/ deliverables · "
+             "documents/ long documents in the making · pbi/ Power BI projects · notes/ scratch)"]
+    try:
+        from . import library, semantic, workspaces
+        w = workspaces.get(workspaces.current_id())
+        lines.insert(0, f"workspace: {w['name']}")
+        sc = semantic.scope()
+        if sc.defs:
+            lines.append(f"semantic layer: {len(sc.kind('metric'))} metric(s), {len(sc.kind('dimension'))} dimension(s), "
+                         f"{len(sc.kind('dataset'))} dataset(s), {len(sc.kind('rule'))} rule(s) (da sem list)")
+        docs = sum(c["documents"] for c in library.for_session(context.session()))
+        if docs:
+            lines.append(f"documents to search: {docs} (da kb list)")
+    except Exception:
+        pass
     try:
         from .powerbi import status_line
         lines.append(status_line())
@@ -379,7 +394,9 @@ def cmd_files() -> dict:
     rows = [[o["table"], o["file"], o["kind"] + (f" sheet '{o['sheet']}'" if o["sheet"] else "")] for o in objs]
     notes = []
     if docs:
-        notes.append("documents (read them in Python: pypdf, python-docx, plain open()): " + ", ".join(docs))
+        notes.append("documents: " + ", ".join(docs[:40]) + (f", +{len(docs) - 40} more" if len(docs) > 40 else "")
+                     + ". Attached ones that are long are indexed: da kb list / da kb search. Others: read them in Python "
+                       "(pypdf, python-docx, plain open())")
     return ok(f"{len(objs)} table(s) from files, {len(docs)} document(s)",
               table=rows_table(["table", "file", "format"], rows) if rows else None, notes=notes,
               hint="query with: da sql \"SELECT * FROM files.<name> LIMIT 5\". New files appear automatically.")
@@ -460,6 +477,11 @@ def cmd_sql(query: str | None = None, save_as: str | None = None, out: str | Non
     if not query or not query.strip():
         return fail("give the SQL to run", "da sql \"SELECT …\"  or, for long queries:  da sql <<'SQL' … SQL")
     eng = engine()
+    try:                                             # the calculations of the semantic layer are functions here
+        from . import semantic
+        semantic.ensure_macros(eng)
+    except Exception as e:
+        print(f"[commands] semantic calcs not loaded: {type(e).__name__}: {e}", flush=True)
     t0 = time.time()
     table, notes = eng.run(query)
     ms = int((time.time() - t0) * 1000)

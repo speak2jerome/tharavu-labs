@@ -42,7 +42,7 @@ from .vault import vault
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,62}$")
 _SANDBOX_PATH = re.compile(r"(')/workspace/")
-_RELATIVE_PATH = re.compile(r"'(?:\./)?((?:data|cache|outputs|pbi|notes)/[^'\n]*\.(?:csv|tsv|txt|json|jsonl|ndjson|"
+_RELATIVE_PATH = re.compile(r"'(?:\./)?((?:data|uploads|cache|outputs|documents|pbi|notes)/[^'\n]*\.(?:csv|tsv|txt|json|jsonl|ndjson|"
                             r"parquet|pq|xlsx|sqlite|db))'", re.I)
 CATALOG_COLS = ("name", "source", "kind", "query", "src_schema", "src_object", "rows", "columns", "created_at",
                 "ttl_s", "bytes", "truncated")
@@ -65,6 +65,8 @@ def lit(text: str) -> str:
 
 
 AUTO_PREFIX = "src_"       # cache tables that are automatic copies of source tables; users cannot take such names
+FILE_DIRS = ("data", "uploads")   # folders of the workspace whose tabular files are the `files` schema
+MAX_OPEN = 4               # engines kept open at once, one per workspace in use
 
 
 def cache_name(*parts: str | None) -> str:
@@ -131,9 +133,11 @@ MACROS = [
 
 class Engine:
     def __init__(self, workspace: Path | None = None):
-        self.ws = Path(workspace or config.WORKSPACE)
+        self.ws = Path(workspace or config.WORKSPACE).resolve()
+        self.last_used = time.time()
         (self.ws / "cache" / "results").mkdir(parents=True, exist_ok=True)
-        (self.ws / "data").mkdir(parents=True, exist_ok=True)
+        for d in FILE_DIRS:
+            (self.ws / d).mkdir(parents=True, exist_ok=True)
         self.store_path = self.ws / "cache" / "cache.sqlite"
         self._lock = threading.RLock()
         self._files_sig: tuple | None = None
@@ -279,16 +283,26 @@ class Engine:
 
     # ------------------------------------------------------------------ workspace files
     def refresh_files(self, force: bool = False) -> None:
-        """Keep the `files` schema in step with workspace/data. Cheap when nothing changed."""
-        data = self.ws / "data"
+        """Keep the `files` schema in step with the workspace's data/ and uploads/. Cheap when nothing changed.
+        A name used in both folders keeps its plain name for data/; the upload gets `_2`."""
         try:
             sig = tuple(sorted((p.as_posix(), p.stat().st_mtime_ns, p.stat().st_size)
-                               for p in data.rglob("*") if p.is_file()))
+                               for d in FILE_DIRS for p in (self.ws / d).rglob("*")
+                               if p.is_file() and ".index" not in p.parts))
         except OSError:
             sig = ()
         if sig == self._files_sig and not force:
             return
-        objects, docs = scan_folder(data, recursive=True)
+        objects, docs, used = [], [], set()
+        for d in FILE_DIRS:
+            objs, dd = scan_folder(self.ws / d, recursive=True)
+            for o in objs:
+                base, i = o.name, 2
+                while o.name in used:
+                    o.name, i = f"{base}_{i}", i + 1
+                used.add(o.name)
+            objects += objs
+            docs += dd
         with self._lock:
             cur = self.con.cursor()
             new = {o.name: o for o in objects}
@@ -305,13 +319,13 @@ class Engine:
         self.refresh_files()
         out = []
         for name, o in sorted(self._files.items()):
-            out.append({"table": f"files.{name}", "file": config.rel(o.path) if self._inside(o.path) else o.path.name,
+            out.append({"table": f"files.{name}", "file": config.rel(o.path, self.ws) if self._inside(o.path) else o.path.name,
                         "kind": o.kind, "sheet": o.sheet})
         return out
 
     def documents(self) -> list[str]:
         self.refresh_files()
-        return [config.rel(p) for p in self._docs if self._inside(p)]
+        return [config.rel(p, self.ws) for p in self._docs if self._inside(p)]
 
     def _inside(self, p: Path) -> bool:
         try:
@@ -472,7 +486,7 @@ class Engine:
             path = self.ws / "cache" / "results" / f"r_{digest}.parquet"
             self._prune_results()
         else:
-            path = config.in_workspace(rel_path)
+            path = config.in_workspace(rel_path, base=self.ws)
             path.parent.mkdir(parents=True, exist_ok=True)
         ext = path.suffix.lower()
         if ext in (".parquet", ".pq", ""):
@@ -494,7 +508,7 @@ class Engine:
             table.to_pandas().to_excel(path, index=False)
         else:
             raise EngineError(f"unsupported export format '{ext}'", "use .parquet, .csv, .json, .jsonl or .xlsx")
-        return config.rel(path)
+        return config.rel(path, self.ws)
 
     def _prune_results(self, keep: int = 60) -> None:
         folder = self.ws / "cache" / "results"
@@ -583,13 +597,28 @@ def preview(table: pa.Table, rows: int) -> dict:
             "total_rows": table.num_rows, "shown": len(data)}
 
 
-_engine: Engine | None = None
+_engines: dict[str, Engine] = {}
 _engine_lock = threading.Lock()
 
 
 def engine() -> Engine:
-    global _engine
+    """The engine of the current workspace (config.WORKSPACE). One per workspace, a few kept open."""
+    ws = Path(config.WORKSPACE).resolve()
+    key = str(ws)
     with _engine_lock:
-        if _engine is None:
-            _engine = Engine()
-        return _engine
+        e = _engines.get(key)
+        if e is None:
+            e = _engines[key] = Engine(ws)
+            for old in sorted(_engines, key=lambda k: _engines[k].last_used)[:-MAX_OPEN]:
+                if old != key:
+                    _engines.pop(old).close()
+        e.last_used = time.time()
+        return e
+
+
+def close_engine(workspace: Path) -> None:
+    """Let go of a workspace's cache file (before the workspace is deleted)."""
+    with _engine_lock:
+        e = _engines.pop(str(Path(workspace).resolve()), None)
+    if e is not None:
+        e.close()

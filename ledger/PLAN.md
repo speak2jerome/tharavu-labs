@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-11-30 (all phases done; what is left is in OPEN_QUESTIONS).
+Last update: 2026-11-30 (Phase 15, R-011 and R-012, in progress).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -126,6 +126,32 @@ Order follows dependencies and what the first real use showed ([PERFORMANCE.md](
 | 14.1 | Why it stopped: it ran as a preview server of the Claude app, which ended it | ☑ |
 | 14.2 | `scripts/keeper.py`, `scripts/autostart.py`, the task "Tharavu Labs"; `stop.cmd`, `start.cmd` | ☑ |
 | 14.3 | Proven by ending the server, ending the keeper, and stopping and starting on purpose (T-039) | ☑ |
+
+## Phase 15 — A new level (R-011, R-012) ◐
+
+Order follows dependencies: where things live (15.1) before what lives there; the stores (15.3) before what
+searches them; the backend before the Studio; everything before the end-to-end runs.
+
+| Step | R-011 item | What | Status |
+|---|---|---|---|
+| 15.0 | all | Read the code as built; write this plan; install Chroma, pbixray, formulas, keyring, platformdirs | ☑ |
+| 15.1 | 7, 6, 3 | **Where things live.** A home folder (the repository when run from source, `~/TharavuLabs` or `THARAVU_HOME` when installed); `workspaces.py`: a registry, the workspace of a chat, `config.WORKSPACE` resolved per request and per turn; one engine per workspace; the sandbox re-mounted when the chat's workspace differs | ◐ |
+| 15.2 | 7 | **What a chat carries over**: session fields `workspace`, `memory`, `kb`, `semantic`; API; standing instructions follow them | ◐ |
+| 15.3 | 2, 8 | **Text into vectors**: `ingest.py` (PDF, Word, slides, Markdown, HTML, text → parts with page and heading), `vectors.py` (embedders: MiniLM on ONNX, hashing fallback, an OpenAI-compatible endpoint; stores: Chroma, a built-in fallback), hybrid search (vectors + full-text, fused) | ◐ |
+| 15.4 | 2 | **Knowledge base**: `library.py`: collections, documents, per-chat choice; `da kb list / search / read`; API | ◐ |
+| 15.5 | 8 | **Attachments**: `uploads/` in the workspace; small text inline, large indexed; tables as `files.*`; the message tells the analyst what was attached and how to read it | ◐ |
+| 15.6 | 1 | **Semantic layer**: `semantic.py`: metrics, dimensions, datasets, calculations, rules; two spaces; versions, history, revert; compile to SQL across datasets and joins; `da sem …`; Power BI import (open model; `.pbip` / `.pbix` read as files) and DAX metrics | ◐ |
+| 15.7 | 9 | **Long documents**: `reports/document.py`: outline + section files → `.docx`, `.pdf`, `.html`; `da document …` | ☐ |
+| 15.8 | 10 | **Excel workbooks**: `reports/workbook.py`: spec → workbook with formulas, tables, names, charts; recalculation and error check; `da workbook …` | ☐ |
+| 15.9 | 11 | **Decks**: themes, custom themes, layout variants, free-form slides, checks; `da deck themes`; the guide rewritten around choosing a design | ☐ |
+| 15.10 | 4, 5 | **SDK and plugins**: `tharavu_labs.sdk`; plugin discovery (entry points, a plugins folder), explicit enabling; connectors, commands, sandbox skills, guides, deck themes; contract tests; scaffolds; two example plugins | ☐ |
+| 15.11 | 3 | **Other systems**: vault key (DPAPI / Keychain / Secret Service / key file), process lifetimes, autostart (Task Scheduler / launchd / systemd), Office conversions (COM / LibreOffice), Docker host gateway on Linux, paths; Power BI fallbacks | ☐ |
+| 15.12 | 6 | **Packaging**: `pyproject` (hatchling, console script `tharavu`), the built UI and Docker context inside the wheel; `js/` npm package (typed client + launcher); LICENSE, NOTICE, CONTRIBUTING, SECURITY, CI | ☐ |
+| 15.13 | 1, 2, 7, 8, 4, 5 | **Studio**: new-chat dialog, workspace switcher and manager, Semantic layer panel, Knowledge base panel, attachments in the message box, Extensions in Settings; phone layout kept | ☐ |
+| 15.14 | all | **Tests**: unit and integration per module; Linux in a container; the built wheel and npm package installed clean; end-to-end with the real model on new complex cases (UC-18 …); fix; re-run | ☐ |
+| 15.16 | R-012 | **Models**: `models.py` over LLMDyno's providers, profiles and model hub (run under its own interpreter); the runtime describes and starts any profile, local or cloud; the model of a chat; cost per turn in the events; limits per turn and per day through the proxy's ledgers and the watchdog; side calls (sizing, summaries, image reading) go to the chat's model | ☐ |
+| 15.17 | R-012 | **Studio**: Models panel (providers and keys, cloud models with context window, token limit, reasoning, prices, budgets; local models with search, fit estimate, download, parameters), a model drop-down in the message box, spend shown per chat and per provider | ☐ |
+| 15.15 | all | Ledger, README, API contract, SDK guide; commit; push | ☐ |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

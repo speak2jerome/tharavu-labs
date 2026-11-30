@@ -16,6 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 TMP = Path(tempfile.mkdtemp(prefix="localda_test_"))
+os.environ["THARAVU_HOME"] = str(TMP)                   # workspaces, plugins and everything else under the test folder
 os.environ["LOCALDA_STATE"] = str(TMP / "state")
 os.environ["LOCALDA_WORKSPACE"] = str(TMP / "workspace")
 os.environ["LOCALDA_SANDBOX_HOME"] = str(TMP / "sandbox_home")
@@ -31,7 +32,8 @@ for f in (ROOT / "workspace" / "data").glob("*"):
 from da_server import config  # noqa: E402
 
 config.ensure_dirs()
-config.save_settings({"powerbi_modeling_eula_accepted": True})        # the user accepted it for this project (Q-1)
+config.save_settings({"powerbi_modeling_eula_accepted": True,         # the user accepted it for this project (Q-1)
+                      "embedding": "hash"})                           # no model download in the tests (test_library has its own)
 
 CONNECTION_NAMES = {"sqlserver": "erp", "postgres": "crm", "mysql": "lending", "oracle": "fin",
                     "cassandra": "telemetry", "mongodb": "digital"}

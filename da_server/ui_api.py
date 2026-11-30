@@ -16,7 +16,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import __version__, config, connectors, redact
+from . import __version__, config, connectors, redact, workspaces
 from .engine import EngineError, engine, jsonable
 from .runtime import Busy, RuntimeNotReady, artifact_kind, runtime
 from .sessions import store
@@ -37,15 +37,29 @@ class ConnectionBody(BaseModel):
     secrets: dict = {}
 
 
-class MessageBody(BaseModel):
-    text: str
-
-
 class TitleBody(BaseModel):
     title: str | None = None
     memory: str | None = None                  # "none" | "facts" | "recent": what the chat starts with
     save_memory: bool | None = None            # whether the chat is itself remembered
     continue_from: str | None = None           # an earlier chat to start from
+    # --- what the chat carries over, chosen when it starts (R-011.7)
+    workspace: str | None = None               # an existing workspace's id; None = the main one
+    new_workspace: str | None = None           # … or the name of a workspace to create for this chat
+    workspace_description: str | None = None
+    copy_data_from: str | None = None          # with new_workspace: start with a copy of that workspace's data/ files
+    kb: list[str] | None = None                # knowledge-base collections; [] = none; None = those on by default
+    semantic: dict | None = None               # {"spaces": [...], "domains": [...] | None}; None = all
+
+
+class MessageBody(BaseModel):
+    text: str
+    attachments: list[str] = []                # workspace paths under uploads/ sent along with this message
+
+
+class WorkspaceBody(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    copy_data_from: str | None = None
 
 
 class DecisionBody(BaseModel):
@@ -136,6 +150,17 @@ def create_app() -> FastAPI:
             ok_, why = _request_allowed(request.headers)
             if not ok_:
                 return JSONResponse({"detail": why}, status_code=403)
+            # Which workspace the Studio is looking at: a header on its calls, a parameter on plain links (images).
+            # Calls about one chat (/api/sessions/<id>/…) need neither: a chat knows its workspace.
+            wid = request.headers.get("x-workspace") or request.query_params.get("ws")
+            if wid:
+                if not workspaces.exists(wid):
+                    return JSONResponse({"detail": "no such workspace"}, status_code=404)
+                token = workspaces.bind(wid)
+                try:
+                    return await call_next(request)
+                finally:
+                    workspaces.unbind(token)
         return await call_next(request)
 
     # ------------------------------------------------------------------ status and runtime
@@ -179,7 +204,18 @@ def create_app() -> FastAPI:
             raise HTTPException(400, f"memory must be one of: {', '.join(memory.MODES)}")
         if b.continue_from:
             _session(b.continue_from)
-        return store().create(b.title, memory=b.memory, save_memory=b.save_memory is not False, continue_from=b.continue_from)
+        wid = b.workspace or workspaces.MAIN
+        try:
+            if b.new_workspace:
+                wid = workspaces.create(b.new_workspace, b.workspace_description or "", b.copy_data_from)["id"]
+            elif not workspaces.exists(wid):
+                raise HTTPException(404, "no such workspace")
+        except workspaces.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from None
+        except KeyError:
+            raise HTTPException(404, "no such workspace to copy from") from None
+        return store().create(b.title, memory=b.memory, save_memory=b.save_memory is not False, continue_from=b.continue_from,
+                              workspace=wid, kb=_clean_kb(b.kb), semantic=_clean_semantic(b.semantic))
 
     @app.get("/api/sessions/{sid}")
     def session_get(sid: str) -> dict:
@@ -199,7 +235,94 @@ def create_app() -> FastAPI:
                 meta = memory.set_mode(sid, body.memory, body.save_memory, body.continue_from)
             except ValueError as e:
                 raise HTTPException(400, str(e)) from None
+        patch = {}
+        if body.workspace is not None:                        # move the chat (its files stay where they were made)
+            if not workspaces.exists(body.workspace):
+                raise HTTPException(404, "no such workspace")
+            if runtime().turn is not None and runtime().turn.sid == sid:
+                raise HTTPException(409, "wait for the running turn to end before moving this conversation")
+            patch["workspace"] = body.workspace
+        fields = body.model_fields_set
+        if "kb" in fields:
+            patch["kb"] = _clean_kb(body.kb)
+        if "semantic" in fields:
+            patch["semantic"] = _clean_semantic(body.semantic)
+        if patch:
+            meta = store().update(sid, **patch)
         return meta or _session(sid)
+
+    def _clean_kb(kb) -> list[str] | None:
+        if kb is None:
+            return None
+        from . import library
+        known = {c["id"] for c in library.collections()}
+        return [c for c in dict.fromkeys(str(x) for x in kb) if c in known]
+
+    def _clean_semantic(sem) -> dict | None:
+        if sem is None:
+            return None
+        from . import semantic
+        spaces = [s for s in (sem.get("spaces") or []) if s in semantic.SPACES]
+        domains = sem.get("domains")
+        return {"spaces": spaces, "domains": None if domains is None else [str(d) for d in domains]}
+
+    # ------------------------------------------------------------------ workspaces
+    def _workspace_public(w: dict) -> dict:
+        chats = [s for s in store().list() if (s.get("workspace") or workspaces.MAIN) == w["id"]]
+        return {**{k: w.get(k) for k in ("id", "name", "description", "created_at", "main", "exists")},
+                "path": str(w["path"]), "chats": len(chats),
+                "last_used": max((s["updated_at"] for s in chats), default=None),
+                "mounted": runtime().mounted is not None and Path(runtime().mounted) == Path(w["path"])}
+
+    @app.get("/api/workspaces")
+    def workspaces_list(usage: bool = False) -> list[dict]:
+        out = [_workspace_public(w) for w in workspaces.all_()]
+        if usage:
+            for w in out:
+                w["usage"] = workspaces.usage(w["id"])
+        return out
+
+    @app.post("/api/workspaces")
+    def workspace_create(body: WorkspaceBody) -> dict:
+        try:
+            return _workspace_public(workspaces.create(body.name or "", body.description or "", body.copy_data_from))
+        except workspaces.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from None
+        except KeyError:
+            raise HTTPException(404, "no such workspace to copy from") from None
+
+    @app.put("/api/workspaces/{wid}")
+    def workspace_update(wid: str, body: WorkspaceBody) -> dict:
+        try:
+            return _workspace_public(workspaces.update(wid, body.name, body.description))
+        except KeyError:
+            raise HTTPException(404, "no such workspace") from None
+        except workspaces.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/workspaces/{wid}")
+    def workspace_delete(wid: str, chats: str = "keep") -> dict:
+        """Delete a workspace and every file in it. `chats=delete` removes its conversations too; `keep` leaves
+        them readable (their files are gone) until they are moved to another workspace."""
+        from . import memory
+        if not workspaces.exists(wid):
+            raise HTTPException(404, "no such workspace")
+        rt = runtime()
+        mine = [s["id"] for s in store().list() if (s.get("workspace") or workspaces.MAIN) == wid]
+        if rt.turn is not None and rt.turn.sid in mine:
+            raise HTTPException(409, "a turn is running in this workspace: stop it first")
+        try:
+            if rt.mounted is not None and Path(rt.mounted).resolve() == workspaces.path(wid).resolve() and rt.image:
+                rt._mount(config.DEFAULT_WORKSPACE)           # the sandbox lets go of the folder first
+            workspaces.delete(wid)
+        except workspaces.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from None
+        for sid in mine:
+            rt.cancel_queued(sid=sid)
+            if chats == "delete":
+                store().delete(sid)
+                memory.forget_chat(sid)
+        return {"ok": True, "chats": len(mine), "chats_deleted": chats == "delete"}
 
     @app.delete("/api/sessions/{sid}")
     def session_delete(sid: str) -> dict:
@@ -256,10 +379,13 @@ def create_app() -> FastAPI:
     @app.post("/api/sessions/{sid}/messages")
     def session_message(sid: str, body: MessageBody) -> dict:
         _session(sid)
-        if not body.text.strip():
+        text = body.text.strip()
+        if not text and not body.attachments:
             raise HTTPException(400, "the message is empty")
+        if not text:
+            text = "I attached " + ("this file." if len(body.attachments) == 1 else "these files.") + " Have a look and tell me what is in " + ("it." if len(body.attachments) == 1 else "them.")
         try:                                  # starts now, or waits its turn behind the running one (D-035)
-            return {"ok": True, **runtime().submit(sid, body.text.strip())}
+            return {"ok": True, **runtime().submit(sid, text, body.attachments or None)}
         except Busy as e:
             raise HTTPException(409, str(e)) from None
         except RuntimeNotReady as e:
@@ -530,6 +656,292 @@ def create_app() -> FastAPI:
             raise HTTPException(400, "this folder is part of the workspace layout")
         shutil.rmtree(p) if p.is_dir() else p.unlink()
         return {"ok": True}
+
+    # ------------------------------------------------------------------ attachments (uploads/ of a workspace)
+    @app.get("/api/uploads")
+    def uploads_list() -> list[dict]:
+        from . import uploads
+        return [uploads.public(r) | {"at": r.get("at")} for r in uploads.records(workspaces.current_id())]
+
+    @app.post("/api/uploads")
+    def uploads_add(file: list[UploadFile] = File(...), session: str | None = Form(None)) -> dict:
+        """Attach files: saved into uploads/ of the chat's workspace (or the one the Studio is looking at) and
+        examined; a long document is indexed before this returns. Sync on purpose: indexing is CPU work."""
+        from . import uploads
+        wid = (_session(session).get("workspace") or workspaces.MAIN) if session else workspaces.current_id()
+        if not workspaces.exists(wid):
+            raise HTTPException(404, "this chat's workspace was deleted")
+        saved, errors = [], []
+        for f in file:
+            try:
+                saved.append(uploads.public(uploads.attach(wid, f.filename or "file", f.file)))
+            except uploads.UploadError as e:
+                errors.append({"name": f.filename, "error": str(e)})
+            except Exception as e:
+                errors.append({"name": f.filename, "error": redact.scrub_text(f"{type(e).__name__}: {e}")[:300]})
+        return {"ok": bool(saved) or not errors, "attached": saved, "errors": errors, "workspace": wid}
+
+    @app.delete("/api/uploads")
+    def uploads_delete(path: str, session: str | None = None) -> dict:
+        from . import uploads
+        wid = (_session(session).get("workspace") or workspaces.MAIN) if session else workspaces.current_id()
+        try:
+            if not uploads.remove(wid, path):
+                raise HTTPException(404, "no such attachment")
+        except (uploads.UploadError, PermissionError) as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ the knowledge base
+    def _kb(cid: str) -> dict:
+        from . import library
+        try:
+            c = library.collection(cid)
+        except KeyError:
+            raise HTTPException(404, "no such collection") from None
+        if c["kind"] != "kb":
+            raise HTTPException(404, "no such collection")
+        return c
+
+    @app.get("/api/kb")
+    def kb_list() -> dict:
+        from . import library, vectors
+        return {"collections": library.collections("kb"), "engine": vectors.describe()}
+
+    @app.post("/api/kb")
+    def kb_create(body: dict) -> dict:
+        from . import library
+        try:
+            return library.create_collection(str(body.get("name") or ""), str(body.get("description") or ""),
+                                             body.get("default_on") is not False)
+        except library.LibraryError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.put("/api/kb/{cid}")
+    def kb_update(cid: str, body: dict) -> dict:
+        from . import library
+        _kb(cid)
+        try:
+            return library.update_collection(cid, body.get("name"), body.get("description"), body.get("default_on"))
+        except library.LibraryError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/kb/{cid}")
+    def kb_delete(cid: str) -> dict:
+        from . import library
+        _kb(cid)
+        library.delete_collection(cid)
+        return {"ok": True}
+
+    @app.get("/api/kb/{cid}/documents")
+    def kb_documents(cid: str) -> list[dict]:
+        from . import library
+        _kb(cid)
+        return library.documents(cid)
+
+    @app.post("/api/kb/{cid}/documents")
+    def kb_add(cid: str, file: list[UploadFile] = File(...)) -> dict:
+        """Add documents to a collection: each is read, cut into parts and indexed before this returns."""
+        import tempfile
+
+        from . import library
+        _kb(cid)
+        added, errors = [], []
+        for f in file:
+            name = Path(f.filename or "document").name
+            with tempfile.NamedTemporaryFile(delete=False, suffix=Path(name).suffix, dir=str(config.STATE / "runtime")) as tmp:
+                shutil.copyfileobj(f.file, tmp)
+            try:
+                doc = library.add(cid, Path(tmp.name), name=name, by="user")
+                (added if doc["status"] == "ready" else errors).append(doc if doc["status"] == "ready" else
+                                                                       {"name": name, "error": doc["error"], "id": doc["id"]})
+            except Exception as e:
+                errors.append({"name": name, "error": redact.scrub_text(f"{type(e).__name__}: {e}")[:300]})
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+        return {"ok": bool(added) or not errors, "added": added, "errors": errors}
+
+    @app.post("/api/kb/{cid}/notes")
+    def kb_add_note(cid: str, body: dict) -> dict:
+        from . import library
+        _kb(cid)
+        try:
+            return library.add_text(cid, str(body.get("name") or "Note"), str(body.get("text") or ""))
+        except library.LibraryError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/kb/documents/{doc_id}")
+    def kb_document_delete(doc_id: str) -> dict:
+        from . import library
+        try:
+            _kb(library.document(doc_id)["collection"])
+        except KeyError:
+            raise HTTPException(404, "no such document") from None
+        library.remove(doc_id)
+        return {"ok": True}
+
+    @app.get("/api/kb/documents/{doc_id}/text")
+    def kb_document_read(doc_id: str, part: int = 0, around: int = 2) -> dict:
+        """A stretch of a document's text as it was indexed (the Studio's preview)."""
+        from . import library
+        try:
+            _kb(library.document(doc_id)["collection"])
+        except KeyError:
+            raise HTTPException(404, "no such document") from None
+        r = library.read(doc_id, part=part, around=around, limit_chars=20000)
+        return {"text": r["text"], "parts": r["parts"], "of": r["of"], "document": r["document"]}
+
+    @app.get("/api/kb/search")
+    def kb_search(q: str, collections: str | None = None, k: int = Query(8, ge=1, le=30)) -> dict:
+        """Try a search from the Studio, over the named collections (comma-separated ids) or all of them."""
+        from . import library
+        known = [c["id"] for c in library.collections("kb")]
+        cids = [c for c in (collections.split(",") if collections else known) if c in known]
+        return library.search(q, cids, k=k)
+
+    @app.post("/api/kb/{cid}/reindex")
+    def kb_reindex(cid: str) -> dict:
+        from . import library
+        _kb(cid)
+        return {"ok": True, **library.reindex(cid)}
+
+    # ------------------------------------------------------------------ the semantic layer
+    def _sem_error(e) -> HTTPException:
+        return HTTPException(400, str(e) + (f" ({e.hint})" if getattr(e, "hint", None) else ""))
+
+    @app.get("/api/semantic")
+    def semantic_list() -> dict:
+        from . import semantic
+        items = [semantic.public(d) for d in semantic.heads() if d["status"] != "deleted"]
+        user_names = {d["name"] for d in items if d["space"] == "user" and d["status"] == "active"}
+        for d in items:
+            d["shadowed"] = d["space"] == "model" and d["name"] in user_names
+        return {"definitions": items, "domains": semantic.domains(), "kinds": list(semantic.KINDS), "spaces": list(semantic.SPACES),
+                "fields": {k: sorted(v) for k, v in semantic.FIELDS.items()}, "formats": list(semantic.FORMATS)}
+
+    @app.get("/api/semantic/export")
+    def semantic_export(space: str | None = None) -> dict:
+        from . import semantic
+        return semantic.export((space,) if space in semantic.SPACES else semantic.SPACES)
+
+    @app.post("/api/semantic/import")
+    def semantic_import(body: dict) -> dict:
+        from . import semantic
+        space = body.get("space") if body.get("space") in semantic.SPACES else "user"
+        try:
+            return {"ok": True, **semantic.import_(body.get("data") or body, space, "user")}
+        except semantic.SemanticError as e:
+            raise _sem_error(e) from None
+
+    @app.post("/api/semantic/query")
+    def semantic_query(body: dict) -> dict:
+        """Try a metric from the Studio: the rows and the query that produced them."""
+        from . import semantic
+        sc = semantic.Scope(body.get("spaces") or semantic.SPACES, body.get("domains"))
+        try:
+            table, plan = semantic.run_query(sc, list(body.get("metrics") or []), list(body.get("by") or []), body.get("where") or None,
+                                             body.get("grain") or None, body.get("from") or None, body.get("to") or None,
+                                             body.get("order") or None, int(body.get("limit") or 200))
+        except (semantic.SemanticError, EngineError) as e:
+            raise _sem_error(e) from None
+        except Exception as e:
+            raise HTTPException(400, redact.scrub_text(connectors.clean_error(e))) from None
+        cols = table.column_names
+        rows = [[jsonable(v) for v in r] for r in zip(*[c.to_pylist() for c in table.columns])] if cols else []
+        return {"columns": cols, "rows": rows[:500], "total_rows": table.num_rows, "sql": plan.get("sql"), "dax": plan.get("dax"),
+                "notes": plan["notes"], "by": plan["by"]}
+
+    @app.post("/api/semantic/import-pbi")
+    def semantic_import_pbi(body: dict) -> dict:
+        """Import a Power BI model: a .pbix / .pbip in the current workspace (`path`), or the report that is open."""
+        from . import pbi_files, semantic
+        space = body.get("space") if body.get("space") in semantic.SPACES else "user"
+        file = None
+        try:
+            if body.get("path"):
+                f = _path(str(body["path"]))
+                model = pbi_files.read_model(f)
+                file = config.rel(f) if f.suffix.lower() in (".pbix", ".pbit") else None
+            else:
+                from . import powerbi
+                powerbi.need_open()
+                m = powerbi._model()
+                import re as _re
+                model = {"name": (powerbi.current() or {}).get("name") or "report", "format": "open", "data": False, "tables": m["tables"],
+                         "measures": [(t, n, dax, "", "") for t, n, dax in m["measures"]],
+                         "relationships": [tuple(_re.split(r"\[|\] -> |\]", r)[i] for i in (0, 1, 2, 3)) for r in m["relationships"]]}
+        except pbi_files.PbiFileError as e:
+            raise HTTPException(400, str(e)) from None
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(400, f"no Power BI report could be read: {redact.scrub_text(str(e))[:300]}") from None
+        return {"ok": True, **semantic.import_powerbi(model, space, "user", domain=body.get("domain") or None, file=file)}
+
+    @app.get("/api/semantic/{space}/{name}")
+    def semantic_get(space: str, name: str) -> dict:
+        from . import semantic
+        d = semantic.head(space, name) if space in semantic.SPACES else None
+        if d is None or d["status"] == "deleted":
+            raise HTTPException(404, "no such definition")
+        hist = semantic.history(space, name)
+        for i, h in enumerate(hist):
+            h["changes"] = semantic.diff(hist[i + 1]["body"] if i + 1 < len(hist) else {}, h["body"])
+        out = {"definition": semantic.public(d), "history": hist, "sql": None, "problems": []}
+        sc = semantic.Scope()
+        if sc.get(name) and sc.get(name)["space"] == space:
+            out["problems"] = semantic.check(sc, d)
+            if d["kind"] == "metric" and (d["body"].get("expr") or d["body"].get("formula")):
+                try:
+                    out["sql"] = semantic.compile_query(sc, [name])["sql"]
+                except semantic.SemanticError:
+                    pass
+        return out
+
+    @app.put("/api/semantic/{space}/{name}")
+    def semantic_put(space: str, name: str, body: dict) -> dict:
+        """Create a definition or a new version of it. The user may write in both spaces."""
+        from . import semantic
+        try:
+            r = semantic.define(space, str(body.get("kind") or ""), name.strip().lower(), dict(body.get("body") or {}), "user",
+                                note=str(body.get("note") or ""), domain=body.get("domain"),
+                                status=body.get("status") if body.get("status") in ("active", "deprecated") else "active")
+        except semantic.SemanticError as e:
+            raise _sem_error(e) from None
+        sc = semantic.Scope()
+        d = r["definition"]
+        return {"ok": True, "definition": semantic.public(d), "created": r["created"], "changed": r["changed"],
+                "problems": semantic.check(sc, d) if sc.get(d["name"]) and sc.get(d["name"])["space"] == space else []}
+
+    @app.delete("/api/semantic/{space}/{name}")
+    def semantic_delete(space: str, name: str) -> dict:
+        from . import semantic
+        try:
+            semantic.set_status(space, name, "deleted", "user", "deleted in the Studio")
+        except KeyError:
+            raise HTTPException(404, "no such definition") from None
+        return {"ok": True}
+
+    @app.post("/api/semantic/{space}/{name}/revert")
+    def semantic_revert(space: str, name: str, body: dict) -> dict:
+        from . import semantic
+        try:
+            return {"ok": True, "definition": semantic.public(semantic.revert(space, name, int(body.get("version") or 0), "user")["definition"])}
+        except (KeyError, ValueError):
+            raise HTTPException(404, "no such version") from None
+        except semantic.SemanticError as e:
+            raise _sem_error(e) from None
+
+    @app.post("/api/semantic/model/{name}/promote")
+    def semantic_promote(name: str, body: dict | None = None) -> dict:
+        """Adopt a definition the model made into the user's space."""
+        from . import semantic
+        try:
+            return {"ok": True, "definition": semantic.public(semantic.promote(name, keep=bool((body or {}).get("keep")))["definition"])}
+        except KeyError:
+            raise HTTPException(404, "no such definition") from None
+        except semantic.SemanticError as e:
+            raise _sem_error(e) from None
 
     # ------------------------------------------------------------------ approvals and settings
     @app.get("/api/approvals")

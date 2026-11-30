@@ -217,6 +217,8 @@ def create(name: str, prompt: str, at: str, days="daily", channel: str | None = 
            "channel": channel, "to": to, "attach": attach, "memory": memory if memory in ("none", "facts", "recent") else "facts",
            "state": "active" if by == "user" else "pending", "enabled": True, "created_by": by, "created_at": time.time(),
            "created_in": context.session(), "next_run": None, "last_run": None, "runs": []}
+    from . import workspaces
+    rec["workspace"] = workspaces.current_id()               # where it was made is where it runs
     rec["next_run"] = next_run(at, days)
     if rec["next_run"] is None:
         raise ScheduleError("that date and time are already in the past")
@@ -282,11 +284,21 @@ def _wait_runtime(timeout: float) -> str | None:
 
 
 def run(sid: str, reason: str = "due", wait_s: float = 1800) -> dict:
-    """Run a schedule now, in a chat of its own, and deliver the result. Returns the run record."""
-    from .runtime import Busy, RuntimeNotReady, runtime
+    """Run a schedule now, in a chat of its own, in the workspace it was made in, and deliver the result.
+    Returns the run record."""
+    from . import workspaces
     rec = get(sid)
     if rec is None:
         raise KeyError(sid)
+    wid = rec.get("workspace") or workspaces.MAIN
+    if not workspaces.exists(wid):
+        wid = workspaces.MAIN                                 # its workspace was deleted: the main one takes the run
+    with workspaces.use(wid):
+        return _run(sid, rec, wid, reason, wait_s)
+
+
+def _run(sid: str, rec: dict, wid: str, reason: str, wait_s: float) -> dict:
+    from .runtime import Busy, RuntimeNotReady, runtime
     with _lock:
         if sid in _running:
             raise ScheduleError("this schedule is already running")
@@ -303,7 +315,7 @@ def run(sid: str, reason: str = "due", wait_s: float = 1800) -> dict:
             out.update(status="missed", error=why)
             return out
         chat = store().create(f"⏱ {rec['name']} · {time.strftime('%d %b %H:%M', time.localtime(started))}", memory=rec.get("memory") or "facts",
-                              origin=f"schedule:{sid}")
+                              origin=f"schedule:{sid}", workspace=wid)
         out["session"] = chat["id"]
         try:
             turn = runtime().send(chat["id"], rec["prompt"] + RUN_SUFFIX.format(folder=folder))

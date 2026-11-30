@@ -15,7 +15,7 @@ import hmac
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from . import __version__, commands, config, redact
+from . import __version__, commands, config, context, redact, workspaces
 
 
 class Call(BaseModel):
@@ -43,6 +43,7 @@ def create_app() -> FastAPI:
 
     @app.post("/agent/call", dependencies=[Depends(require_token)])
     def call(body: Call) -> dict:                    # sync: FastAPI runs it in a worker thread
-        return redact.scrub(commands.dispatch(body.command.strip(), body.args, agent=True))
+        with workspaces.use(workspaces.of_session(context.session())):     # the workspace of the chat that is working
+            return redact.scrub(commands.dispatch(body.command.strip(), body.args, agent=True))
 
     return app

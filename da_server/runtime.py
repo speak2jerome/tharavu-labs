@@ -49,8 +49,11 @@ class Busy(RuntimeError):
 class Turn:
     """One user message and everything the agent does in response."""
 
-    def __init__(self, rt: "Runtime", sid: str, number: int, text: str):
+    def __init__(self, rt: "Runtime", sid: str, number: int, text: str, prompt: str | None = None):
+        # `text` is what the user typed; `prompt` is what the harness is given: the text plus, when files were
+        # attached, what each one is and how to read it (uploads.prompt_block)
         self.rt, self.sid, self.number, self.text = rt, sid, number, text
+        self.prompt = prompt or text
         self.started = time.time()
         self.stop_requested = threading.Event()
         self.main_conv: str | None = None
@@ -219,6 +222,8 @@ class Runtime:
         self.vision = False                    # the model server was started with its vision projector
         self.llama_external = False
         self.turn: Turn | None = None
+        self.image: str | None = None          # the sandbox image in use
+        self.mounted: Path | None = None       # the workspace the sandbox is running on
         self.queue: list[dict] = []            # messages waiting for the running turn to end (D-035), oldest first
         self.conv_info: dict[str, dict] = {}
         self.last_decode_tps: float | None = None
@@ -272,7 +277,9 @@ class Runtime:
             sandbox.start_proxy(sandbox.LLM_PROXY, self.llm_upstream(), self.proxy_logs, proxy_dir, transcript=True)
             sandbox.start_proxy(sandbox.EDGE, f"http://host.docker.internal:{config.AGENT_PORT}", self.proxy_logs,
                                 proxy_dir, transcript=False)
-            sandbox.start_agent(image)
+            self.image = image
+            sandbox.start_agent(image, workspace=config.DEFAULT_WORKSPACE)
+            self.mounted = config.DEFAULT_WORKSPACE
             self.write_agent_files()
             self._start_tailer()
             self._set("running", "")
@@ -373,6 +380,7 @@ class Runtime:
         try:
             sandbox.stop_all()
         finally:
+            self.mounted = None
             proc, self.llama = self.llama, None
             if proc and proc.poll() is None:
                 proc.terminate()
@@ -439,7 +447,7 @@ class Runtime:
                 time.sleep(0.2)
 
     # ------------------------------------------------------------------ turns
-    def send(self, sid: str, text: str) -> int:
+    def send(self, sid: str, text: str, attachments: list[str] | None = None) -> int:
         with self._lock:
             if self.state != "running":
                 raise RuntimeNotReady("the runtime is not running")
@@ -447,30 +455,39 @@ class Runtime:
                 raise Busy("a turn is already running")
             meta = store().get(sid)
             number = int(meta["turns"]) + 1
-            turn = Turn(self, sid, number, text)
+            block, shown = "", []
+            if attachments:
+                from . import uploads
+                try:
+                    block, found = uploads.prompt_block(meta.get("workspace") or "main", attachments)
+                    shown = [uploads.public(r) for r in found]
+                except Exception as e:                        # an attachment that cannot be described is not sent along
+                    print(f"[runtime] attachments skipped: {type(e).__name__}: {e}", flush=True)
+            turn = Turn(self, sid, number, text, prompt=text + block)
             self.turn = turn
         patch = {"status": "running", "turns": number}
         if meta.get("auto_title") and number == 1:
             first = " ".join(text.split())
             patch.update(title=first[:64] + ("…" if len(first) > 64 else ""), auto_title=False)
         store().update(sid, **patch)
-        turn.emit("turn_start", turn=number, text=text)
+        turn.emit("turn_start", turn=number, text=text, **({"attachments": shown} if shown else {}))
         threading.Thread(target=self._run_turn, args=(turn,), daemon=True, name=f"turn-{sid}-{number}").start()
         return number
 
     # One model on one GPU answers one chat at a time (D-035: a second simultaneous chat would either halve each
     # chat's context or push the model out of video memory). So a message sent while a turn is running waits.
-    def submit(self, sid: str, text: str) -> dict:
+    def submit(self, sid: str, text: str, attachments: list[str] | None = None) -> dict:
         """Start the turn now, or queue the message. Returns {"turn": n} or {"queued": id, "position": k}."""
         with self._lock:
             if self.state != "running":
                 raise RuntimeNotReady("the runtime is not running")
             if self.turn is None and not self.queue:
-                return {"turn": self.send(sid, text)}
+                return {"turn": self.send(sid, text, attachments)}
             if len(self.queue) >= MAX_QUEUE:
                 raise Busy(f"{MAX_QUEUE} messages are already waiting; let some finish first")
             store().get(sid)
-            item = {"id": "q_" + secrets.token_hex(4), "session": sid, "text": text, "at": time.time()}
+            item = {"id": "q_" + secrets.token_hex(4), "session": sid, "text": text, "at": time.time(),
+                    "attachments": list(attachments or [])}
             self.queue.append(item)
             return {"queued": item["id"], "position": len(self.queue)}
 
@@ -490,7 +507,7 @@ class Runtime:
                     return
                 item = self.queue.pop(0)
                 try:
-                    self.send(item["session"], item["text"])
+                    self.send(item["session"], item["text"], item.get("attachments"))
                     return
                 except KeyError:                              # its chat was deleted while it waited
                     continue
@@ -524,18 +541,40 @@ class Runtime:
         env = {"HOME": home_in, **{k: fit(str(v)) for k, v in (h.get("env") or {}).items()}}
         return home_in, env
 
+    def _mount(self, workspace: Path) -> None:
+        """Put the sandbox on this workspace. The container is started again when the chat's workspace is not the
+        one it is running on (a second or two; the harness's own history lives in /sessions and is untouched)."""
+        workspace = Path(workspace).resolve()
+        if self.mounted is not None and Path(self.mounted).resolve() == workspace:
+            return
+        if not self.image:
+            raise RuntimeNotReady("the sandbox image is not known yet")
+        config.ensure_layout(workspace)
+        sandbox.start_agent(self.image, workspace=workspace)
+        self.mounted = workspace
+
     def _run_turn(self, turn: Turn) -> None:
+        from . import workspaces
+        with workspaces.use(workspaces.of_session(turn.sid)):      # everything this turn touches is its chat's workspace
+            self._run_turn_in(turn)
+
+    def _run_turn_in(self, turn: Turn) -> None:
         sid, status, error = turn.sid, "done", None
         out_dir = store().folder / sid
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path, err_path = out_dir / f"turn_{turn.number}.out.log", out_dir / f"turn_{turn.number}.err.log"
         try:
             context.begin(sid, turn.number, turn.watch)
-            from . import plans
+            from . import plans, workspaces
+            wid = workspaces.of_session(sid)
+            if not workspaces.exists(wid):
+                raise RuntimeNotReady("this chat's workspace was deleted: choose another workspace for the chat "
+                                      "(the chat's menu in the Studio), then send the message again")
+            self._mount(workspaces.path(wid))
             plans.clear_if_finished(sid)
             self._size(turn)
             self.write_agent_files(sid)       # picks up edits to notes/README.md and restores a deleted AGENTS.md
-            home_in, env = self._prepare_home(sid, turn.text)
+            home_in, env = self._prepare_home(sid, turn.prompt)
             with open(out_path, "wb") as out, open(err_path, "wb") as err:
                 # setsid gives the harness its own process group, so Stop can signal the whole tree. --wait is
                 # essential: without it setsid forks and returns at once, and `docker exec` would report the turn
@@ -717,7 +756,8 @@ class Runtime:
             "services": services, "gpu": self.gpu(), "workspace": config.WORKSPACE.as_posix(),
             "busy_session": self.turn.sid if self.turn else None,
             # messages waiting their turn, oldest first
-            "queue": [{"id": q["id"], "session": q["session"], "text": q["text"][:400], "at": q["at"]} for q in list(self.queue)],
+            "queue": [{"id": q["id"], "session": q["session"], "text": q["text"][:400], "at": q["at"],
+                       "attachments": len(q.get("attachments") or [])} for q in list(self.queue)],
             # the running turn's clock, its tool processes and whether the watchdog is winding it down
             "turn": self.turn.watch.snapshot() if self.turn else None,
             "vision": self.vision,
