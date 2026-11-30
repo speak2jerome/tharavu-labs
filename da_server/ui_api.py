@@ -437,7 +437,37 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------ connections
     @app.get("/api/connection-types")
     def connection_types() -> list[dict]:
+        from . import plugins
+        plugins.load()                                        # source types that plugins add
         return connectors.describe_types()
+
+    # ------------------------------------------------------------------ extensions (plugins)
+    @app.get("/api/plugins")
+    def plugins_list() -> dict:
+        from . import plugins
+        return {"plugins": plugins.all_(), "folder": str(config.PLUGINS)}
+
+    @app.post("/api/plugins/{pid}/{action}")
+    def plugin_action(pid: str, action: str) -> dict:
+        """enable | disable: the user's decision. Enabling runs the plugin's code in this application."""
+        from . import plugins
+        try:
+            if action == "enable":
+                p = plugins.enable(pid)
+                redact.invalidate()
+                return {"ok": p["loaded"], "plugin": p}
+            if action == "disable":
+                plugins.disable(pid)
+                return {"ok": True}
+        except KeyError:
+            raise HTTPException(404, "no such plugin") from None
+        raise HTTPException(404, "unknown action")
+
+    @app.post("/api/plugins/reload")
+    def plugins_reload() -> dict:
+        from . import plugins
+        plugins.load(force=True)
+        return {"ok": True, "plugins": plugins.all_()}
 
     @app.get("/api/connections")
     def connections_list() -> list[dict]:

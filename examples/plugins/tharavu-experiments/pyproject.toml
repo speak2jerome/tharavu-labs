@@ -1,0 +1,19 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tharavu-experiments"
+version = "1.0.0"
+description = "Experiments for Tharavu Labs: A/B tests next to the data, cohort retention in the sandbox."
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["tharavu-labs>=0.4"]
+
+# This is all it takes for Tharavu Labs to find the plugin once the package is installed.
+# The name on the left is the plugin's id; the value is the module that has register(api).
+[project.entry-points."tharavu_labs.plugins"]
+experiments = "tharavu_experiments"
+
+[tool.hatch.build.targets.wheel]
+packages = ["tharavu_experiments"]

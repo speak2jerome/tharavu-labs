@@ -1,0 +1,5 @@
+[plugin]
+name = "DuckDB files"
+version = "1.0.0"
+description = "Use a DuckDB database file as a data source."
+author = "Tharavu Labs examples"

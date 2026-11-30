@@ -29,7 +29,8 @@ async def serve(open_browser: bool) -> None:
             runtime().start_async()
     else:
         print("model / harness   not selected yet: run scripts\\select_runtime.py", flush=True)
-    from . import schedules
+    from . import plugins, schedules
+    plugins.load()                                           # what the user enabled: connectors, commands, skills
     STARTERS.append(schedules.start)                         # the clock for scheduled runs
     background()
     if open_browser:

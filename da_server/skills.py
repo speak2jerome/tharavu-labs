@@ -161,7 +161,8 @@ def catalogue() -> list[dict]:
     """Skills are Python files in da_client/skills/ whose docstring starts with 'name: one line'; the lines after
     'usage:' are shown as its help."""
     out = []
-    for f in sorted(SKILLS_DIR.glob("*.py")):
+    extra = config.SANDBOX_SHARE / "skills"                       # what plugins added (plugins.py)
+    for f in sorted(SKILLS_DIR.glob("*.py")) + (sorted(extra.glob("*.py")) if extra.is_dir() else []):
         if f.name.startswith("_"):
             continue
         text = f.read_text(encoding="utf-8")
@@ -190,4 +191,4 @@ def cmd_skill_run(args: str) -> dict:
     known = [c["name"] for c in catalogue()]
     if name not in known:
         return fail(f"there is no skill '{name}'", "skills: " + ", ".join(known))
-    return fail("skills run inside the sandbox, not at the gateway", f"in the shell: da skill run {name} …   (or: python3 /opt/da/skills/{name}.py …)")
+    return fail("skills run inside the sandbox, not at the gateway", f"in the shell: da skill run {name} …")

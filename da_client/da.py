@@ -271,18 +271,26 @@ def _parse(spec: dict, rest: list[str]) -> dict:
     return out
 
 
+def skill_dirs() -> list[str]:
+    """Where analysis recipes live: the ones that come with da, then the ones plugins add (mounted read-only)."""
+    return [os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills"),
+            os.path.join(os.environ.get("DA_EXT", "/opt/da_ext"), "skills")]
+
+
 def run_skill(name: str, rest: list[str]) -> int:
-    """Run an analysis recipe from the skills folder next to this file, in this sandbox's Python."""
+    """Run an analysis recipe in this sandbox's Python."""
     import re
     import subprocess
-    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "skills")
-    path = os.path.join(folder, name + ".py")
-    if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or not os.path.isfile(path):
-        have = sorted(f[:-3] for f in os.listdir(folder) if f.endswith(".py") and not f.startswith("_")) if os.path.isdir(folder) else []
+    dirs = skill_dirs()
+    path = next((os.path.join(d, name + ".py") for d in dirs if os.path.isfile(os.path.join(d, name + ".py"))), None)
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name) or path is None:
+        have = sorted({f[:-3] for d in dirs if os.path.isdir(d) for f in os.listdir(d) if f.endswith(".py") and not f.startswith("_")})
         print(f"error: there is no skill '{name}'")
         print("hint: skills: " + (", ".join(have) or "none installed") + "   (da skill list describes them)")
         return 2
-    return subprocess.call([sys.executable, path, *rest])
+    # a plugin's skill may use the helpers of the built-in ones (`from _common import …`)
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(x for x in (dirs[0], os.environ.get("PYTHONPATH", "")) if x)}
+    return subprocess.call([sys.executable, path, *rest], env=env)
 
 
 def main(argv: list[str] | None = None) -> int:
