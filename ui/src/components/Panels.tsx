@@ -121,7 +121,7 @@ export function FilesPanel({ open, setOpen, refreshKey }: { open: string | null;
                 <span className="hidden w-20 shrink-0 text-right text-[11.5px] text-faint sm:block">{fmtAge(e.modified)}</span>
               </button>
               {!(e.dir && !dir) && (
-                <IconButton label={`Delete ${e.name}`} onClick={() => void remove(e)} className="mr-1 opacity-0 focus:opacity-100 group-hover:opacity-100">
+                <IconButton label={`Delete ${e.name}`} onClick={() => void remove(e)} className="touch-show mr-1 opacity-0 focus:opacity-100 group-hover:opacity-100">
                   <Trash2 className="size-3.5" /></IconButton>
               )}
             </li>

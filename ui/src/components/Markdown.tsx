@@ -62,7 +62,7 @@ export const Code = memo(function Code({ code, language, label, wrap, className,
   return (
     <div className={cn("group/code relative overflow-hidden rounded-md border border-line bg-code", className)}>
       {label && <div className="border-b border-line px-3 py-1 font-mono text-[11px] text-faint">{label}</div>}
-      <CopyButton text={code} className="absolute right-1.5 top-1.5 opacity-0 transition-opacity focus:opacity-100 group-hover/code:opacity-100" />
+      <CopyButton text={code} className="touch-show absolute right-1.5 top-1.5 opacity-0 transition-opacity focus:opacity-100 group-hover/code:opacity-100" />
       <pre
         className={cn("m-0 overflow-auto px-3 py-2 font-mono text-[12.5px] leading-[1.55]", wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre")}
         style={maxHeight ? { maxHeight } : undefined}
@@ -152,7 +152,7 @@ function TableBlock({ children }: { children: ReactNode }) {
     <div className="table-block group/table">
       <div className="table-wrap"><table ref={ref}>{children}</table></div>
       <button type="button" onClick={copy} title="Copy the table (pastes into a spreadsheet as cells)"
-        className="table-copy opacity-0 transition-opacity focus:opacity-100 group-hover/table:opacity-100">
+        className="table-copy touch-show opacity-0 transition-opacity focus:opacity-100 group-hover/table:opacity-100">
         {done ? <><Check className="size-3 text-ok" />Copied</> : <><Copy className="size-3" />Copy table</>}
       </button>
     </div>

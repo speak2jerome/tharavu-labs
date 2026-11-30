@@ -1,4 +1,4 @@
-import { BarChart3, BookMarked, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Database, Eye, FolderTree, Gauge, Globe, Hourglass, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, BookMarked, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type Session, type SessionPatch, type Settings, type Status, type StreamState } from "./api";
 import { Composer, STARTERS } from "./components/Composer";
@@ -9,6 +9,7 @@ import { SchedulesPanel } from "./components/SchedulesPanel";
 import { SettingsPanel } from "./components/SettingsPanel";
 import { TaskDock } from "./components/TaskDock";
 import { ApprovalCard, Transcript, type Waiting } from "./components/Transcript";
+import { NARROW, useBackCloses, useNarrow } from "./narrow";
 import { activity, currentPlan, emptyTranscript, isRunning, reduce, type StreamEvent, type Transcript as TranscriptState } from "./events";
 import { Badge, Button, cn, Dot, fmtAge, fmtTokens, IconButton, Spinner, type DetailMode } from "./ui";
 
@@ -117,7 +118,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
                     </span>
                     <span className="block truncate text-[11.5px] text-faint">{busy === s.id ? "working" : waiting.has(s.id) ? "waiting its turn" : fmtAge(s.updated_at)}{s.turns ? ` · ${s.turns} turn${s.turns === 1 ? "" : "s"}` : ""}</span>
                   </button>
-                  <span className="absolute right-1 top-1 hidden gap-0.5 rounded-md bg-surface group-focus-within:flex group-hover:flex">
+                  <span className={cn("absolute right-1 top-1 hidden gap-0.5 rounded-md bg-surface group-focus-within:flex group-hover:flex", s.id === current && "touch-flex")}>
                     <IconButton label={`Rename ${s.title}`} onClick={() => onRename(s)} className="size-6"><Pencil className="size-3" /></IconButton>
                     <IconButton label={`Delete ${s.title}`} onClick={() => onDelete(s)} className="size-6"><Trash2 className="size-3" /></IconButton>
                   </span>
@@ -176,9 +177,9 @@ function Welcome({ onPick, status, settings, onOpen }: { onPick: (s: string) => 
   const mem = String(settings?.memory_default ?? "facts");
   const chip = "flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px] text-muted hover:border-accent hover:text-fg";
   return (
-    <div className="pt-[7vh]">
-      <h1 className="text-[27px] font-semibold tracking-tight text-fg">What would you like to know?</h1>
-      <p className="mt-2 max-w-[620px] text-[14.5px] leading-relaxed text-muted">
+    <div className="pt-1 sm:pt-[7vh]">
+      <h1 className="text-[22px] font-semibold tracking-tight text-fg sm:text-[27px]">What would you like to know?</h1>
+      <p className="mt-2 max-w-[620px] text-[14px] leading-relaxed text-muted sm:text-[14.5px]">
         Tharavu Labs is a data analyst that runs on this computer. It reads your sources through connections you set up, works in
         SQL and Python, builds Power BI reports and slide decks, and shows every step it takes.
       </p>
@@ -189,7 +190,7 @@ function Welcome({ onPick, status, settings, onOpen }: { onPick: (s: string) => 
         {status?.vision && <button type="button" className={chip} onClick={() => onOpen("settings")}><Eye className="size-3.5 text-accent" />Reads images</button>}
         <button type="button" className={chip} onClick={() => onOpen("schedules")}><CalendarClock className="size-3.5 text-accent" />Schedules</button>
       </div>
-      <div className="mt-6 grid gap-2 sm:grid-cols-2">
+      <div className="mt-5 grid gap-2 sm:mt-6 sm:grid-cols-2">
         {STARTERS.map((s) => (
           <button key={s.title} type="button" onClick={() => onPick(s.prompt)}
             className="rounded-lg border border-line bg-surface px-3.5 py-2.5 text-left transition-colors hover:border-accent hover:bg-accent-soft">
@@ -218,8 +219,10 @@ function ApprovalsMenu({ items, sessions, onOpenSession }: { items: ApprovalRequ
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
+        aria-label={items.length === 1 ? "Permission needed" : `${items.length} permissions needed`}
         className="flex h-7 items-center gap-1.5 rounded-md border border-warn/40 bg-warn-soft px-2 text-[12.5px] font-medium text-warn hover:brightness-105">
-        <ShieldQuestion className="size-3.5" />{items.length === 1 ? "Permission needed" : `${items.length} permissions needed`}
+        <ShieldQuestion className="size-3.5" /><span className="sm:hidden">{items.length}</span>
+        <span className="hidden sm:inline">{items.length === 1 ? "Permission needed" : `${items.length} permissions needed`}</span>
       </button>
       {open && (
         <div role="dialog" aria-label="Permissions waiting for your answer" className="absolute right-0 top-full z-40 mt-1.5 max-h-[70vh] w-[440px] max-w-[90vw] space-y-2 overflow-auto rounded-lg border border-line-strong bg-raised p-2.5 shadow-xl">
@@ -239,7 +242,6 @@ function ApprovalsMenu({ items, sessions, onOpenSession }: { items: ApprovalRequ
 }
 
 const LEFT = { initial: 264, min: 200, max: 440 }, RIGHT = { initial: 440, min: 320, max: 900 };
-const NARROW = 760;     // below this width the side panels lie over the chat instead of beside it
 const RAIL_W = 58;
 
 const RAIL: { id: Tab; label: string; icon: typeof FolderTree }[] = [
@@ -268,7 +270,7 @@ export default function App() {
   const [leftW, setLeftW] = usePanelWidth("localda.left", LEFT.initial, LEFT.min, LEFT.max);
   const [vw, setVw] = useState(() => window.innerWidth);
   useEffect(() => { const on = () => setVw(window.innerWidth); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
-  const narrow = vw < NARROW;      // a phone, or a very narrow window: panels lie over the chat
+  const narrow = useNarrow();      // a phone, or a very narrow window: one column, panels lie over the chat
   const rightMax = Math.max(RIGHT.min, Math.min(RIGHT.max, Math.round(vw * 0.6)));
   const [rightW, setRightW] = usePanelWidth("localda.right", RIGHT.initial, RIGHT.min, rightMax);
   const pending = useRef<StreamEvent[]>([]);
@@ -357,6 +359,9 @@ export default function App() {
   const openSession = useCallback((id: string) => { setCurrent(id); if (window.innerWidth < NARROW) { setLeft(false); setRight(false); } }, []);
   const showFile = useCallback((p: string) => { setOpenFile(p); setTab("files"); setRight(true); }, []);
   const showTab = useCallback((t: Tab) => { setTab(t); setRight(true); }, []);
+  useBackCloses(narrow && (left || right), () => { setLeft(false); setRight(false); });      // the phone's Back button
+  const activeTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (narrow && right) activeTab.current?.scrollIntoView({ inline: "center", block: "nearest" }); }, [narrow, right, tab]);
   const pickTab = (t: Tab) => { if (right && tab === t) setRight(false); else showTab(t); };
   const title = (session?.title ?? "New conversation").replace(/^⏱\s*/, "");
   const hasWork = transcript.turns.length > 0;
@@ -394,6 +399,7 @@ export default function App() {
               </IconButton>
             )}
             <IconButton label="Switch between light and dark" onClick={toggleTheme}><Sun className="hidden size-4 dark:block" /><Moon className="size-4 dark:hidden" /></IconButton>
+            {narrow && <IconButton label="Files, data, sources, memory, schedules and settings" onClick={() => setRight(true)} className="size-8"><LayoutGrid className="size-[18px]" /></IconButton>}
           </header>
           {(notice || statusError) && (
             <div role="alert" className="flex items-center gap-2 border-b border-err/30 bg-err-soft px-4 py-1.5 text-[12.5px] text-err">
@@ -403,7 +409,7 @@ export default function App() {
           )}
           <Transcript state={transcript} live={running} onOpenFile={showFile} detail={detail} waiting={waitingHere} onCancelWaiting={cancelWaiting}
             empty={<Welcome onPick={setDraft} status={status} settings={settings} onOpen={showTab} />} />
-          <Composer status={status} running={running} onSend={(t) => void send(t)} onStop={stop} onStart={start} draft={draft} setDraft={setDraft}
+          <Composer compact={narrow} status={status} running={running} onSend={(t) => void send(t)} onStop={stop} onStart={start} draft={draft} setDraft={setDraft}
             session={session} sessions={sessions} memoryDefault={(settings?.memory_default as MemoryMode | undefined) ?? "facts"}
             web={String(settings?.web_access ?? "on")} onPatch={(p) => void patchSession(p)}
             dock={<TaskDock running={running} startedAt={lastTurn && !lastTurn.end ? lastTurn.startedAt : null} plan={plan}
@@ -411,7 +417,23 @@ export default function App() {
         </main>
         {right && !narrow && <Resizer side="right" width={rightW} setWidth={setRightW} min={RIGHT.min} max={rightMax} initial={RIGHT.initial} onCollapse={() => setRight(false)} label="Width of the side panel" />}
         {right && (
-          <aside style={narrow ? { right: RAIL_W } : { width: rightW }} className={cn("flex h-full shrink-0 flex-col bg-bg", narrow && "absolute inset-y-0 left-0 z-20")}>
+          <aside style={narrow ? undefined : { width: rightW }} className={cn("flex h-full shrink-0 flex-col bg-bg", narrow && "absolute inset-0 z-30")}>
+            {narrow && (
+              <div className="flex h-12 shrink-0 items-stretch border-b border-line bg-sunken/60">
+                <button type="button" onClick={() => setRight(false)} className="flex shrink-0 items-center gap-1 border-r border-line px-3 text-[13px] font-medium text-fg active:bg-surface">
+                  <ArrowLeft className="size-4" />Chat
+                </button>
+                <div role="tablist" aria-label="Panels" className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
+                  {RAIL.map((t) => (
+                    <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} ref={tab === t.id ? activeTab : undefined} onClick={() => setTab(t.id)}
+                      className={cn("flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium",
+                        tab === t.id ? "bg-surface text-accent shadow-sm ring-1 ring-line" : "text-muted active:bg-surface/70")}>
+                      <t.icon className="size-4" />{t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {tab === "files" && <FilesPanel open={openFile} setOpen={setOpenFile} refreshKey={refreshKey} />}
             {tab === "data" && <DataPanel refreshKey={refreshKey} />}
             {tab === "connections" && <ConnectionsPanel />}
@@ -421,7 +443,7 @@ export default function App() {
             {tab === "system" && <SystemPanel status={status} />}
           </aside>
         )}
-        <nav aria-label="Side panels" style={{ width: RAIL_W }} className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-l border-line bg-sunken/60 py-1.5">
+        {!narrow && <nav aria-label="Side panels" style={{ width: RAIL_W }} className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-l border-line bg-sunken/60 py-1.5">
           <button type="button" onClick={() => setRight(!right)} title={right ? "Hide the side panel (Ctrl+Alt+B)" : "Show the side panel (Ctrl+Alt+B)"} aria-label={right ? "Hide the side panel" : "Show the side panel"}
             className="mb-1 flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface/70 hover:text-fg">
             {right ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
@@ -436,7 +458,7 @@ export default function App() {
               </button>
             );
           })}
-        </nav>
+        </nav>}
       </div>
       <StatusBar status={status} error={statusError} transcript={transcript} running={running} stream={stream} onStart={start} onStop={stopRuntime} />
     </div>

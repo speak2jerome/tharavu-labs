@@ -34,6 +34,27 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-038 · 2026-11-30 · The Studio at a phone's width (R-009, D-041) — PASS in emulation; not seen on the phone yet
+The built UI against the real backend, in the browser pane at 375×812 with touch emulation, light and dark.
+
+| Checked | Result |
+|---|---|
+| The chat view | full width, no icon rail; header: conversations, title, fold/expand, theme, panels button |
+| Panels button | opens the panel over the whole screen; tab strip with all seven panels; choosing Settings brings its tab into view; the address for the phone is shown there |
+| "← Chat" | closes the panel |
+| The phone's Back button (`history.back()`) | closes the panel; closes the conversations list; the page stays; pressed after a panel was closed with "← Chat", it still closes the next layer (the entry we pop ourselves is not mistaken for a Back press); history length unchanged after four open/close rounds |
+| Conversations list | lies over the chat, the rest dimmed; choosing a chat opens it and closes the list |
+| Welcome page | starts at the top (it had opened scrolled to its end after switching from a long chat: fixed), heading on one line |
+| Message box | one line, "Ask about your data", no scrollbar; footer on one line |
+| A report (UC-17) | two tables fit the width (345 of 345 px) with "Copy table" visible; "Employment type" no longer breaks inside the word; the chart fits; no sideways scrolling of the page (0 px overflow) |
+| 1440×900 | unchanged: rail, both panels, two drag handles, no panels button |
+| Through the tailnet address | the page and its script are the new build (served with `no-cache`, so a reload on the phone picks it up) |
+
+UI unit tests 38 passed; type check clean.
+
+**Not tested:** the phone itself (touch, the on-screen keyboard, the browser's own bars); iOS; a tablet between
+760 and 1000 px (it gets the desktop layout with the conversations list closed).
+
 ### T-037 · 2026-11-30 · The Studio through Tailscale (R-008, D-040) — PASS, with one thing not tested
 **Automated**, `tests/test_remote.py` (4, Tailscale's answer scripted): off by default, and then a request under
 the tailnet address is refused even with the owner's header; on, the owner is answered under the machine's
@@ -63,7 +84,9 @@ one letter wide. Fixed (panels lie over the chat below 760 px and close when a c
 again: list over the chat with the rest dimmed; choosing a chat opens it and closes the list; Settings fills the
 width beside the icon rail and shows the address; 1440×900 unchanged. UI unit tests 38 passed, type check clean.
 
-**Not tested:** the page on the phone's own screen (I cannot see it); a request from a real device of another
+**Later the same hour:** the user sent a screenshot of the Studio open on the phone at this address (R-009).
+
+**Not tested:** a request from a real device of another
 account (covered only by the scripted test); `tailscale serve --https`.
 
 ### T-036 · 2026-11-30 · Whole automated suite after every change of the third round — NOT YET RUN

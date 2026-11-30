@@ -250,7 +250,7 @@ const TurnView = memo(function TurnView({ turn, live, onOpenFile, onZoom }: {
             <span aria-hidden>·</span>
             <span title={`${turn.end.stats.requests} model calls`}>{fmtTokens(turn.end.stats.output_tokens)} tokens written</span>
             {turn.size && <><span aria-hidden>·</span><span title="How the request was sized before work began">treated as {turn.size === "quick" ? "a" : turn.size === "analysis" ? "an" : "a"} {SIZE_LABEL[turn.size]}</span></>}
-            {answer.trim() && <CopyButton text={answer} className="ml-auto opacity-0 focus:opacity-100 group-hover:opacity-100" />}
+            {answer.trim() && <CopyButton text={answer} className="touch-show ml-auto opacity-0 focus:opacity-100 group-hover:opacity-100" />}
           </div>
         </footer>
       )}
@@ -299,22 +299,25 @@ export function Transcript({ state, live, onOpenFile, empty, detail, waiting = [
   const [zoom, setZoom] = useState<string | null>(null);
   const actions = useMemo(() => ({ onZoom: setZoom, onOpenFile }), [onOpenFile]);
 
+  const blank = state.turns.length === 0 && waiting.length === 0;
+  const isBlank = useRef(blank);
+  isBlank.current = blank;
   const onScroll = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+    setFollow(isBlank.current || el.scrollHeight - el.scrollTop - el.clientHeight < 80);
   }, []);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && follow) el.scrollTop = el.scrollHeight;
-  }, [state, follow, waiting.length]);
+    if (el && follow) el.scrollTop = blank ? 0 : el.scrollHeight;      // a chat with nothing in it shows its welcome from the top
+  }, [state, follow, waiting.length, blank]);
   // the task dock below grows and shrinks: keep the latest line in view when the room for the transcript changes
   const following = useRef(follow);
   following.current = follow;
   useEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => { if (following.current) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => { if (following.current && !isBlank.current) el.scrollTop = el.scrollHeight; });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -325,9 +328,9 @@ export function Transcript({ state, live, onOpenFile, empty, detail, waiting = [
      <MarkdownActions.Provider value={actions}>
       <div className="relative min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} className="h-full overflow-y-auto">
-          <div className="mx-auto w-full max-w-[820px] space-y-8 px-5 pb-8 pt-6">
+          <div className="mx-auto w-full max-w-[820px] space-y-8 px-3.5 pb-8 pt-4 sm:px-5 sm:pt-6">
             {state.orphans.map((n) => <NoticeRow key={n.seq} n={n} />)}
-            {state.turns.length === 0 && waiting.length === 0 ? empty : state.turns.map((t, i) => (
+            {blank ? empty : state.turns.map((t, i) => (
               <TurnView key={t.number} turn={t} live={live && i === state.turns.length - 1} onOpenFile={onOpenFile} onZoom={setZoom} />
             ))}
             {waiting.map((q) => <QueuedBubble key={q.id} q={q} onCancel={(id) => onCancelWaiting?.(id)} />)}

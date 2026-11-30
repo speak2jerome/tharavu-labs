@@ -102,7 +102,15 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* thin scrollbars where there is a mouse; a touch screen keeps its own, which hide when nothing moves */
+@media (hover: hover) and (pointer: fine) { * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+/* a touch screen has no hover: what a pointer reveals by hovering is simply shown there */
+@media (hover: none) {
+  .touch-show { opacity: 1; }
+  .touch-flex { display: flex; }
+}
 /* in the base layer, so a field that shows focus with its border can switch the ring off (outline-none) */
 @layer base { :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; } }::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 button { cursor: pointer; }
@@ -148,7 +156,9 @@ button:disabled { cursor: not-allowed; }
 .md pre { margin: 0.7em 0; }
 .md pre code { background: none; border: 0; padding: 0; font-size: 12.5px; }
 .md .table-wrap { margin: 0.8em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-.md table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+/* a cell never breaks inside a word and a number never wraps: a table too wide for a phone scrolls sideways in its frame */
+.md table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+.md td.num { white-space: nowrap; }
 .md th { text-align: left; font-weight: 600; background: var(--sunken); color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .md td { padding: 5px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .md tr:last-child td { border-bottom: 0; }

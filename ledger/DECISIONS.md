@@ -122,6 +122,36 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-041 · On a phone the Studio is one column: no icon rail, panels full-screen behind one button — accepted
+2026-11-30 · from R-009
+
+On the user's phone the chat shared 380 px with a 58 px icon rail, and an open panel shared it again. The
+choices were to make the rail foldable (still a strip of chrome to manage, and a folded rail needs a handle that
+costs width too) or to give the phone its own navigation. **Choice:** below 760 px the layout is one column.
+
+1. **No rail.** The header gets one button (a grid icon, on the right). It opens the side panel over the whole
+   screen. The seven panels are a strip of tabs along its top, scrolled sideways, the open one brought into
+   view; "← Chat" on the left of the strip goes back. The chat therefore always has the full width.
+2. **The conversations list** lies over the chat (D-038 keeps resizing for wider windows); choosing a chat or
+   starting a new one closes it.
+3. **The phone's Back button** closes whatever lies over the chat instead of leaving the page (one history
+   entry while a layer is open; `ui/src/narrow.ts`).
+4. **Words and sizes.** The welcome heading fits on one line; the message box is one line with a short
+   placeholder and 16 px type; its footer is one line ("Memory: starts clean", "Web: on"); the permission button
+   in the header is a count. A chat with nothing in it shows its welcome from the top.
+5. **No hover on a touch screen.** What a mouse reveals by hovering (Copy table, copy code, copy the answer,
+   delete a note or a fact, rename and delete on the chosen chat) is shown outright there. Thin always-visible
+   scrollbars are for a mouse only; a touch screen keeps its own.
+6. **Tables** never break inside a word and numbers never wrap; a table too wide for the screen scrolls sideways
+   inside its frame (this applies at every width).
+7. The page asks the browser to shrink the layout when the on-screen keyboard opens
+   (`interactive-widget=resizes-content`), so the message box stays just above the keyboard.
+
+**Why a full-screen sheet and not a bottom tab bar:** seven panels do not fit a bottom bar, and the bottom of
+the screen already holds the message box, the task line and the status line. **Not done:** swipe gestures; a
+separate phone layout for each panel (they are the desktop panels at full width); an installable app (PWA).
+Tested in the browser's device emulation, not on the phone itself: T-038, G-12.
+
 ## D-040 · The Studio can be opened from the user's other devices, through Tailscale only, owner only, off by default — accepted
 2026-11-30 · from R-008
 

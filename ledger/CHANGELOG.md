@@ -56,12 +56,15 @@ Newest first. Covers files in the project and changes made to the machine.
 - **Remote access** (D-040, R-008): `da_server/remote.py` (new), `ui_api.py` (`_request_allowed` for HTTP and
   the WebSocket, `GET /api/remote`), setting `remote_access` (`off` by default), the Settings group "From your
   phone or another computer" with the address to open, `tests/test_remote.py`.
-- **Narrow screens** (R-008): below 760 px the conversations list and the side panel lie over the chat instead of
-  squeezing it (at 375 px an open list had left the chat a column one letter wide); choosing a chat closes them;
-  no drag handles there (`ui/src/App.tsx`).
+- **The Studio on a phone** (R-008, R-009, D-041): below 760 px one column. No icon rail: a header button opens
+  the panels full-screen with a tab strip and "← Chat"; the conversations list lies over the chat; the phone's
+  Back button closes them (`ui/src/narrow.ts`, `App.tsx`). Welcome, message box and footer sized for a phone
+  (`Composer.tsx`); a chat with nothing in it opens at the top (`Transcript.tsx`); hover-only controls shown on
+  touch, thin scrollbars for a mouse only, tables scroll sideways instead of breaking words (`index.css`);
+  the layout shrinks for the on-screen keyboard (`index.html`).
 - The file name of the user's own report no longer appears in examples and tests.
 - `.gitignore`: `state/`, `sandbox_home/`, `workspace/*`, environments, build output, logs.
-- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-040, ARCHITECTURE v4, TESTS T-020 onward,
+- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-041, ARCHITECTURE v4, TESTS T-020 onward,
   PERFORMANCE §3–4, OPEN_QUESTIONS, `docs/api.md` (queue, pictures).
 
 ## 2026-11-30 — second round (R-006)

@@ -40,12 +40,12 @@ function MemoryMenu({ session, sessions, fallback, onPatch }: {
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog" disabled={!session}
-        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-sunken hover:text-fg disabled:opacity-50"
+        className="flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-sunken hover:text-fg disabled:opacity-50"
         title="What this chat remembers from earlier ones">
         <BookMarked className="size-3" />Memory: {label}{!saves && " · not saved"}<ChevronDown className="size-3" />
       </button>
       {open && session && (
-        <div role="dialog" aria-label="Memory for this chat" className="absolute bottom-full left-0 z-30 mb-1.5 w-[340px] rounded-lg border border-line-strong bg-raised p-3 text-left shadow-xl">
+        <div role="dialog" aria-label="Memory for this chat" className="absolute bottom-full left-0 z-30 mb-1.5 w-[340px] max-w-[calc(100vw-1.5rem)] rounded-lg border border-line-strong bg-raised p-3 text-left shadow-xl">
           <div className="text-[12px] font-semibold text-fg">This chat starts with</div>
           <div className="mt-1.5 space-y-1">
             {MODES.map((m) => (
@@ -73,10 +73,11 @@ function MemoryMenu({ session, sessions, fallback, onPatch }: {
   );
 }
 
-export function Composer({ status, running, onSend, onStop, onStart, draft, setDraft, dock, session, sessions, memoryDefault, web, onPatch }: {
+export function Composer({ status, running, onSend, onStop, onStart, draft, setDraft, dock, session, sessions, memoryDefault, web, onPatch, compact }: {
   status: Status | null; running: boolean; onSend: (text: string) => void; onStop: () => void; onStart: () => void;
   draft: string; setDraft: (s: string) => void; dock?: ReactNode;
   session: Session | null; sessions: Session[]; memoryDefault: MemoryMode; web: string; onPatch: (p: SessionPatch) => void;
+  compact?: boolean;      // a phone: shorter words, larger type in the box
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [starting, setStarting] = useState(false);
@@ -89,7 +90,8 @@ export function Composer({ status, running, onSend, onStop, onStart, draft, setD
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [draft]);
+    el.style.overflowY = el.scrollHeight > 220 ? "auto" : "hidden";      // no scrollbar until there is something to scroll
+  }, [draft, compact]);
   useEffect(() => { if (runtime !== "stopped" && runtime !== "error") setStarting(false); }, [runtime]);
 
   const send = () => {
@@ -101,7 +103,7 @@ export function Composer({ status, running, onSend, onStop, onStart, draft, setD
 
   return (
     <div className="shrink-0 bg-bg">
-      <div className="mx-auto w-full max-w-[820px] px-5 pb-3 pt-1">
+      <div className="mx-auto w-full max-w-[820px] px-3 pb-2 pt-1 sm:px-5 sm:pb-3">
         {dock}
         {!ready && (
           <div className={cn("mb-2 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px]",
@@ -126,8 +128,9 @@ export function Composer({ status, running, onSend, onStop, onStart, draft, setD
             id="composer" ref={ref} rows={1} value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-            placeholder={running ? "Working. A message you send now waits for this turn to end." : busyElsewhere ? "Another chat is working: your message will wait its turn." : "Ask a question about your data"}
-            className="max-h-[220px] min-h-[36px] flex-1 resize-none bg-transparent px-2 py-1.5 text-[14.5px] leading-relaxed text-fg outline-none placeholder:text-faint"
+            placeholder={compact ? (running ? "Working: a message now waits" : busyElsewhere ? "Another chat is working: yours waits" : "Ask about your data")
+              : running ? "Working. A message you send now waits for this turn to end." : busyElsewhere ? "Another chat is working: your message will wait its turn." : "Ask a question about your data"}
+            className={cn("max-h-[220px] min-h-[36px] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 leading-relaxed text-fg outline-none placeholder:text-faint", compact ? "text-[16px]" : "text-[14.5px]")}
           />
           {running && (
             <button type="button" onClick={onStop} aria-label="Stop" title="Stop the turn"
@@ -142,8 +145,8 @@ export function Composer({ status, running, onSend, onStop, onStart, draft, setD
         </div>
         <div className="mt-1 flex items-center gap-2 text-[11.5px] text-faint">
           <MemoryMenu session={session} sessions={sessions} fallback={memoryDefault} onPatch={onPatch} />
-          <span className="flex items-center gap-1" title={web === "off" ? "Web lookups are switched off in Settings" : "The analyst can search and read public pages through the gateway. Its sandbox itself has no internet access."}>
-            <Globe className="size-3" />Web: {web === "off" ? "off" : web === "allowlist" ? "listed sites only" : "search and read"}
+          <span className="flex items-center gap-1 whitespace-nowrap" title={web === "off" ? "Web lookups are switched off in Settings" : "The analyst can search and read public pages through the gateway. Its sandbox itself has no internet access."}>
+            <Globe className="size-3" />Web: {web === "off" ? "off" : web === "allowlist" ? (compact ? "listed sites" : "listed sites only") : compact ? "on" : "search and read"}
           </span>
           <span className="ml-auto hidden sm:block">Enter to send · Shift+Enter for a new line</span>
         </div>

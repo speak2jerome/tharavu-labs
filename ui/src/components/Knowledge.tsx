@@ -76,7 +76,7 @@ function TableView({ o, know, onBack, onChanged }: { o: KnownObject; know: Knowl
               <li key={n.id} className="group flex items-start gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5 text-[12.5px]">
                 <span className="min-w-0 flex-1 text-fg">{n.column && <span className="mr-1 font-mono text-[12px] text-accent">{n.column}:</span>}{n.text}
                   <span className="ml-2 text-[11px] text-faint">{n.by === "user" ? "you" : "the analyst"} · {fmtAge(n.at)}</span></span>
-                <IconButton label="Delete this note" className="size-6 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => { void api.deleteNote(n.id).then(onChanged); }}><Trash2 className="size-3" /></IconButton>
+                <IconButton label="Delete this note" className="touch-show size-6 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => { void api.deleteNote(n.id).then(onChanged); }}><Trash2 className="size-3" /></IconButton>
               </li>
             ))}
           </ul>

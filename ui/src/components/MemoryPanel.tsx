@@ -12,7 +12,7 @@ function FactRow({ f, onChanged }: { f: Fact; onChanged: () => void }) {
     <li className="group flex items-start gap-1.5 border-b border-line/60 px-2.5 py-1.5 last:border-0">
       <IconButton label={f.pinned ? "Unpin: no longer always included" : "Pin: always include in every chat"} className="size-6"
         onClick={() => { void api.updateFact(f.id, { pinned: !f.pinned }).then(onChanged); }}>
-        {f.pinned ? <Pin className="size-3 fill-current text-accent" /> : <PinOff className="size-3 opacity-0 group-hover:opacity-100" />}
+        {f.pinned ? <Pin className="size-3 fill-current text-accent" /> : <PinOff className="touch-show size-3 opacity-0 group-hover:opacity-100" />}
       </IconButton>
       <div className="min-w-0 flex-1">
         {edit === null ? (
@@ -24,7 +24,7 @@ function FactRow({ f, onChanged }: { f: Fact; onChanged: () => void }) {
         )}
         <div className="text-[11px] text-faint">{f.kind} · saved by {f.by === "user" ? "you" : "the analyst"} · {fmtAge(f.created_at)}</div>
       </div>
-      <IconButton label="Delete this fact" className="size-6 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => { void api.deleteFact(f.id).then(onChanged); }}><Trash2 className="size-3" /></IconButton>
+      <IconButton label="Delete this fact" className="touch-show size-6 opacity-0 focus:opacity-100 group-hover:opacity-100" onClick={() => { void api.deleteFact(f.id).then(onChanged); }}><Trash2 className="size-3" /></IconButton>
     </li>
   );
 }
@@ -94,7 +94,7 @@ export function MemoryPanel({ refreshKey, onOpenSession }: { refreshKey: number;
                         <div className="flex items-center gap-1.5">
                           <button type="button" onClick={() => onOpenSession(c.session)} className="min-w-0 flex-1 truncate text-left text-[12.5px] font-medium text-fg hover:text-accent">{c.title}</button>
                           <span className="shrink-0 text-[11px] text-faint">{fmtAge(c.updated_at)}</span>
-                          <IconButton label="Forget this chat" className="size-6 opacity-0 focus:opacity-100 group-hover:opacity-100"
+                          <IconButton label="Forget this chat" className="touch-show size-6 opacity-0 focus:opacity-100 group-hover:opacity-100"
                             onClick={() => { void api.forgetChat(c.session).then(mem.reload); }}><Trash2 className="size-3" /></IconButton>
                         </div>
                         <p className="mt-0.5 line-clamp-4 whitespace-pre-line text-[12px] leading-snug text-muted">{c.summary}</p>

@@ -186,6 +186,19 @@ Tailscale connected with the same account.
 | R-008.2 | The Studio usable from the phone | `da_server/remote.py`, setting `remote_access`, `tailscale serve` | D-040 | T-037 |
 | R-008.3 | The IP and port | above; given to the user in the chat | — | T-037 |
 
-Not verified: the page as it looks on the phone itself. It was opened through the tailnet address from the PC
-(page, API and the live stream), not on the phone's screen; the Studio is laid out for a desktop window (G-12).
+Confirmed by the user: at 11:39 they sent a screenshot of the Studio open in the phone's browser at
+`…4e5f8c.ts.net:8790` (the welcome page, runtime Ready). That screenshot is also the start of R-009.
 
+## R-009 · 2026-11-30 · The Studio on a phone — done (checked in emulation; the user's own look is pending)
+
+Sent with a screenshot from the phone (the welcome page; the icon rail on the right takes a fifth of the width,
+the heading wraps, the message box shows a scrollbar and its placeholder and footer wrap onto two lines):
+
+> The right side nav makes it too crammed.. make it properly collapsible or come up with a better ui/ux for mobile
+
+| # | Asked for | Where it is met | Decision | Tested |
+|---|---|---|---|---|
+| R-009.1 | The right-hand navigation out of the way on a phone | below 760 px there is no icon rail; one button in the header opens the panels full-screen, with the seven panels as a strip of tabs and "← Chat" to go back | D-041 | T-038 |
+| R-009.2 | A better layout for a phone in general | one column; the conversations list lies over the chat; the phone's Back button closes what is open; smaller welcome, a one-line message box and footer; what a mouse reveals by hovering is shown; tables scroll sideways instead of breaking words | D-041 | T-038 |
+
+Desktop layout (760 px and wider): unchanged.

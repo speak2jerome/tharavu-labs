@@ -111,6 +111,14 @@ Order follows dependencies and what the first real use showed ([PERFORMANCE.md](
 | 12.4 | The Studio at a phone's width: side panels lie over the chat instead of squeezing it | ☑ |
 | 12.5 | Tests (T-037), ledger corrected (the first entry wrongly said "blocked"), README and API contract | ☑ |
 
+## Phase 13 — The Studio on a phone (R-009) ☑
+
+| Step | What | Status |
+|---|---|---|
+| 13.1 | No icon rail below 760 px; one header button; panels full-screen with a tab strip and "← Chat" | ☑ |
+| 13.2 | Back button closes layers; welcome, message box and footer sized for a phone; hover-only controls shown on touch; tables scroll instead of breaking words | ☑ |
+| 13.3 | Checked at 375×812 (light, dark) and 1440×900; ledger | ☑ |
+
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting
 - ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-19, L-1 … L-3)

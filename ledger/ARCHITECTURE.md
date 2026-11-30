@@ -182,7 +182,8 @@ to it and adds the header. The agent API (8791) is not forwarded. Reasons and li
 ## The Studio (`ui/`)
 
 One page, three columns: conversations (resizable, foldable) · the chat · a side panel chosen from an icon rail
-(Files, Data, Sources, Memory, Schedules, Settings, System; resizable, foldable).
+(Files, Data, Sources, Memory, Schedules, Settings, System; resizable, foldable). Below 760 px it is one column
+(D-041).
 
 | Part | File | What it does |
 |---|---|---|
@@ -194,7 +195,7 @@ One page, three columns: conversations (resizable, foldable) · the chat · a si
 | Message box | `components/Composer.tsx` | send or queue; the memory of this chat; whether web lookups are on |
 | Panels | `components/Panels.tsx`, `Knowledge.tsx`, `MemoryPanel.tsx`, `SchedulesPanel.tsx`, `SettingsPanel.tsx` | each reads and writes through `docs/api.md` |
 | Panel widths | `components/Resizer.tsx` | drag, arrow keys, double-click to reset, remembered in the browser |
-| Narrow screens | `App.tsx` (`NARROW` = 760 px) | the conversations list and the side panel lie over the chat and close when a chat is chosen; no drag handles |
+| On a phone | `narrow.ts` (`NARROW` = 760 px), `App.tsx` | one column: no icon rail, a header button opens the panels full-screen with a tab strip; the conversations list lies over the chat; the Back button closes what is open (D-041) |
 
 `?mock=1` runs the same UI on an in-memory backend with a scripted turn (`mock.ts`), for looking at it without
 the model, Docker or a database.

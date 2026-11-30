@@ -177,7 +177,10 @@ tailscale serve --http=8790 off
 ```
 
 It works while the PC is on and awake, you are signed in to Windows (or Tailscale runs unattended), and Tharavu
-Labs is running.
+Labs is running. On a phone the Studio is one column: the button at the top left lists your conversations, the
+grid button at the top right opens Files, Data, Sources, Memory, Schedules, Settings and System, and the
+phone's Back button closes them. The browser marks the address "not secure" because it is plain `http`; the
+traffic is encrypted by Tailscale between your devices.
 
 ## Limits
 
@@ -313,9 +316,10 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
 - Schedules run only while Tharavu Labs is running. E-mail delivery is tested against a local test server, not
   a real mail provider.
 - Web pages are untrusted text. Lookups can be switched off or limited to sites you list.
-- The Studio is designed for a desktop window. It can be opened from a phone through Tailscale and is usable
-  there (panels lie over the chat), but cramped. With remote access on, any device signed in to your Tailscale
-  account is treated as you.
+- The Studio is designed for a desktop window. On a phone (through Tailscale) it becomes one column: the chat,
+  with the conversations list and the panels opening over it. That layout was checked in a browser's phone
+  emulation, not on many phones. With remote access on, any device signed in to your Tailscale account is
+  treated as you.
 
 ## Evidence
 
