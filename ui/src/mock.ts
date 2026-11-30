@@ -1,6 +1,7 @@
 // Mock mode (?mock=1): the whole backend in memory, with a scripted turn that exercises every event type and
 // renderer. It exists so the UI can be developed and looked at without the model, Docker or a database.
-import type { ApprovalRequest, Backend, CatalogEntry, Connection, ConnectionType, Decision, Fact, FileEntry, Grant, Knowledge, MemoryState, Preview, Schedule, Session, Settings, Status, StreamState, TableProfile } from "./api";
+import { mockMore } from "./mockMore";
+import type { ApprovalRequest, Backend, CatalogEntry, Connection, ConnectionType, Decision, Fact, FileEntry, Grant, Knowledge, MemoryState, NewChat, Preview, Schedule, Session, Settings, Status, StreamState, TableProfile } from "./api";
 import type { StreamEvent } from "./events";
 
 type Loose = Record<string, unknown> & { type: string };
@@ -296,20 +297,23 @@ async function play(s: Sess, turn: number, text: string) {
   if (next && sessions.has(next.session)) begin(sessions.get(next.session)!, next.text);
 }
 
-function begin(s: Sess, text: string): number {
+function begin(s: Sess, text: string, attachments: string[] = []): number {
   const turn = s.meta.turns + 1;
   if (s.meta.turns === 0) s.meta = { ...s.meta, title: text.slice(0, 60) };
   s.meta = { ...s.meta, status: "running", turns: turn, updated_at: now() };
   s.running = true; s.startedAt = now(); s.calls = 0; busy = s.meta.id;
-  emit(s, { type: "turn_start", turn, text });
+  emit(s, { type: "turn_start", turn, text, attachments: attachments.map((p) => ({ path: p, name: p.split("/").pop() ?? p, kind: "document", mode: /\.(csv|xlsx)$/.test(p) ? "table" : "indexed" })) });
+  emit(s, { type: "model", turn, name: s.meta.model === "prof_opus" ? "Claude Opus 5.5" : "Qwen3.8-27B · 64k", kind: s.meta.model === "prof_opus" ? "cloud" : "local", provider: s.meta.model === "prof_opus" ? "Anthropic" : null });
   void play(s, turn, text);
   return turn;
 }
 
-function make(init?: { title?: string; memory?: Session["memory"]; save_memory?: boolean; continue_from?: string }): Sess {
+function make(init?: NewChat): Sess {
   const id = `s_${Math.random().toString(16).slice(2, 10)}`;
   const s: Sess = { meta: { id, title: init?.title ?? "New conversation", created_at: now(), updated_at: now(), status: "idle", turns: 0, last_text: "",
-    memory: init?.memory ?? null, save_memory: init?.save_memory !== false, continue_from: init?.continue_from || null, origin: null },
+    memory: init?.memory ?? null, save_memory: init?.save_memory !== false, continue_from: init?.continue_from || null, origin: null,
+    workspace: init?.new_workspace ? init.new_workspace.trim().toLowerCase().replace(/\W+/g, "-") : init?.workspace ?? "main", kb: init?.kb ?? null,
+    semantic: init?.semantic ?? null, model: init?.model ?? null, cost_usd: 0 },
     events: [], subs: new Set(), running: false, stop: false, startedAt: 0, calls: 0, toolAt: null, command: "" };
   sessions.set(id, s);
   return s;
@@ -339,7 +343,10 @@ export const mockBackend: Backend = {
   async startRuntime() { runtime = "starting"; setTimeout(() => { runtime = "running"; }, 2500); },
   async stopRuntime() { runtime = "stopped"; },
   async sessions() { return [...sessions.values()].map((s) => s.meta).sort((a, b) => b.updated_at - a.updated_at); },
-  async createSession(init) { return make(init).meta; },
+  async createSession(init) {
+    if (init?.new_workspace) await mockMore.createWorkspace({ name: init.new_workspace, description: init.workspace_description, copy_data_from: init.copy_data_from });
+    return make(init).meta;
+  },
   async updateSession(id, patch) {
     const s = sessions.get(id)!;
     s.meta = { ...s.meta, ...patch, continue_from: patch.continue_from === undefined ? s.meta.continue_from : patch.continue_from || null };
@@ -404,14 +411,14 @@ export const mockBackend: Backend = {
     settings = { ...settings, ...patch };
     return settings;
   },
-  async sendMessage(id, text) {
+  async sendMessage(id, text, attachments) {
     const s = sessions.get(id)!;
     if (busy) {
       const item = { id: `q_${Math.random().toString(16).slice(2, 10)}`, session: id, text, at: now() };
       queue.push(item);
       return { queued: item.id, position: queue.length };
     }
-    return { turn: begin(s, text) };
+    return { turn: begin(s, text, attachments) };
   },
   async cancelQueued(id) { queue = queue.filter((q) => q.id !== id); },
   async stopTurn(id) { const s = sessions.get(id); if (s?.running) s.stop = true; },
@@ -457,4 +464,5 @@ export const mockBackend: Backend = {
   async upload(files, dir) { return files.map((f) => `${dir}/${f.name}`); },
   async deleteFile() { /* nothing to delete in the mock */ },
   rawUrl(path) { return /\.(png|jpg|svg)$/.test(path) ? "/mock-chart.svg" : "#"; },
+  ...mockMore,
 };

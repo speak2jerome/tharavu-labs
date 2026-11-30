@@ -1,3 +1,5 @@
+import { AttachIcon, attachedAs } from "./Composer";
+import { fmtUsd } from "./dialog";
 import { AlertTriangle, ArrowDown, Bot, Brain, ChevronRight, CircleAlert, Clock, Download, FileSpreadsheet, FileText, Image as ImageIcon, Info, MessageSquareText, Paperclip, Presentation, ShieldQuestion, Square, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
@@ -213,7 +215,19 @@ const TurnView = memo(function TurnView({ turn, live, onOpenFile, onZoom }: {
   return (
     <section aria-label={`Turn ${turn.number}`} className="space-y-3.5">
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent-soft px-3.5 py-2 text-[14.5px] leading-relaxed text-fg">{turn.text}</div>
+        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-accent-soft px-3.5 py-2 text-[14.5px] leading-relaxed text-fg">
+          {(turn.attachments?.length ?? 0) > 0 && (
+            <div className={cn("flex flex-wrap gap-1.5", turn.text && "mb-1.5")}>
+              {turn.attachments!.map((a) => (
+                <button key={a.path} type="button" onClick={() => onOpenFile(a.path)} title={`Open ${a.path}`}
+                  className="flex max-w-full items-center gap-1.5 rounded-md border border-accent/25 bg-surface/70 px-1.5 py-0.5 text-[12px] hover:border-accent">
+                  <AttachIcon mode={a.mode} className="text-accent" /><span className="truncate font-medium">{a.name}</span><span className="shrink-0 text-faint">{attachedAs({ mode: a.mode as "file", tables: [], parts: null, pages: null })}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          {turn.text && <div className="whitespace-pre-wrap">{turn.text}</div>}
+        </div>
       </div>
       {segs.map((s, i) =>
         s.kind === "work" ? <WorkGroup key={s.key} steps={s.steps} sub={s.sub} live={running && i === lastWork && i === segs.length - 1} turnEnded={ended} onOpenFile={onOpenFile} />
@@ -249,6 +263,8 @@ const TurnView = memo(function TurnView({ turn, live, onOpenFile, onZoom }: {
             <span>{turn.end.stats.tool_calls} {turn.end.stats.tool_calls === 1 ? "step" : "steps"}</span>
             <span aria-hidden>·</span>
             <span title={`${turn.end.stats.requests} model calls`}>{fmtTokens(turn.end.stats.output_tokens)} tokens written</span>
+            {turn.model && <><span aria-hidden>·</span><span title={turn.model.kind === "cloud" ? `A cloud model at ${turn.model.provider ?? "its provider"}` : "A model on this computer"}>{turn.model.name}</span></>}
+            {(turn.end.stats.cost_usd ?? 0) > 0 && <><span aria-hidden>·</span><span title="What this answer cost at the model's prices">{fmtUsd(turn.end.stats.cost_usd)}</span></>}
             {turn.size && <><span aria-hidden>·</span><span title="How the request was sized before work began">treated as {turn.size === "quick" ? "a" : turn.size === "analysis" ? "an" : "a"} {SIZE_LABEL[turn.size]}</span></>}
             {answer.trim() && <CopyButton text={answer} className="touch-show ml-auto opacity-0 focus:opacity-100 group-hover:opacity-100" />}
           </div>

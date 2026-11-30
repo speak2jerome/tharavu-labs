@@ -1,8 +1,13 @@
-import { ArrowLeft, BarChart3, BookMarked, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, BarChart3, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Cpu, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type Session, type SessionPatch, type Settings, type Status, type StreamState } from "./api";
+import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type NewChat, type Session, type SessionPatch, type Settings, type Status, type StreamState, type Workspace } from "./api";
 import { Composer, STARTERS } from "./components/Composer";
+import { LibraryPanel } from "./components/LibraryPanel";
 import { MemoryPanel } from "./components/MemoryPanel";
+import { ModelsPanel } from "./components/ModelsPanel";
+import { NewChatDialog } from "./components/NewChat";
+import { SemanticPanel } from "./components/SemanticPanel";
+import { WorkspaceChip, WorkspacesDialog } from "./components/Workspaces";
 import { ConnectionsPanel, DataPanel, FilesPanel, SystemPanel } from "./components/Panels";
 import { Resizer, usePanelWidth } from "./components/Resizer";
 import { SchedulesPanel } from "./components/SchedulesPanel";
@@ -13,7 +18,7 @@ import { NARROW, useBackCloses, useNarrow } from "./narrow";
 import { activity, currentPlan, emptyTranscript, isRunning, reduce, type StreamEvent, type Transcript as TranscriptState } from "./events";
 import { Badge, Button, cn, Dot, fmtAge, fmtTokens, IconButton, Spinner, type DetailMode } from "./ui";
 
-type Tab = "files" | "data" | "connections" | "memory" | "schedules" | "settings" | "system";
+type Tab = "files" | "data" | "connections" | "semantic" | "knowledge" | "memory" | "schedules" | "models" | "settings" | "system";
 type Action = { type: "reset" } | { type: "events"; events: StreamEvent[] };
 const transcriptReducer = (s: TranscriptState, a: Action): TranscriptState => (a.type === "reset" ? emptyTranscript : a.events.reduce(reduce, s));
 
@@ -65,11 +70,13 @@ function bucket(epoch: number): string {
   return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 7 ? "This week" : "Earlier";
 }
 
-function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy, waiting, width, overlay }: {
+function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy, waiting, width, overlay, workspaces }: {
   sessions: Session[]; current: string | null; onSelect: (id: string) => void; onNew: () => void;
   onRename: (s: Session) => void; onDelete: (s: Session) => void; busy: string | null; waiting: Set<string>; width: number;
   overlay?: boolean;      // on a narrow screen the list lies over the chat
+  workspaces: Workspace[];
 }) {
+  const wsName = (id: string | undefined) => (workspaces.length > 1 ? workspaces.find((w) => w.id === (id ?? "main"))?.name ?? "deleted workspace" : null);
   const [find, setFind] = useState("");
   const groups = useMemo(() => {
     const q = find.trim().toLowerCase();
@@ -116,7 +123,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
                       {s.origin?.startsWith("schedule:") && <span title="A scheduled run"><Clock className="size-3 shrink-0 text-faint" /></span>}
                       <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-fg">{s.title.replace(/^⏱\s*/, "")}</span>
                     </span>
-                    <span className="block truncate text-[11.5px] text-faint">{busy === s.id ? "working" : waiting.has(s.id) ? "waiting its turn" : fmtAge(s.updated_at)}{s.turns ? ` · ${s.turns} turn${s.turns === 1 ? "" : "s"}` : ""}</span>
+                    <span className="block truncate text-[11.5px] text-faint">{busy === s.id ? "working" : waiting.has(s.id) ? "waiting its turn" : fmtAge(s.updated_at)}{s.turns ? ` · ${s.turns} turn${s.turns === 1 ? "" : "s"}` : ""}{wsName(s.workspace) ? ` · ${wsName(s.workspace)}` : ""}</span>
                   </button>
                   <span className={cn("absolute right-1 top-1 hidden gap-0.5 rounded-md bg-surface group-focus-within:flex group-hover:flex", s.id === current && "touch-flex")}>
                     <IconButton label={`Rename ${s.title}`} onClick={() => onRename(s)} className="size-6"><Pencil className="size-3" /></IconButton>
@@ -149,8 +156,8 @@ function StatusBar({ status, error, transcript, running, stream, onStart, onStop
       </span>
       {status && (rt === "stopped" || rt === "error") && <button type="button" onClick={onStart} className="flex items-center gap-1 font-medium text-accent hover:underline"><Play className="size-3" />Start</button>}
       {status && rt === "running" && !running && <button type="button" onClick={onStop} className="flex items-center gap-1 hover:text-fg"><Square className="size-2.5" />Stop runtime</button>}
-      {status?.model.profile && <span className="hidden truncate md:block" title={`${status.model.profile} on ${status.harness.name ?? status.harness.id ?? ""}`}>
-        {status.model.name ?? status.model.profile}{status.harness.name ? ` · ${status.harness.name}` : ""}</span>}
+      {status?.model.profile && <span className="hidden truncate md:block" title={`${status.model.profile}${status.model.kind === "cloud" ? ` (a cloud model at ${status.model.provider ?? "its provider"})` : ""} on ${status.harness.name ?? status.harness.id ?? ""}`}>
+        {status.model.kind === "cloud" ? status.model.profile : status.model.name ?? status.model.profile}{status.model.kind === "cloud" ? " · cloud" : ""}{status.harness.name ? ` · ${status.harness.name}` : ""}</span>}
       <span className="ml-auto flex items-center gap-3">
         {stream === "closed" && <span className="flex items-center gap-1 text-warn"><Spinner className="size-3 text-warn" />Reconnecting</span>}
         {speed != null && speed > 0 && <span className="tabular-nums" title="Decode speed of the last response">{speed.toFixed(0)} tok/s</span>}
@@ -181,10 +188,14 @@ function Welcome({ onPick, status, settings, onOpen }: { onPick: (s: string) => 
       <h1 className="text-[22px] font-semibold tracking-tight text-fg sm:text-[27px]">What would you like to know?</h1>
       <p className="mt-2 max-w-[620px] text-[14px] leading-relaxed text-muted sm:text-[14.5px]">
         Tharavu Labs is a data analyst that runs on this computer. It reads your sources through connections you set up, works in
-        SQL and Python, builds Power BI reports and slide decks, and shows every step it takes.
+        SQL and Python, uses your own definitions of the numbers, looks things up in your documents, builds reports, workbooks, slide decks and
+        Power BI reports, and shows every step it takes.
       </p>
       <div className="mt-4 flex flex-wrap gap-1.5">
         <button type="button" className={chip} onClick={() => onOpen("data")}><Database className="size-3.5 text-accent" />{known ? `${known.sources} source${known.sources === 1 ? "" : "s"} · ${known.tables} tables known` : "Sources"}</button>
+        <button type="button" className={chip} onClick={() => onOpen("semantic")}><Ruler className="size-3.5 text-accent" />Definitions</button>
+        <button type="button" className={chip} onClick={() => onOpen("knowledge")}><BookOpen className="size-3.5 text-accent" />Knowledge base</button>
+        <button type="button" className={chip} onClick={() => onOpen("models")}><Cpu className="size-3.5 text-accent" />{status?.model.profile ? (status.model.kind === "cloud" ? status.model.profile : "Runs on this computer") : "Models"}</button>
         <button type="button" className={chip} onClick={() => onOpen("memory")}><BookMarked className="size-3.5 text-accent" />Memory: {mem === "none" ? "off" : mem === "facts" ? "saved facts" : "facts and recent chats"}</button>
         <button type="button" className={chip} onClick={() => onOpen("settings")}><Globe className="size-3.5 text-accent" />Web lookups {web === "off" ? "off" : web === "allowlist" ? "limited" : "on"}</button>
         {status?.vision && <button type="button" className={chip} onClick={() => onOpen("settings")}><Eye className="size-3.5 text-accent" />Reads images</button>}
@@ -246,8 +257,9 @@ const RAIL_W = 58;
 
 const RAIL: { id: Tab; label: string; icon: typeof FolderTree }[] = [
   { id: "files", label: "Files", icon: FolderTree }, { id: "data", label: "Data", icon: Database }, { id: "connections", label: "Sources", icon: Plug },
+  { id: "semantic", label: "Metrics", icon: Ruler }, { id: "knowledge", label: "Knowledge", icon: BookOpen },
   { id: "memory", label: "Memory", icon: BookMarked }, { id: "schedules", label: "Schedules", icon: CalendarClock },
-  { id: "settings", label: "Settings", icon: SlidersHorizontal }, { id: "system", label: "System", icon: Gauge },
+  { id: "models", label: "Models", icon: Cpu }, { id: "settings", label: "Settings", icon: SlidersHorizontal }, { id: "system", label: "System", icon: Gauge },
 ];
 
 export default function App() {
@@ -256,6 +268,8 @@ export default function App() {
   const [approvals, reloadApprovals] = useApprovals();
   const [settings, setSettings] = useState<Settings | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [dialog, setDialog] = useState<"new" | "workspaces" | null>(null);
   const [current, setCurrent] = useState<string | null>(() => localStorage.getItem("localda.session"));
   const [transcript, dispatch] = useReducer(transcriptReducer, emptyTranscript);
   const [stream, setStream] = useState<StreamState | null>(null);
@@ -279,6 +293,8 @@ export default function App() {
 
   const loadSessions = useCallback(() => { api.sessions().then(setSessions, () => undefined); }, []);
   useEffect(() => { loadSessions(); const id = setInterval(loadSessions, 6000); return () => clearInterval(id); }, [loadSessions]);
+  const loadWorkspaces = useCallback(() => { api.workspaces().then(setWorkspaces, () => undefined); }, []);
+  useEffect(loadWorkspaces, [loadWorkspaces]);
   useEffect(() => { if (current) localStorage.setItem("localda.session", current); }, [current]);
   useEffect(() => {
     if (current && sessions.length && !sessions.some((s) => s.id === current)) setCurrent(sessions[0]?.id ?? null);
@@ -328,19 +344,36 @@ export default function App() {
   const running = isRunning(transcript);
   const fail = (e: unknown) => setNotice(e instanceof ApiError || e instanceof Error ? e.message : String(e));
   const session = sessions.find((s) => s.id === current) ?? null;
+  // The panels (files, data, attachments) show the workspace of the open chat. Set while rendering, before any panel
+  // asks for data; the key below makes them ask again when it changes.
+  const workspace = session?.workspace ?? "main";
+  api.setWorkspace(workspace);
+  const workspaceName = workspaces.find((w) => w.id === workspace)?.name ?? (workspace === "main" ? "Main" : workspace);
   const lastTurn = transcript.turns[transcript.turns.length - 1];
   const doing = useMemo(() => activity(transcript), [transcript]);
   const plan = useMemo(() => currentPlan(transcript), [transcript]);
   const steps = useMemo(() => (lastTurn && !lastTurn.end
     ? lastTurn.items.reduce((n, it) => n + (it.type === "message" && !it.aux ? it.blocks.filter((b) => b.kind === "tool_call").length : 0), 0) : 0), [lastTurn]);
 
-  const newSession = async () => { try { const s = await api.createSession(); setSessions((x) => [s, ...x]); setCurrent(s.id); setDraft(""); } catch (e) { fail(e); } };
-  const send = async (text: string) => {
+  /** Start a chat with what the user ticked in the dialog. Errors go back to the dialog, which stays open. */
+  const createChat = async (init: NewChat) => {
+    const s = await api.createSession(init);
+    setSessions((x) => [s, ...x]); setCurrent(s.id); setDraft("");
+    if (init.new_workspace) loadWorkspaces();
+    if (window.innerWidth < NARROW) setLeft(false);
+  };
+  /** The open chat, or a new one with the defaults (a file is attached to a chat, a message is sent to one). */
+  const ensureSession = async (): Promise<string> => {
+    if (current && sessions.some((s) => s.id === current)) return current;      // a remembered chat may be gone
+    const s = await api.createSession();
+    setSessions((x) => [s, ...x]); setCurrent(s.id);
+    return s.id;
+  };
+  const send = async (text: string, attachments: string[] = []) => {
     setNotice(null);
     try {
-      let id = current && sessions.some((s) => s.id === current) ? current : null;      // a remembered chat may be gone
-      if (!id) { const s = await api.createSession(); setSessions((x) => [s, ...x]); setCurrent(s.id); id = s.id; }
-      await api.sendMessage(id, text);              // starts now, or waits in the queue behind the running turn
+      const id = await ensureSession();
+      await api.sendMessage(id, text, attachments);      // starts now, or waits in the queue behind the running turn
       loadSessions(); reloadStatus();
     } catch (e) { setDraft(text); fail(e); }
   };
@@ -384,13 +417,14 @@ export default function App() {
     <div className="flex h-full flex-col">
       <div className="relative flex min-h-0 flex-1">
         {left && narrow && <button type="button" aria-label="Hide conversations" onClick={() => setLeft(false)} className="absolute inset-0 z-30 cursor-default bg-black/45" />}
-        {left && <Sidebar sessions={sessions} current={current} onSelect={openSession} onNew={() => { void newSession(); if (narrow) setLeft(false); }} busy={status?.busy_session ?? null}
+        {left && <Sidebar sessions={sessions} current={current} onSelect={openSession} onNew={() => setDialog("new")} busy={status?.busy_session ?? null} workspaces={workspaces}
           onRename={(s) => void rename(s)} onDelete={(s) => void remove(s)} waiting={waitingSessions} width={narrow ? Math.min(leftW, vw - 52) : leftW} overlay={narrow} />}
         {left && !narrow && <Resizer side="left" width={leftW} setWidth={setLeftW} min={LEFT.min} max={LEFT.max} initial={LEFT.initial} onCollapse={() => setLeft(false)} label="Width of the conversations list" />}
         <main className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-2">
             <IconButton label={left ? "Hide conversations (Ctrl+B)" : "Show conversations (Ctrl+B)"} onClick={() => setLeft(!left)}>{left ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}</IconButton>
             <h2 className="min-w-0 flex-1 truncate px-1 text-[13.5px] font-semibold text-fg">{title}</h2>
+            {(workspaces.length > 1 || workspace !== "main") && !narrow && <WorkspaceChip name={workspaceName} onClick={() => setDialog("workspaces")} />}
             <ApprovalsMenu items={approvals} sessions={sessions} onOpenSession={openSession} />
             {hasWork && (
               <IconButton label={detail.open ? "Fold all the work into single lines" : "Expand all thinking, commands and output"}
@@ -409,7 +443,8 @@ export default function App() {
           )}
           <Transcript state={transcript} live={running} onOpenFile={showFile} detail={detail} waiting={waitingHere} onCancelWaiting={cancelWaiting}
             empty={<Welcome onPick={setDraft} status={status} settings={settings} onOpen={showTab} />} />
-          <Composer compact={narrow} status={status} running={running} onSend={(t) => void send(t)} onStop={stop} onStart={start} draft={draft} setDraft={setDraft}
+          <Composer compact={narrow} status={status} running={running} onSend={(t, files) => void send(t, files)} onStop={stop} onStart={start} draft={draft} setDraft={setDraft}
+            ensureSession={ensureSession}
             session={session} sessions={sessions} memoryDefault={(settings?.memory_default as MemoryMode | undefined) ?? "facts"}
             web={String(settings?.web_access ?? "on")} onPatch={(p) => void patchSession(p)}
             dock={<TaskDock running={running} startedAt={lastTurn && !lastTurn.end ? lastTurn.startedAt : null} plan={plan}
@@ -434,11 +469,14 @@ export default function App() {
                 </div>
               </div>
             )}
-            {tab === "files" && <FilesPanel open={openFile} setOpen={setOpenFile} refreshKey={refreshKey} />}
-            {tab === "data" && <DataPanel refreshKey={refreshKey} />}
+            {tab === "files" && <FilesPanel key={workspace} open={openFile} setOpen={setOpenFile} refreshKey={refreshKey} workspace={workspaces.length > 1 || workspace !== "main" ? workspaceName : null} onWorkspaces={() => setDialog("workspaces")} />}
+            {tab === "data" && <DataPanel key={workspace} refreshKey={refreshKey} />}
             {tab === "connections" && <ConnectionsPanel />}
+            {tab === "semantic" && <SemanticPanel refreshKey={refreshKey} />}
+            {tab === "knowledge" && <LibraryPanel refreshKey={refreshKey} />}
             {tab === "memory" && <MemoryPanel refreshKey={refreshKey} onOpenSession={openSession} />}
             {tab === "schedules" && <SchedulesPanel refreshKey={refreshKey} onOpenSession={openSession} onOpenFile={showFile} />}
+            {tab === "models" && <ModelsPanel status={status} refreshKey={refreshKey} />}
             {tab === "settings" && <SettingsPanel status={status} onChanged={onSettings} />}
             {tab === "system" && <SystemPanel status={status} />}
           </aside>
@@ -461,6 +499,9 @@ export default function App() {
         </nav>}
       </div>
       <StatusBar status={status} error={statusError} transcript={transcript} running={running} stream={stream} onStart={start} onStop={stopRuntime} />
+      {dialog === "new" && <NewChatDialog currentWorkspace={workspace} memoryDefault={(settings?.memory_default as MemoryMode | undefined) ?? "facts"} onClose={() => setDialog(null)} onCreate={createChat} />}
+      {dialog === "workspaces" && <WorkspacesDialog session={session} onClose={() => setDialog(null)} onChanged={() => { loadWorkspaces(); loadSessions(); }}
+        onMove={async (wid) => { if (!current) return; const s = await api.updateSession(current, { workspace: wid }); setSessions((list) => list.map((x) => (x.id === s.id ? { ...x, ...s } : x))); setOpenFile(null); }} />}
     </div>
   );
 }

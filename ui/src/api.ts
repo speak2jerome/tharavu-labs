@@ -98,9 +98,10 @@ export type SemResult = TableData & { sql: string | null; dax: string | null; no
 
 // ---------------------------------------------------------------------------------------------- extensions
 export type Plugin = {
-  id: string; name: string; version: string; description: string; source: "folder" | "package"; path: string;
+  id: string; name: string; version: string; description: string; author: string; source: "folder" | "package"; path: string;
+  /** `changed`: its code is not what was enabled, so it is held back until enabled again. */
   enabled: boolean; loaded: boolean; changed: boolean; error: string | null;
-  adds?: { connectors?: string[]; commands?: string[]; skills?: string[]; guides?: string[]; themes?: string[] };
+  provides: { connectors: string[]; commands: string[]; skills: string[]; guides: string[]; themes: string[]; hooks: string[] };
 };
 
 // ---------------------------------------------------------------------------------------------- models

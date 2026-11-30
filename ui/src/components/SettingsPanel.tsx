@@ -1,7 +1,7 @@
 // Settings the user may change, the permissions they have given, and the small decision models.
-import { Check, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Puzzle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type Decision, type RemoteStatus, type Settings, type Status } from "../api";
+import { api, type Decision, type Plugin, type RemoteStatus, type Settings, type Status } from "../api";
 import { Badge, Button, cn, ErrorNote, fieldCls, fmtAge, IconButton, inputCls, SectionTitle, Spinner, Toggle } from "../ui";
 import { Markdown } from "./Markdown";
 import { errText, PanelHeader, useLoad } from "./panel";
@@ -42,6 +42,22 @@ const GROUPS: { title: string; note?: string; specs: Spec[] }[] = [
   ] },
   { title: "Memory", specs: [
     { key: "memory_auto_summary", label: "Summarise finished chats", kind: "bool", help: "A short summary is kept for later chats that start with “facts and recent chats”." },
+  ] },
+  { title: "Attached files and the knowledge base", note: "A short attached text goes to the analyst in full with your message. A long one is cut into parts and made searchable, so only the passages that matter are read.", specs: [
+    { key: "attach_inline_chars", label: "Read in full up to", kind: "int", unit: "characters", min: 0, help: "Longer documents are made searchable instead." },
+    { key: "attach_max_mb", label: "Largest file", kind: "int", unit: "MB", min: 1 },
+    { key: "kb_results", label: "Passages a search returns", kind: "int", unit: "passages", min: 1 },
+    { key: "embedding", label: "Meaning is measured by", kind: "choice", options: [["auto", "The best available here"], ["minilm", "A small model on this computer"], ["hash", "Word statistics only (no model)"], ["endpoint", "An embeddings server (below)"]],
+      help: "Runs on this computer unless you name a server. Changing it applies to documents added from now on; “read again” in a collection re-indexes the rest." },
+    { key: "embedding_endpoint", label: "Embeddings server", kind: "text", placeholder: "http://localhost:11434/v1" },
+    { key: "embedding_model", label: "Its model", kind: "text", placeholder: "nomic-embed-text" },
+    { key: "vector_store", label: "Vectors are kept in", kind: "choice", options: [["auto", "Chroma when installed"], ["chroma", "Chroma"], ["builtin", "The built-in store"]] },
+  ] },
+  { title: "Programs on this computer", note: "What the Studio uses when it is there. Without them the files are still made; what could not be made is said in the answer.", specs: [
+    { key: "office", label: "PDFs and recalculated workbooks", kind: "choice", options: [["auto", "Microsoft Office, else LibreOffice"], ["libreoffice", "LibreOffice only"], ["none", "Neither"]],
+      help: "Word, PowerPoint and Excel files are written without either. A PDF of them, slide previews, and formula results stored in a workbook need one." },
+    { key: "powerbi", label: "Power BI reports", kind: "choice", options: [["auto", "Power BI Desktop when installed"], ["files", "Read report files only"]],
+      help: "Power BI Desktop runs on Windows. Without it reports are read from their files and dashboards are delivered as workbooks." },
   ] },
   { title: "From your phone or another computer", note: "The Studio has no login of its own, so it answers on this computer only. With Tailscale it can also be opened from your other devices: nothing is exposed to the internet or the local network, and only devices signed in to your own Tailscale account are let in.", specs: [
     { key: "remote_access", label: "Remote access", kind: "choice", options: [["off", "Off: this computer only"], ["tailscale", "Through Tailscale, for my account"]] },
@@ -164,6 +180,56 @@ function DecisionCard({ d, onChanged }: { d: Decision; onChanged: () => void }) 
   );
 }
 
+/** Extensions: code the user chose to add. Nothing runs until it is switched on here; changed code is held back. */
+function Extensions() {
+  const p = useLoad(() => api.plugins(), []);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const act = (id: string, fn: () => Promise<unknown>) => { setBusy(id); setError(null); fn().then(p.reload, (e) => setError(errText(e))).finally(() => setBusy(null)); };
+  const adds = (x: Plugin) => {
+    const v = x.provides, parts: string[] = [];
+    if (v.connectors.length) parts.push(`${v.connectors.length} source type${v.connectors.length === 1 ? "" : "s"}`);
+    if (v.commands.length) parts.push(`commands: ${v.commands.slice(0, 4).join(", ")}`);
+    if (v.skills.length) parts.push(`recipes: ${v.skills.slice(0, 4).join(", ")}`);
+    if (v.themes.length) parts.push(`deck themes: ${v.themes.join(", ")}`);
+    if (v.guides.length && !parts.length) parts.push(`${v.guides.length} guide${v.guides.length === 1 ? "" : "s"}`);
+    return parts.join(" · ");
+  };
+  return (
+    <section>
+      <SectionTitle action={<IconButton label="Look for extensions again" onClick={() => act("reload", () => api.reloadPlugins())}>{busy === "reload" ? <Spinner /> : <RefreshCw className="size-3.5" />}</IconButton>}>Extensions</SectionTitle>
+      <p className="mb-2 text-[12px] leading-snug text-muted">
+        Plugins add source types, commands, analysis recipes and deck themes. An extension is code that runs inside the Studio with its rights, so nothing
+        runs until you switch it on, and one whose code changed is held back until you switch it on again. The analyst cannot add or change one.
+      </p>
+      {p.error && <ErrorNote>{p.error}</ErrorNote>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {p.data?.plugins.length === 0 && <p className="text-[12px] text-faint">None found.</p>}
+      <ul className="overflow-hidden rounded-md border border-line bg-surface empty:hidden">
+        {p.data?.plugins.map((x) => (
+          <li key={x.id} className="flex items-start gap-2 border-b border-line/60 px-2.5 py-2 last:border-0">
+            <Puzzle className={cn("mt-0.5 size-3.5 shrink-0", x.enabled && x.loaded ? "text-ok" : "text-faint")} />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[12.5px] font-medium text-fg">{x.name}</span><span className="text-[11.5px] text-faint">{x.version}</span>
+                {x.changed && <Badge tone="warn">changed: switch on again to allow it</Badge>}
+                {x.enabled && x.error && <Badge tone="err">did not load</Badge>}
+              </span>
+              {x.description && <span className="block text-[12px] leading-snug text-muted">{x.description}</span>}
+              {x.enabled && x.loaded && adds(x) && <span className="block text-[11.5px] text-faint">Adds {adds(x)}</span>}
+              {x.error && <span className="block text-[11.5px] text-err">{x.error}</span>}
+              <span className="block truncate font-mono text-[11px] text-faint" title={x.path}>{x.source === "package" ? "installed package" : x.path}</span>
+            </span>
+            {busy === x.id ? <Spinner /> : <Toggle checked={x.enabled} label={`${x.enabled ? "Switch off" : "Switch on"} ${x.name}`}
+              onChange={(v) => { if (!v || confirm(`Switch on "${x.name}"?\n\nIts code will run inside the Studio with access to your data sources. Only switch on extensions you trust.`)) act(x.id, () => api.pluginAction(x.id, v ? "enable" : "disable")); }} />}
+          </li>
+        ))}
+      </ul>
+      {p.data && <p className="mt-1.5 text-[11.5px] leading-snug text-faint">Put an extension's folder in <span className="select-all font-mono text-[11px]">{p.data.folder}</span>, or install its package; start one with <span className="font-mono text-[11px]">tharavu plugins new &lt;name&gt;</span>.</p>}
+    </section>
+  );
+}
+
 export function SettingsPanel({ status, onChanged }: { status: Status | null; onChanged: (s: Settings) => void }) {
   const set = useLoad(() => api.settings(), []);
   const dec = useLoad(() => api.decisions(), []);
@@ -189,6 +255,7 @@ export function SettingsPanel({ status, onChanged }: { status: Status | null; on
             )}
           </section>
         ))}
+        <Extensions />
         <section>
           <SectionTitle>Permissions you have given</SectionTitle>
           <Grants />

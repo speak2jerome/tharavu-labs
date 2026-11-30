@@ -64,7 +64,11 @@ function FilePreview({ path, onBack }: { path: string; onBack: () => void }) {
   );
 }
 
-export function FilesPanel({ open, setOpen, refreshKey }: { open: string | null; setOpen: (p: string | null) => void; refreshKey: number }) {
+export function FilesPanel({ open, setOpen, refreshKey, workspace, onWorkspaces }: {
+  open: string | null; setOpen: (p: string | null) => void; refreshKey: number;
+  workspace?: string | null;      // its name, shown when there is more than one
+  onWorkspaces?: () => void;
+}) {
   const [dir, setDir] = useState("");
   const [drag, setDrag] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -94,6 +98,7 @@ export function FilesPanel({ open, setOpen, refreshKey }: { open: string | null;
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
       <PanelHeader title={
         <nav aria-label="Folder" className="flex items-center gap-0.5 font-mono font-normal">
+          {workspace && <button type="button" onClick={onWorkspaces} title="The workspace of the open conversation. Click to manage workspaces." className="mr-1 max-w-[120px] truncate rounded border border-line bg-surface px-1.5 font-sans text-[11.5px] font-medium text-accent hover:border-accent">{workspace}</button>}
           <button type="button" onClick={() => setDir("")} className="rounded px-1 hover:bg-sunken">workspace</button>
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center gap-0.5"><ChevronRight className="size-3 text-faint" />
