@@ -7,6 +7,7 @@ answers. The runtime on a cloud model, in the real sandbox, is in test_models_ru
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import threading
 import time
 
@@ -153,6 +154,49 @@ def test_describe_hands_the_key_to_the_gateway_for_the_proxy_only(provider):
     assert KEY not in json.dumps(d["harness"])
     assert "localda-test-llm:8081" in json.dumps(d["harness"])
     models.delete_profile(p["id"])
+
+
+# ---------------------------------------------------------------------------------------------- local models
+def a_model_file() -> Path | None:
+    """A GGUF file that is already on this computer (in LLMDyno's real folder), to register by its path: read, never changed."""
+    real = config._llmdyno_data() / "models"
+    files = sorted(real.glob("*/*.gguf"), key=lambda f: f.stat().st_size) if real.is_dir() else []
+    return next((f for f in files if "mmproj" not in f.name.lower()), None)
+
+
+def test_a_local_model_is_set_up_checked_and_tuned(dyno):
+    """The file is on disk already: the Studio makes a model of it, says whether it fits, and changes how it runs."""
+    gguf = a_model_file()
+    if gguf is None:
+        pytest.skip("no GGUF model file on this computer")
+    p = models.add_local(path=str(gguf), name="Local test", params={"ctx": 8192, "gpu_layers": "all", "cache_k": "q8_0", "cache_v": "q8_0", "thinking": "auto",
+                                                                   "max_output_tokens": 2048, "temperature": 0.7, "top_p": 0.9, "top_k": 40})
+    assert p["kind"] == "local" and p["ctx"] == 8192 and p["max_output_tokens"] == 2048 and p["model_status"] in (None, "ready")
+    assert (p["params"].get("sampling") or p["params"]).get("temperature") == 0.7
+    assert gguf.stat().st_size > 0, "the file itself is untouched"
+    c = next(x for x in models.choices() if x["id"] == p["id"])
+    assert c["kind"] == "local" and c["local"] and c["price"] == {}
+
+    fit = models.check(model_id=p["model_id"], params={"ctx": 8192, "gpu_layers": "all", "cache_k": "q8_0", "cache_v": "q8_0"})
+    assert fit["verdict"] and fit["memory"]["gpu_total"] > 0, "the settings in the form are checked before they are saved"
+    bigger = models.check(model_id=p["model_id"], params={"ctx": 131072, "gpu_layers": "all", "cache_k": "f16", "cache_v": "f16"})
+    assert bigger["memory"]["gpu_total"] > fit["memory"]["gpu_total"], "a longer context at full precision needs more memory"
+
+    q = models.update_profile(p["id"], "local", name="Local test 16k", params={"ctx": 16384, "thinking": "off", "top_k": 20})
+    assert q["name"] == "Local test 16k" and q["ctx"] == 16384 and q["params"]["thinking"] == "off"
+    with pytest.raises(ValueError, match="not a setting of a local model"):
+        models.update_profile(p["id"], "local", params={"reasoning_effort": "high"})
+
+    try:
+        d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    except llmdyno_bridge.LLMDynoError as e:
+        # the scratch folder of the tests has no llama.cpp in it: what matters is that this is said plainly
+        assert "llama.cpp is not installed" in str(e)
+    else:
+        assert d["kind"] == "local" and d["server"]["host"] and str(gguf) in d["server"]["args"] and "16384" in d["server"]["args"]
+        assert d["upstream"].endswith(str(d["server"]["port"])) and "key" not in d
+    models.delete_profile(p["id"])
+    assert gguf.exists()
 
 
 # ---------------------------------------------------------------------------------------------- limits

@@ -12,7 +12,8 @@ import { errText, PanelHeader, PanelNote, useLoad } from "./panel";
 type View = { kind: "home" } | { kind: "provider"; id?: string } | { kind: "cloud"; id?: string; provider?: string } | { kind: "local"; id?: string; modelId?: string } | { kind: "hub" };
 const num = (v: unknown) => (v === "" || v == null ? undefined : Number(v));
 const CTX = [8192, 16384, 32768, 49152, 65536, 98304, 131072, 200000, 262144, 400000, 1000000];
-const fmtCtx = (n: number | null | undefined) => (n ? (n >= 1000000 ? `${(n / 1000000).toFixed(n % 1000000 ? 1 : 0)}M` : `${Math.round(n / 1024)}k`) : "");
+// 65536 is "64k" (local models count in powers of two), 200000 is "200k" (providers count in thousands)
+const fmtCtx = (n: number | null | undefined) => (n ? (n >= 1000000 ? `${(n / 1000000).toFixed(n % 1000000 ? 1 : 0)}M` : `${Math.round(n / (n % 1024 === 0 ? 1024 : 1000))}k`) : "");
 
 function Back({ title, onBack }: { title: string; onBack: () => void }) {
   return <PanelHeader title={<span className="flex items-center gap-1.5"><IconButton label="Back to Models" onClick={onBack}><ArrowLeft className="size-4" /></IconButton><span className="truncate">{title}</span></span>} />;
@@ -190,13 +191,14 @@ function CloudForm({ state, id, provider, onDone }: { state: ModelsState; id?: s
 }
 
 // ---------------------------------------------------------------------------------------------- will it fit
-const VERDICT: Record<string, { tone: "ok" | "warn" | "err"; text: string }> = {
-  fits: { tone: "ok", text: "Fits on the graphics card" }, ok: { tone: "ok", text: "Fits on the graphics card" }, likely: { tone: "ok", text: "Should fit" },
-  tight: { tone: "warn", text: "Fits, with little room to spare" }, spill: { tone: "err", text: "Does not fit: it would spill into system memory and run slowly" },
-  cpu: { tone: "warn", text: "Runs partly on the processor: slower" }, no: { tone: "err", text: "Too large for this computer" },
+const VERDICT: Record<string, { tone: "ok" | "warn" | "err"; text: string; short: string }> = {
+  fits: { tone: "ok", text: "Fits on the graphics card", short: "fits" }, ok: { tone: "ok", text: "Fits on the graphics card", short: "fits" },
+  likely: { tone: "ok", text: "Should fit", short: "should fit" }, tight: { tone: "warn", text: "Fits, with little room to spare", short: "a tight fit" },
+  spill: { tone: "err", text: "Does not fit: it would spill into system memory and run slowly", short: "does not fit" },
+  cpu: { tone: "warn", text: "Runs partly on the processor: slower", short: "partly on the processor" }, no: { tone: "err", text: "Too large for this computer", short: "too large" },
 };
 function Fit({ check, onFix }: { check: FitCheck; onFix?: (params: Record<string, unknown>) => void }) {
-  const v = VERDICT[check.verdict] ?? { tone: "warn" as const, text: check.verdict };
+  const v = VERDICT[check.verdict] ?? { tone: "warn" as const, text: check.verdict, short: check.verdict };
   const total = check.gpu?.total_mib ?? 0, need = check.memory.gpu_total;
   const pct = total ? Math.min(100, Math.round((need / total) * 100)) : 0;
   return (
@@ -394,8 +396,8 @@ function Hub({ state, onDone, onSetup }: { state: ModelsState; onDone: () => voi
                 return (
                   <li key={v.id} className="rounded-md border border-line bg-surface p-2">
                     <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1"><span className="font-mono text-[12.5px] font-medium text-fg">{v.quant}</span><span className="ml-2 text-[11.5px] text-faint">{gb(v.size_bytes)}</span></span>
-                      {hint && !e && <Badge tone={hint.tone}>{hint.text.toLowerCase()}</Badge>}
+                      <span className="min-w-0 flex-1 truncate whitespace-nowrap"><span className="font-mono text-[12.5px] font-medium text-fg">{v.quant}</span><span className="ml-2 text-[11.5px] text-faint">{gb(v.size_bytes)}</span></span>
+                      {hint && !e && <Badge tone={hint.tone} className="shrink-0 whitespace-nowrap">{hint.short}</Badge>}
                       {!e && <Button size="sm" variant="ghost" busy={busy === `est:${v.quant}`} onClick={() => void run(`est:${v.quant}`, async () => { const r = await api.hubEstimate(repo, v.quant); setEst((x) => ({ ...x, [v.quant]: r })); })}>Check</Button>}
                       {mine?.status === "ready" ? <Button size="sm" onClick={() => onSetup(mine.id)}>Set up</Button>
                         : mine ? <span className="text-[11.5px] text-muted">{Math.round((mine.progress ?? 0) * 100)}%</span>

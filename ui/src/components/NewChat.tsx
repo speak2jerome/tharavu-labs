@@ -95,9 +95,11 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
               Continue in an existing workspace
             </Radio>
             {wsMode === "existing" && (
-              <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace" className={`${inputCls} ml-7 mt-1 w-[calc(100%-1.75rem)]`}>
-                {spaces!.map((w) => <option key={w.id} value={w.id}>{w.name}{w.chats ? ` · ${w.chats} chat${w.chats === 1 ? "" : "s"}` : ""}{w.usage ? ` · ${w.usage.files} files` : ""}</option>)}
-              </select>
+              <div className="ml-7 mt-1">
+                <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace" className={inputCls}>
+                  {spaces!.map((w) => <option key={w.id} value={w.id}>{w.name}{w.chats ? ` · ${w.chats} chat${w.chats === 1 ? "" : "s"}` : ""}{w.usage ? ` · ${w.usage.files} files` : ""}</option>)}
+                </select>
+              </div>
             )}
             <Radio name="ws" checked={wsMode === "new"} onChange={() => setWsMode("new")} hint="An empty folder of its own. Nothing from other workspaces is visible to the analyst in this chat.">
               Start with a new workspace
