@@ -37,7 +37,10 @@ def _home() -> Path:
 HOME = _home()
 # What ships with the code. From a checkout these are the checkout's own folders; installed, they are inside the package.
 CLIENT_DIR = ROOT / "da_client"                                               # mounted into the sandbox at /opt/da
-STUDIO_DIST = (ROOT / "ui" / "dist") if SOURCE else (PACKAGE / "_assets" / "studio")
+# The Studio's pages are built into the package (`npm --prefix ui run build`). A checkout that still has the older
+# ui/dist and no new build serves that.
+_studio = PACKAGE / "_assets" / "studio"
+STUDIO_DIST = _studio if (_studio / "index.html").exists() or not (ROOT / "ui" / "dist" / "index.html").exists() else ROOT / "ui" / "dist"
 DOCKERFILE = (ROOT / "docker" / "agent" / "Dockerfile") if SOURCE else (PACKAGE / "_assets" / "docker" / "agent" / "Dockerfile")
 DEFAULT_WORKSPACE = Path(os.environ.get("LOCALDA_WORKSPACE") or HOME / "workspace").resolve()
 # further workspaces are created here, one folder each (workspaces.py)
@@ -248,7 +251,7 @@ def in_workspace(rel: str | os.PathLike, must_exist: bool = False, base: Path | 
     elif raw == "/workspace":
         raw = ""
     p = Path(raw)
-    if p.is_absolute() or p.drive or raw.startswith("/"):
+    if p.is_absolute() or p.drive or raw.startswith("/") or (len(raw) > 1 and raw[1] == ":" and raw[0].isalpha()):
         raise PermissionError(f"path must be relative to the workspace: {rel}")
     full = (ws / p).resolve()
     if full != ws and ws not in full.parents:

@@ -1,0 +1,73 @@
+name: Release
+
+# Publishes a version to PyPI and npm when a tag v<version> is pushed (or when run by hand on a tag).
+#
+# Before the first release, the owner of the repository sets up, once:
+#   * PyPI: a "trusted publisher" for this repository and this workflow (pypi.org → the project → Publishing),
+#     so no token is stored here;
+#   * npm: an automation token as the repository secret NPM_TOKEN.
+# Until then this workflow fails at the publish steps and publishes nothing.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: The tag is the version
+        run: |
+          v=$(python -c "import re; print(re.search(r'__version__ = \"([^\"]+)\"', open('da_server/__init__.py').read()).group(1))")
+          test "${GITHUB_REF_NAME#v}" = "$v" || { echo "tag $GITHUB_REF_NAME does not match version $v"; exit 1; }
+          test "$(node -p "require('./js/package.json').version")" = "$v" || { echo "js/package.json is not at $v"; exit 1; }
+      - run: npm --prefix ui ci && npm --prefix ui run build
+      - run: uv build
+      - run: cp LICENSE js/LICENSE && npm --prefix js ci && npm --prefix js test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+      - run: cp LICENSE js/LICENSE && npm --prefix js ci
+      - run: npm publish --provenance --access public
+        working-directory: js
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -5,7 +5,7 @@ import json
 import re
 
 from ..sqlguard import IdentityQuery, ReadOnlyViolation, split_statements, strip_comments_and_literals
-from .base import Connector, ConnectorError, Field, Result, records_to_arrow, rows_to_arrow
+from .base import Connector, ConnectorError, Field, Result, records_to_arrow, rows_to_arrow, driver
 
 # what would tell the analyst who or where the connection is (see sqlguard.check_identity)
 _CQL_IDENTITY = re.compile(r"\bsystem\.(local|peers|peers_v2)\b|\bsystem_auth\.|\bsystem_traces\.|"
@@ -40,6 +40,7 @@ class Cassandra(Connector):
 
     def session(self):
         if self._session is None:
+            driver("cassandra", "Cassandra", "cassandra")
             from cassandra.auth import PlainTextAuthProvider
             # Importing cassandra.cluster needs an event loop it can use. Python 3.12 removed asyncore and the
             # driver has no libev build for Windows, so the `pyasyncore` backport is a required dependency here.
@@ -209,6 +210,7 @@ class MongoDB(Connector):
 
     def db(self):
         if self._client is None:
+            driver("pymongo", "MongoDB")
             from pymongo import MongoClient
             common = dict(serverSelectionTimeoutMS=8000, connectTimeoutMS=8000,
                           socketTimeoutMS=int(self.p("timeout_s")) * 1000, appname="LocalDA")

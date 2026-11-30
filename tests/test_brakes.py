@@ -266,7 +266,7 @@ def test_the_watchdog_speaks_through_the_next_command_and_only_to_the_analyst(ch
     assert r["ok"] and len(r["attention"]) == 1 and "same command 4 times" in r["attention"][0]
     assert "attention" not in commands.dispatch("status", {}, agent=True)      # delivered once
     import sys
-    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "da_client"))
+    sys.path.insert(0, str(__import__("da_server.config", fromlist=["x"]).CLIENT_DIR))
     import da as client
     text = client.render({**r, "attention": ["slow down"]})
     assert text.splitlines()[0].startswith("ok: status") and text.splitlines()[-1] == "attention: slow down"
@@ -284,7 +284,8 @@ def test_standing_instructions_carry_the_rules_that_were_missing():
                    "tables the reader can copy", "Do not list the files you made"):
         assert needle in text, needle
     assert "da skill run drivers" in text and "writing the model or the test yourself" in text     # recipes named, not only listed (T-034)
-    assert len(guides.get("start")) < 7400                         # it is read on every turn: keep it small (about 1,850 tokens)
+    # it is read on every turn: keep it small. 7,400 until documents and workbooks got their two rows (D-053): about 1,950 tokens
+    assert len(guides.get("start")) < 7800
 
 
 def test_standing_instructions_include_the_users_notes_and_survive_a_broken_section(ws_notes):

@@ -1,21 +1,104 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
 [project]
 name = "tharavu-labs"
-version = "0.3.0"
-description = "A local AI data analyst: sandboxed agent, encrypted source vault, DuckDB + SQLite engine, Power BI, decks."
+dynamic = ["version"]
+description = "A local AI data analyst: a sandboxed agent on a local or cloud model, an encrypted source vault, a semantic layer, a knowledge base, and deliverables (Power BI, decks, documents, workbooks) from a web Studio, Python, TypeScript or the command line."
+readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.md"]
+authors = [{ name = "Jerome Eliezer", email = "jeromeeliezer@zynxtech.in" }]
+maintainers = [{ name = "Zynxtech", email = "jeromeeliezer@zynxtech.in" }]
+keywords = [
+    "data-analyst", "ai-agent", "local-llm", "llama.cpp", "gguf", "duckdb", "semantic-layer", "metrics-layer", "knowledge-base", "rag",
+    "chroma", "power-bi", "powerpoint", "excel", "sql", "sandbox", "docker", "anthropic", "claude", "openai", "gemini", "bedrock", "azure",
+    "vertex-ai", "deepseek", "kimi", "qwen", "llmdyno", "plugins", "connector-sdk", "fastapi", "react", "zynxtech",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: Science/Research",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Database",
+    "Topic :: Office/Business",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+    "Typing :: Typed",
+]
 dependencies = [
-    "fastapi>=0.115", "uvicorn[standard]", "httpx", "websockets", "python-multipart",
+    # the server and the Studio's API
+    "fastapi>=0.115", "uvicorn[standard]", "httpx", "websockets", "python-multipart", "psutil",
+    # the analytics engine
     "duckdb>=2.0", "pandas>=2.2", "numpy", "pyarrow", "openpyxl", "sqlglot",
-    "pymysql", "psycopg[binary]", "pymssql", "oracledb", "cassandra-driver", "pyasyncore", "pymongo",
-    "cryptography", "pywin32; sys_platform == 'win32'",
-    "python-pptx", "matplotlib", "seaborn", "pillow", "pypdf", "python-docx",
-    "pbidriver>=0.3.1", "mcp>=1.10", "psutil",
-    # R-006: decision models (record -> shadow -> live), web search and reading, PDF pages as images
-    "scikit-learn", "joblib", "scipy", "ddgs>=9", "trafilatura", "lxml", "pypdfium2",
+    # sources whose drivers install everywhere (SQL Server and Cassandra are extras, see below)
+    "pymysql", "psycopg[binary]", "oracledb", "pymongo",
+    # the vault: AES-GCM, and the system's own keeper for the key (DPAPI on Windows, Keychain, Secret Service)
+    "cryptography", "keyring", "pywin32; sys_platform == 'win32'",
+    # deliverables: decks, documents, workbooks, charts, PDFs
+    "python-pptx", "python-docx", "matplotlib", "seaborn", "pillow", "pypdf", "pypdfium2", "formulas",
+    # the knowledge base: Chroma with its small local embedding model
+    "chromadb>=1.0",
+    # decision models, web search and reading
+    "scikit-learn", "joblib", "scipy", "ddgs>=9", "trafilatura", "lxml",
+    # models: Claude side calls through Anthropic's SDK (everything else speaks HTTP)
+    "anthropic>=1.0",
+    # this computer's time zone, for the sandbox
+    "tzlocal",
+    # Power BI: reports read from their files anywhere; Power BI Desktop driven on Windows
+    "pbixray", "pbidriver>=0.3.1; sys_platform == 'win32'", "mcp>=1.10; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
+mssql = ["pymssql"]
+cassandra = ["cassandra-driver", "pyasyncore"]
+sources = ["pymssql", "cassandra-driver", "pyasyncore"]
+vertex = ["google-auth"]                       # renews a Vertex AI access token from application-default credentials
+all = ["pymssql", "cassandra-driver", "pyasyncore", "google-auth"]
 test = ["pytest", "pytest-asyncio"]
+
+[project.scripts]
+tharavu = "tharavu_labs.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/speak2jerome/tharavu-labs"
+Source = "https://github.com/speak2jerome/tharavu-labs"
+Changelog = "https://github.com/speak2jerome/tharavu-labs/blob/main/CHANGELOG.md"
+Issues = "https://github.com/speak2jerome/tharavu-labs/issues"
+"Plugin guide" = "https://github.com/speak2jerome/tharavu-labs/blob/main/docs/plugins.md"
+LLMDyno = "https://github.com/speak2jerome/llmdyno"
+
+[tool.hatch.version]
+path = "da_server/__init__.py"
+
+[tool.hatch.build]
+# The Studio's pages are built by `npm --prefix ui run build` into da_server/_assets/studio, which git ignores:
+# name them here so the wheel and the source archive carry them.
+artifacts = ["da_server/_assets/studio/**"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["da_server", "da_client", "tharavu_labs"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"docker/agent/Dockerfile" = "da_server/_assets/docker/agent/Dockerfile"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/da_server", "/da_client", "/tharavu_labs", "/docker/agent", "/examples/plugins", "/docs/*.md", "/js/src", "/js/package.json",
+    "/js/tsconfig.json", "/js/README.md", "/tests", "/README.md", "/CHANGELOG.md", "/LICENSE", "/NOTICE.md", "/CONTRIBUTING.md",
+    "/SECURITY.md", "/CODE_OF_CONDUCT.md", "/pyproject.toml",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -25,7 +108,7 @@ markers = [
     "sources: needs the Docker test databases (docker/testdbs)",
     "sandbox: needs Docker and the localda-agent image",
     "powerbi: needs Power BI Desktop",
-    "office: needs Microsoft PowerPoint",
+    "office: needs Microsoft Office or LibreOffice",
     "model: needs the local model and the agent runtime",
     "web: needs an internet connection",
 ]

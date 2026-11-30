@@ -97,7 +97,8 @@ def inside(workspace: Path, rel: str) -> Path:
     raw = str(rel).replace("\\", "/")
     raw = raw[len("/workspace/"):] if raw.startswith("/workspace/") else raw
     p = Path(raw)
-    if p.is_absolute() or p.drive or raw.startswith("/"):
+    # a drive letter is refused on every system (on Linux "C:/x" would otherwise be a folder named "C:")
+    if p.is_absolute() or p.drive or raw.startswith("/") or (len(raw) > 1 and raw[1] == ":" and raw[0].isalpha()):
         raise ValueError(f"'{rel}' must be a path inside the workspace, e.g. outputs/chart.png")
     full = (workspace / p).resolve()
     if workspace.resolve() not in full.parents:

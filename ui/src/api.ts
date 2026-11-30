@@ -8,9 +8,10 @@ export type Status = {
   ready: boolean;
   runtime: "stopped" | "starting" | "running" | "stopping" | "error";
   runtime_detail: string;
-  model: { name: string | null; profile: string | null; ctx: number | null; loaded: boolean; decode_tps: number | null };
+  model: { name: string | null; profile: string | null; ctx: number | null; loaded: boolean; decode_tps: number | null;
+           profile_id?: string | null; kind?: "local" | "cloud"; provider?: string | null };
   harness: { id: string | null; name: string | null; version: string | null };
-  services: { id: string; label: string; state: ServiceState; detail: string }[];
+  services: { id: string; label: string; state: ServiceState; detail: string; mode?: string; note?: string }[];
   gpu: { name: string; vram_used_mib: number; vram_total_mib: number; util_pct: number } | null;
   workspace: string;
   busy_session: string | null;
@@ -23,7 +24,8 @@ export type QueuedMessage = { id: string; session: string; text: string; at: num
 export type Process = { pgid: number; command: string; seconds: number; cpu: number; mem_mb: number; processes: number };
 export type TurnWatch = {
   elapsed_s: number; tool_calls: number; processes: Process[]; wrapping_up: boolean; reason: string | null;
-  limits: { turn_max_s: number; tool_max_s: number; max_tool_calls: number };
+  limits: { turn_max_s: number; tool_max_s: number; max_tool_calls: number; max_cost_usd?: number; max_tokens?: number };
+  cost_usd?: number; output_tokens?: number;
 };
 export type MemoryMode = "none" | "facts" | "recent";
 export type Session = {
@@ -33,8 +35,120 @@ export type Session = {
   save_memory?: boolean;          // whether this chat is itself remembered
   continue_from?: string | null;
   origin?: string | null;         // "schedule:<id>" for a scheduled run
+  workspace?: string;             // the workspace its files live in ("main" unless chosen otherwise)
+  kb?: string[] | null;           // knowledge-base collections it may search: ids, [] for none, null for those on by default
+  semantic?: SemanticScope | null;        // which definitions it sees; null: all
+  model?: string | null;          // the model it runs on (a profile's id); null: the default model
+  cost_usd?: number;              // what it has cost on cloud models so far
 };
-export type SessionPatch = { title?: string; memory?: MemoryMode; save_memory?: boolean; continue_from?: string };
+export type SemanticScope = { spaces: SemSpace[]; domains: string[] | null };
+export type SessionPatch = {
+  title?: string; memory?: MemoryMode; save_memory?: boolean; continue_from?: string;
+  workspace?: string; kb?: string[] | null; semantic?: SemanticScope | null; model?: string | null;
+};
+/** What a chat carries over, chosen when it starts. */
+export type NewChat = SessionPatch & { new_workspace?: string; workspace_description?: string; copy_data_from?: string };
+
+// ---------------------------------------------------------------------------------------------- workspaces
+export type Workspace = {
+  id: string; name: string; description: string; created_at: number | null; main: boolean; exists: boolean; path: string;
+  chats: number; last_used: number | null; mounted: boolean; usage?: { files: number; bytes: number; more: boolean };
+};
+
+// ---------------------------------------------------------------------------------------------- attachments
+export type Attachment = {
+  path: string; name: string; bytes: number; kind: "table" | "document" | "image" | "file";
+  /** How the analyst gets it: a table to query, text given with the message, text indexed for searching, a picture to look at, or just a file. */
+  mode: "table" | "inline" | "indexed" | "image" | "file";
+  detail: string; pages: number | null; parts: number | null; chars: number | null; tables: string[]; at?: number;
+};
+export type AttachResult = { ok: boolean; attached: Attachment[]; errors: { name: string; error: string }[]; workspace: string };
+
+// ---------------------------------------------------------------------------------------------- the knowledge base
+export type KbCollection = {
+  id: string; name: string; description: string; kind: "kb"; default_on: boolean; embedder: string; store: string;
+  created_at: number; updated_at: number; documents: number; parts: number; chars: number;
+};
+export type KbDocument = {
+  id: string; collection: string; name: string; title: string; kind: string; bytes: number; chars: number; pages: number | null;
+  parts: number; status: "ready" | "error" | "indexing"; error: string | null; added_at: number; added_by: string;
+};
+export type KbHit = {
+  doc: string; name: string; collection: string; collection_name: string; n: number; page: number | null; heading: string | null;
+  text: string; score: number; similarity: number | null; by: "vector" | "words" | "both";
+};
+export type KbState = { collections: KbCollection[]; engine: { store: string; embedder: { name: string; dim: number }; minilm_problem: string | null } };
+
+// ---------------------------------------------------------------------------------------------- the semantic layer
+export type SemSpace = "user" | "model";
+export type SemKind = "metric" | "dimension" | "dataset" | "calc" | "rule";
+export type SemBody = Record<string, unknown>;
+export type SemDefinition = {
+  space: SemSpace; name: string; kind: SemKind; domain: string; version: number; status: "active" | "deprecated";
+  label: string; description: string; body: SemBody; updated_at: number; updated_by: string; shadowed?: boolean;
+};
+export type SemVersion = { version: number; kind: SemKind; domain: string; status: string; body: SemBody; at: number; by: string; note: string; changes: string[] };
+export type SemState = {
+  definitions: SemDefinition[]; domains: { domain: string; user: number; model: number }[]; kinds: SemKind[]; spaces: SemSpace[];
+  fields: Record<SemKind, string[]>; formats: string[];
+};
+export type SemDetail = { definition: SemDefinition; history: SemVersion[]; sql: string | null; problems: string[] };
+export type SemQuery = { metrics: string[]; by?: string[]; where?: string; grain?: string; limit?: number };
+export type SemResult = TableData & { sql: string | null; dax: string | null; notes: string[]; by: string };
+
+// ---------------------------------------------------------------------------------------------- extensions
+export type Plugin = {
+  id: string; name: string; version: string; description: string; source: "folder" | "package"; path: string;
+  enabled: boolean; loaded: boolean; changed: boolean; error: string | null;
+  adds?: { connectors?: string[]; commands?: string[]; skills?: string[]; guides?: string[]; themes?: string[] };
+};
+
+// ---------------------------------------------------------------------------------------------- models
+export type ModelProfile = {
+  id: string; name: string; kind: "local" | "cloud"; params: Record<string, unknown>; ctx: number | null; max_output_tokens: number | null;
+  pricing: { input?: number; output?: number; cached?: number }; notes: string; active: boolean; on_this_computer: boolean;
+  model: string | null;
+  // cloud
+  provider?: string | null; provider_name?: string | null; vendor?: string | null;
+  // local
+  quant?: string | null; size_bytes?: number | null; model_id?: string | null; model_status?: string | null; repo?: string | null;
+  smoke?: { ok?: boolean; decode_tps?: number; vram_used_mib?: number; spill_detected?: boolean };
+};
+export type ModelProvider = {
+  id: string; name: string; vendor: string; base_url: string | null; api_style: string | null; budget_usd: number; spent_usd: number;
+  has_key: boolean; models: string[]; last_test: { ok?: boolean; error?: string | null; at?: number } | null; on_this_computer: boolean; preset: string | null;
+};
+export type ModelVendor = { id: string; name: string; base_url: string | null; api_style: string | null; keys_url: string | null; notes: string | null; key_optional: boolean | null };
+export type ModelPreset = {
+  id: string; name: string; base_url: string; api_style: string; keys_url: string; notes: string; key_optional?: boolean; local?: boolean;
+  fields: { key: string; label: string; help?: string }[];
+};
+export type ModelFile = { id: string; name: string; repo: string | null; quant: string | null; status: string; size_bytes: number | null; progress: number | null; error: string | null };
+export type ModelChoice = {
+  id: string; name: string; kind: "local" | "cloud"; local: boolean; ctx: number | null; model: string | null; provider: string | null;
+  default: boolean; price: { input?: number; output?: number; cached?: number };
+};
+export type ModelsState = {
+  ok: boolean; error?: string; llmdyno?: string; profiles: ModelProfile[]; providers: ModelProvider[]; vendors: ModelVendor[]; presets: ModelPreset[];
+  models: ModelFile[]; harnesses: { id: string; name: string; version: string }[]; active?: string | null; harness?: string | null; in_use?: string | null;
+  downloads: { key: string; repo: string; quant: string; started: number; state: "running" | "done" | "failed" }[]; efforts?: string[];
+  limits: { turn_max_cost_usd?: number; daily_max_cost_usd?: number; turn_max_tokens?: number };
+  spend: { today_usd: number; daily_limit_usd: number; providers: { id: string; name: string; spent_usd: number; budget_usd: number }[] };
+};
+export type Machine = { cpu: string | null; threads: number | null; ram_gb: number | null; gpus: { name: string; vram_gb: number | null }[] };
+export type FitWarning = { level: "danger" | "warn" | "info"; code: string; text: string; fix?: { label: string; params: Record<string, unknown> } };
+export type FitCheck = {
+  verdict: "fits" | "tight" | "spill" | "no" | string; memory: { gpu_total: number; cpu_total: number; gpu_layers: number; n_layer: number };
+  gpu: { name: string; total_mib: number; free_mib: number } | null; headroom_mib: number | null; decode_tps_estimate: number | null;
+  warnings: FitWarning[]; contexts?: { ctx: number; gpu_total: number }[];
+};
+export type HubRepo = { repo: string; downloads: number; likes: number; updated: string; gated: boolean };
+export type HubVariant = { id: string; quant: string; size_bytes: number; mmproj: boolean; fits_hint: string };
+export type ProviderBody = { vendor?: string; preset?: string; values?: Record<string, string>; name?: string; api_key?: string; base_url?: string; api_style?: string; budget_usd?: number };
+export type ModelBody = {
+  kind?: "local" | "cloud"; name?: string; notes?: string; params?: Record<string, unknown>; provider?: string; model?: string;
+  pricing?: { input?: number; output?: number; cached?: number } | null; model_id?: string; repo?: string; quant?: string; path?: string; exact?: boolean;
+};
 export type ApprovalRequest = {
   id: string; kind: string; action: string; detail: string; state: "pending" | "allowed" | "denied" | "expired";
   session: string | null; turn: number | null; created_at: number;
@@ -109,7 +223,7 @@ export interface Backend {
   startRuntime(): Promise<void>;
   stopRuntime(): Promise<void>;
   sessions(): Promise<Session[]>;
-  createSession(init?: SessionPatch): Promise<Session>;
+  createSession(init?: NewChat): Promise<Session>;
   updateSession(id: string, patch: SessionPatch): Promise<Session>;
   deleteSession(id: string): Promise<void>;
   approvals(): Promise<ApprovalRequest[]>;
@@ -138,8 +252,9 @@ export interface Backend {
   settings(): Promise<Settings>;
   remote(): Promise<RemoteStatus>;
   saveSettings(patch: Settings): Promise<Settings>;
-  /** Starts the turn, or queues the message when another turn is running (then `queued` is its id). */
-  sendMessage(id: string, text: string): Promise<{ turn?: number; queued?: string; position?: number }>;
+  /** Starts the turn, or queues the message when another turn is running (then `queued` is its id).
+   *  `attachments`: workspace paths of files attached to the chat (see `attach`) that go with this message. */
+  sendMessage(id: string, text: string, attachments?: string[]): Promise<{ turn?: number; queued?: string; position?: number }>;
   cancelQueued(id: string): Promise<void>;
   stopTurn(id: string): Promise<void>;
   stream(id: string, after: number, onEvent: (e: StreamEvent) => void, onState: (s: StreamState) => void): () => void;
@@ -157,18 +272,84 @@ export interface Backend {
   upload(files: File[], dir: string): Promise<string[]>;
   deleteFile(path: string): Promise<void>;
   rawUrl(path: string, download?: boolean): string;
+  // --- workspaces: which one the file, data and upload calls above are about
+  /** The workspace the panels look at (a chat's own calls need none: a chat knows its workspace). */
+  setWorkspace(id: string | null): void;
+  workspace(): string;
+  workspaces(usage?: boolean): Promise<Workspace[]>;
+  createWorkspace(body: { name: string; description?: string; copy_data_from?: string }): Promise<Workspace>;
+  updateWorkspace(id: string, body: { name?: string; description?: string }): Promise<Workspace>;
+  deleteWorkspace(id: string, chats: "keep" | "delete"): Promise<void>;
+  // --- attachments
+  attach(session: string | null, files: File[]): Promise<AttachResult>;
+  attachments(): Promise<Attachment[]>;
+  removeAttachment(path: string, session?: string | null): Promise<void>;
+  // --- the knowledge base
+  kb(): Promise<KbState>;
+  saveKbCollection(body: { name?: string; description?: string; default_on?: boolean }, id?: string): Promise<KbCollection>;
+  deleteKbCollection(id: string): Promise<void>;
+  kbDocuments(id: string): Promise<KbDocument[]>;
+  kbAdd(id: string, files: File[]): Promise<{ ok: boolean; added: KbDocument[]; errors: { name: string; error: string }[] }>;
+  kbAddNote(id: string, name: string, text: string): Promise<KbDocument>;
+  kbRemove(doc: string): Promise<void>;
+  kbText(doc: string, part?: number): Promise<{ text: string; parts: number[]; of: number }>;
+  kbSearch(q: string, collections?: string[], k?: number): Promise<{ hits: KbHit[] }>;
+  kbReindex(id: string): Promise<void>;
+  // --- the semantic layer
+  semantic(): Promise<SemState>;
+  semanticGet(space: SemSpace, name: string): Promise<SemDetail>;
+  semanticSave(space: SemSpace, name: string, body: { kind: SemKind; body: SemBody; domain?: string; note?: string; status?: string }): Promise<{ definition: SemDefinition; problems: string[] }>;
+  semanticDelete(space: SemSpace, name: string): Promise<void>;
+  semanticRevert(space: SemSpace, name: string, version: number): Promise<void>;
+  semanticPromote(name: string): Promise<void>;
+  semanticQuery(q: SemQuery): Promise<SemResult>;
+  semanticImportPbi(path: string | null, space: SemSpace): Promise<Record<string, unknown>>;
+  semanticExport(): Promise<unknown>;
+  semanticImport(data: unknown, space: SemSpace): Promise<Record<string, unknown>>;
+  // --- extensions
+  plugins(): Promise<{ plugins: Plugin[]; folder: string }>;
+  pluginAction(id: string, action: "enable" | "disable"): Promise<{ ok: boolean; plugin?: Plugin }>;
+  reloadPlugins(): Promise<void>;
+  // --- models
+  models(fresh?: boolean): Promise<ModelsState>;
+  modelChoices(): Promise<ModelChoice[]>;
+  machine(): Promise<Machine>;
+  saveProvider(body: ProviderBody, id?: string): Promise<ModelProvider>;
+  deleteProvider(id: string): Promise<void>;
+  testProvider(id: string): Promise<{ ok: boolean; error: string | null; latency_ms: number | null; models: string[] }>;
+  resetProviderSpend(id: string): Promise<void>;
+  modelPrice(vendor: string, model: string): Promise<{ input?: number; output?: number; cached?: number; context?: number; name?: string } | null>;
+  localServers(): Promise<{ name?: string; url?: string; base_url?: string; models?: string[] }[]>;
+  saveModel(body: ModelBody, id?: string): Promise<ModelProfile>;
+  deleteModel(id: string): Promise<void>;
+  useModel(id: string): Promise<void>;
+  checkModel(body: ModelBody): Promise<FitCheck>;
+  modelDefaults(kind: "local" | "cloud", modelId?: string): Promise<Record<string, unknown>>;
+  hubSearch(q: string): Promise<HubRepo[]>;
+  hubRecommended(): Promise<{ repo: string; family: string; kind: string; why: string; downloaded: boolean }[]>;
+  hubRepo(repo: string): Promise<{ repo: string; variants: HubVariant[] }>;
+  hubEstimate(repo: string, quant: string, params?: Record<string, unknown>): Promise<FitCheck>;
+  hubDownload(repo: string, quant: string): Promise<void>;
+  modelFiles(): Promise<{ models: ModelFile[]; downloads: ModelsState["downloads"] }>;
+  deleteModelFile(id: string): Promise<void>;
 }
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+/** The workspace the panels look at. A header on every call; "main" needs none. */
+let workspace = "main";
+
 async function http<T>(method: string, url: string, body?: unknown): Promise<T> {
   let r: Response;
+  const headers: Record<string, string> = {};
+  if (body !== undefined && !(body instanceof FormData)) headers["Content-Type"] = "application/json";
+  if (workspace !== "main") headers["X-Workspace"] = workspace;
   try {
     r = await fetch(url, {
       method,
-      headers: body !== undefined && !(body instanceof FormData) ? { "Content-Type": "application/json" } : undefined,
+      headers,
       body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
@@ -182,8 +363,14 @@ async function http<T>(method: string, url: string, body?: unknown): Promise<T> 
   return (await r.json()) as T;
 }
 
-const q = (params: Record<string, string | number | undefined>) =>
-  Object.entries(params).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
+const q = (params: Record<string, string | number | boolean | undefined | null>) =>
+  Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "").map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
+const form = (files: File[], fields: Record<string, string | null | undefined> = {}) => {
+  const fd = new FormData();
+  files.forEach((f) => fd.append("file", f));
+  for (const [k, v] of Object.entries(fields)) if (v) fd.append(k, v);
+  return fd;
+};
 
 const httpBackend: Backend = {
   mock: false,
@@ -220,7 +407,7 @@ const httpBackend: Backend = {
   settings: () => http("GET", "/api/settings"),
   remote: () => http("GET", "/api/remote"),
   saveSettings: (patch) => http("PUT", "/api/settings", patch),
-  sendMessage: (id, text) => http("POST", `/api/sessions/${id}/messages`, { text }),
+  sendMessage: (id, text, attachments) => http("POST", `/api/sessions/${id}/messages`, { text, attachments: attachments ?? [] }),
   cancelQueued: async (id) => { await http("DELETE", `/api/queue/${id}`); },
   stopTurn: async (id) => { await http("POST", `/api/sessions/${id}/stop`); },
   stream(id, after, onEvent, onState) {
@@ -263,7 +450,61 @@ const httpBackend: Backend = {
     return (await http<{ saved: string[] }>("POST", "/api/files/upload", fd)).saved;
   },
   deleteFile: async (path) => { await http("DELETE", `/api/files?${q({ path })}`); },
-  rawUrl: (path, download) => `/api/files/raw?${q({ path, download: download ? 1 : undefined })}`,
+  // a plain link (an image, a download) cannot carry a header: the workspace goes in the address
+  rawUrl: (path, download) => `/api/files/raw?${q({ path, download: download ? 1 : undefined, ws: workspace !== "main" ? workspace : undefined })}`,
+  setWorkspace: (id) => { workspace = id || "main"; },
+  workspace: () => workspace,
+  workspaces: (usage) => http("GET", `/api/workspaces?${q({ usage })}`),
+  createWorkspace: (body) => http("POST", "/api/workspaces", body),
+  updateWorkspace: (id, body) => http("PUT", `/api/workspaces/${id}`, body),
+  deleteWorkspace: async (id, chats) => { await http("DELETE", `/api/workspaces/${id}?${q({ chats })}`); },
+  attach: (session, files) => http("POST", "/api/uploads", form(files, { session })),
+  attachments: () => http("GET", "/api/uploads"),
+  removeAttachment: async (path, session) => { await http("DELETE", `/api/uploads?${q({ path, session })}`); },
+  kb: () => http("GET", "/api/kb"),
+  saveKbCollection: (body, id) => (id ? http("PUT", `/api/kb/${id}`, body) : http("POST", "/api/kb", body)),
+  deleteKbCollection: async (id) => { await http("DELETE", `/api/kb/${id}`); },
+  kbDocuments: (id) => http("GET", `/api/kb/${id}/documents`),
+  kbAdd: (id, files) => http("POST", `/api/kb/${id}/documents`, form(files)),
+  kbAddNote: (id, name, text) => http("POST", `/api/kb/${id}/notes`, { name, text }),
+  kbRemove: async (doc) => { await http("DELETE", `/api/kb/documents/${doc}`); },
+  kbText: (doc, part) => http("GET", `/api/kb/documents/${doc}/text?${q({ part })}`),
+  kbSearch: (text, collections, k) => http("GET", `/api/kb/search?${q({ q: text, collections: collections?.join(","), k })}`),
+  kbReindex: async (id) => { await http("POST", `/api/kb/${id}/reindex`); },
+  semantic: () => http("GET", "/api/semantic"),
+  semanticGet: (space, name) => http("GET", `/api/semantic/${space}/${encodeURIComponent(name)}`),
+  semanticSave: (space, name, body) => http("PUT", `/api/semantic/${space}/${encodeURIComponent(name)}`, body),
+  semanticDelete: async (space, name) => { await http("DELETE", `/api/semantic/${space}/${encodeURIComponent(name)}`); },
+  semanticRevert: async (space, name, version) => { await http("POST", `/api/semantic/${space}/${encodeURIComponent(name)}/revert`, { version }); },
+  semanticPromote: async (name) => { await http("POST", `/api/semantic/model/${encodeURIComponent(name)}/promote`, {}); },
+  semanticQuery: (body) => http("POST", "/api/semantic/query", body),
+  semanticImportPbi: (path, space) => http("POST", "/api/semantic/import-pbi", { path, space }),
+  semanticExport: () => http("GET", "/api/semantic/export"),
+  semanticImport: (data, space) => http("POST", "/api/semantic/import", { data, space }),
+  plugins: () => http("GET", "/api/plugins"),
+  pluginAction: (id, action) => http("POST", `/api/plugins/${id}/${action}`),
+  reloadPlugins: async () => { await http("POST", "/api/plugins/reload"); },
+  models: (fresh) => http("GET", `/api/models?${q({ fresh })}`),
+  modelChoices: () => http("GET", "/api/models/choices"),
+  machine: () => http("GET", "/api/models/machine"),
+  saveProvider: (body, id) => (id ? http("PUT", `/api/models/providers/${id}`, body) : http("POST", "/api/models/providers", body)),
+  deleteProvider: async (id) => { await http("DELETE", `/api/models/providers/${id}`); },
+  testProvider: (id) => http("POST", `/api/models/providers/${id}/test`),
+  resetProviderSpend: async (id) => { await http("POST", `/api/models/providers/${id}/reset-spend`); },
+  modelPrice: async (vendor, model) => (await http<{ match: Record<string, number> | null }>("GET", `/api/models/price?${q({ vendor, model })}`)).match,
+  localServers: () => http("GET", "/api/models/local-servers"),
+  saveModel: (body, id) => (id ? http("PUT", `/api/models/profiles/${id}`, body) : http("POST", "/api/models/profiles", body)),
+  deleteModel: async (id) => { await http("DELETE", `/api/models/profiles/${id}`); },
+  useModel: async (id) => { await http("POST", `/api/models/profiles/${id}/use`); },
+  checkModel: (body) => http("POST", "/api/models/profiles/check", body),
+  modelDefaults: (kind, modelId) => http("GET", `/api/models/defaults?${q({ kind, model_id: modelId })}`),
+  hubSearch: (text) => http("GET", `/api/models/hub/search?${q({ q: text })}`),
+  hubRecommended: () => http("GET", "/api/models/hub/recommended"),
+  hubRepo: (repo) => http("GET", `/api/models/hub/repo?${q({ repo })}`),
+  hubEstimate: (repo, quant, params) => http("POST", "/api/models/hub/estimate", { repo, quant, params: params ?? {} }),
+  hubDownload: async (repo, quant) => { await http("POST", "/api/models/hub/download", { repo, quant }); },
+  modelFiles: () => http("GET", "/api/models/files"),
+  deleteModelFile: async (id) => { await http("DELETE", `/api/models/files/${id}`); },
 };
 
 export const isMock =

@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from .base import Connector, ConnectorError, Field, Result, fetch_cursor, quote_ident, rows_to_arrow
+from .base import Connector, ConnectorError, Field, Result, fetch_cursor, quote_ident, rows_to_arrow, driver
 
 TIMEOUT_FIELD = Field("timeout_s", "Query timeout (seconds)", "number", default=300)
 
@@ -105,7 +105,7 @@ class MySQL(SqlConnector):
         return self.p("database")
 
     def _connect(self):
-        import pymysql
+        pymysql = driver("pymysql", "MySQL")
         from pymysql.cursors import SSCursor
         return pymysql.connect(host=self.p("host"), port=int(self.p("port")), user=self.p("user"),
                                password=self.s("password") or "", database=self.p("database"), charset="utf8mb4",
@@ -156,7 +156,7 @@ class Postgres(SqlConnector):
         return self.p("schema")
 
     def _connect(self):
-        import psycopg
+        psycopg = driver("psycopg", "PostgreSQL")
         opts = f"-c statement_timeout={int(self.p('timeout_s')) * 1000}"
         if self.mode == "read":
             opts += " -c default_transaction_read_only=on"
@@ -202,7 +202,7 @@ class SqlServer(SqlConnector):
     ]
 
     def _connect(self):
-        import pymssql
+        pymssql = driver("pymssql", "SQL Server", "mssql")
         return pymssql.connect(server=self.p("host"), port=str(self.p("port")), user=self.p("user"),
                                password=self.s("password") or "", database=self.p("database"), login_timeout=10,
                                timeout=int(self.p("timeout_s")), appname="LocalDA", charset="UTF-8")
@@ -253,7 +253,7 @@ class Oracle(SqlConnector):
         return str(self.p("schema") or self.p("user") or "").upper() or None
 
     def _connect(self):
-        import oracledb
+        oracledb = driver("oracledb", "Oracle")
         oracledb.defaults.fetch_lobs = False
         conn = oracledb.connect(user=self.p("user"), password=self.s("password") or "",
                                 dsn=f"{self.p('host')}:{int(self.p('port'))}/{self.p('service_name')}",

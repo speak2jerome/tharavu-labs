@@ -1,0 +1,59 @@
+{
+  "name": "tharavu-labs",
+  "version": "0.4.0",
+  "description": "Tharavu Labs, a local AI data analyst: a typed client for its Studio API, and `npx tharavu-labs` to start it.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "tharavu-labs": "dist/cli.js",
+    "tharavu": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "npm run build && node --test test/client.test.mjs",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "data-analyst",
+    "ai-agent",
+    "local-llm",
+    "semantic-layer",
+    "knowledge-base",
+    "duckdb",
+    "power-bi",
+    "llmdyno",
+    "typescript",
+    "sdk",
+    "zynxtech"
+  ],
+  "author": "Jerome Eliezer (Zynxtech)",
+  "license": "MIT",
+  "homepage": "https://github.com/speak2jerome/tharavu-labs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/speak2jerome/tharavu-labs.git",
+    "directory": "js"
+  },
+  "bugs": {
+    "url": "https://github.com/speak2jerome/tharavu-labs/issues"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2"
+  }
+}

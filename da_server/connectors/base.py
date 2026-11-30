@@ -22,6 +22,18 @@ class ConnectorError(Exception):
     """A failure the agent can act on (bad query, missing table, source down). The message is shown to the agent."""
 
 
+def driver(module: str, what: str, extra: str = "sources"):
+    """Import a database driver, or say which one is missing and how to install it. Drivers that not every system has
+    a ready-made build for are optional parts of the package (pip install 'tharavu-labs[<extra>]')."""
+    import importlib
+    try:
+        return importlib.import_module(module)
+    except ImportError as e:
+        err = ConnectorError(f"the driver for {what} is not installed on this computer ({module.split('.')[0]})")
+        err.hint = f"the user installs it once: pip install 'tharavu-labs[{extra}]'   (then restarts Tharavu Labs)"
+        raise err from e
+
+
 @dataclass
 class Field:
     key: str

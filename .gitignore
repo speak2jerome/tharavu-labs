@@ -16,6 +16,16 @@ __pycache__/
 .pytest_cache/
 ui/node_modules/
 ui/dist/
+da_server/_assets/studio/
+js/node_modules/
+js/dist/
+/dist/
+/build/
+
+# --- what a checkout that is also the home folder collects (config.HOME)
+/plugins/
+/workspaces/
+/sandbox_share/
 
 # --- editor and assistant settings with local paths
 .claude/

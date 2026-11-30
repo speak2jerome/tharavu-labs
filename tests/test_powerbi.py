@@ -16,6 +16,15 @@ from da_server.commands import dispatch
 DATA = None
 
 
+def desktop_logic():
+    """These tests are about what the commands say while Power BI Desktop is the way reports are worked on. Where it is
+    not on the computer the same commands read files instead: tests/test_powerbi_files.py."""
+    from da_server import pbi_offline
+    why = pbi_offline.reason()
+    if why:
+        pytest.skip(why)
+
+
 @pytest.fixture(autouse=True)
 def quick_approvals(monkeypatch):
     """Nobody is there to click in a test: do not wait for an answer."""
@@ -132,6 +141,7 @@ def test_a_users_project_is_opened_after_approval_and_stays_approved_through_gat
 
 
 def test_read_only_kinds_refuse_changes_with_a_way_forward(monkeypatch):
+    desktop_logic()
     for k, needle in (("pbix", "da pbi convert"), ("attached", "save a copy into the workspace")):
         monkeypatch.setattr(pbi, "current", lambda k=k: {"kind": k, "file": "C:/x/Report.pbix", "name": "Report", "pid": 4242})
         monkeypatch.setattr(pbi, "instance", lambda fresh=False: {"pid": 4242, "port": pbi.PORT})
@@ -166,11 +176,12 @@ def test_a_dialog_is_reported_by_whatever_command_runs_into_it(monkeypatch):
 
 
 def test_pbi_run_survives_an_apostrophe_and_points_to_the_right_command(da):
+    desktop_logic()
     r = da("pbi run", {"args": "launch pbi/Asha's Sales Review.pbix"})
     assert not r["ok"] and "not available through da pbi run" in r["error"] and "da pbi open" in r["hint"], r
     import shlex
     import sys
-    sys.path.insert(0, str(config.ROOT / "da_client"))
+    sys.path.insert(0, str(config.CLIENT_DIR))
     import da as client
     spec = {"name": "pbi run", "args": [{"name": "args", "key": "args", "kind": "str", "rest": True, "required": True, "default": None}]}
     sent = client._parse(spec, ["slicer", "--visual", "Asha's Region", "--select", "North East"])["args"]
@@ -182,7 +193,7 @@ def test_frictions_from_the_first_real_chats_are_gone(capsys, monkeypatch):
     unknown command; a page name was refused without --page; a DAX expression without EVALUATE failed three times in
     a row; a dialog came back as `"a dialog":` with nothing after it."""
     import sys
-    sys.path.insert(0, str(config.ROOT / "da_client"))
+    sys.path.insert(0, str(config.CLIENT_DIR))
     import da as client
     from da_server import commands
     commands.load_optional()
@@ -225,6 +236,7 @@ def test_modeling_requests_carrying_m_are_spotted(request_, found):
 
 
 def test_passthrough_refusals_need_no_power_bi(da):
+    desktop_logic()
     r = da("model call", {"tool": "partition_operations", "request": '{"operation": "List"}'})
     assert not r["ok"] and "not available" in r["error"]
     r = da("model call", {"tool": "table_operations", "request": json.dumps(
@@ -238,6 +250,7 @@ def test_passthrough_refusals_need_no_power_bi(da):
 
 
 def test_commands_without_an_open_report_say_so(da):
+    desktop_logic()
     if pbi.instance() is not None and pbi.current() is not None:
         pytest.skip("a Power BI report is open")
     for name, args in (("pbi model", {}), ("pbi read", {}), ("pbi shot", {}), ("pbi save", {}),

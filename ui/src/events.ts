@@ -5,18 +5,23 @@
 
 export type Usage = { input: number; cached: number; output: number };
 export type Speed = { decode_tps: number | null; prompt_tps?: number | null; ttft_s: number | null; wall_s: number | null };
-export type TurnStats = { requests: number; tool_calls: number; output_tokens: number; context_tokens: number; context_limit: number };
+export type TurnStats = { requests: number; tool_calls: number; output_tokens: number; context_tokens: number; context_limit: number; cost_usd?: number };
+/** A file that went with a message. */
+export type Attached = { path: string; name: string; kind: string; mode: string; detail?: string };
+/** The model that answered a turn. */
+export type TurnModel = { name: string; kind: "local" | "cloud"; provider: string | null };
 export type BlockKind = "thinking" | "text" | "tool_call";
 export type ArtifactKind = "image" | "table" | "deck" | "pdf" | "report" | "notebook" | "file";
 
 type Base = { seq: number; t: number };
 export type StreamEvent =
-  | (Base & { type: "turn_start"; turn: number; text: string })
+  | (Base & { type: "turn_start"; turn: number; text: string; attachments?: Attached[] })
+  | (Base & { type: "model"; turn: number; name: string; kind: "local" | "cloud"; provider: string | null })
   | (Base & { type: "message_start"; turn: number; msg: string; conv: string; aux: boolean; main?: boolean })
   | (Base & { type: "block_start"; msg: string; index: string; kind: BlockKind; name?: string; id?: string })
   | (Base & { type: "block_meta"; msg: string; index: string; name: string })
   | (Base & { type: "block_delta"; msg: string; index: string; text: string })
-  | (Base & { type: "message_end"; msg: string; finish: string | null; usage: Usage; speed: Speed; error?: string })
+  | (Base & { type: "message_end"; msg: string; finish: string | null; usage: Usage; speed: Speed; error?: string; cost_usd?: number })
   | (Base & { type: "tool_result"; turn: number; id: string; name?: string | null; text: string; is_error: boolean })
   | (Base & { type: "artifact"; turn: number; path: string; kind: ArtifactKind; title?: string; bytes: number })
   | (Base & { type: "notice"; turn?: number; level: "info" | "warn" | "error"; text: string })
@@ -68,6 +73,8 @@ export type Turn = {
   items: Item[];
   artifacts: Artifact[];
   size?: RequestSize;                // how the request was sized before work began (quick / analysis / build)
+  attachments?: Attached[];          // files that went with the message
+  model?: TurnModel;                 // the model that answered
   end?: { status: "done" | "stopped" | "error"; wall_s: number; error?: string; stats: TurnStats };
 };
 
@@ -120,7 +127,10 @@ export function reduce(s: Transcript, e: StreamEvent): Transcript {
   switch (e.type) {
     case "turn_start":
       if (s.turns.some((t) => t.number === e.turn)) return s;
-      return { ...s, turns: [...s.turns, { number: e.turn, text: e.text, startedAt: e.t, items: [], artifacts: [] }] };
+      return { ...s, turns: [...s.turns, { number: e.turn, text: e.text, startedAt: e.t, items: [], artifacts: [], attachments: e.attachments }] };
+
+    case "model":
+      return patchTurn(s, e.turn, (t) => ({ ...t, model: { name: e.name, kind: e.kind, provider: e.provider } }));
 
     case "message_start": {
       const msg: Message = { type: "message", id: e.msg, conv: e.conv, aux: e.aux, main: e.main ?? !e.aux, blocks: [],
@@ -214,6 +224,9 @@ export function reduce(s: Transcript, e: StreamEvent): Transcript {
       }));
       return e.stats ? { ...next, context: { tokens: e.stats.context_tokens, limit: e.stats.context_limit } } : next;
     }
+
+    default:
+      return s;        // an event from a newer server that this page does not know: skipped, never fatal
   }
 }
 

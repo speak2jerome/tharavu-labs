@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: uv pip install --system -e ".[test]"
+      # What runs anywhere: no Docker sandbox, no test databases, no GPU model, no Power BI, no Office, no internet.
+      # Those are run on a developer's machine (CONTRIBUTING.md) and recorded in ledger/TESTS.md.
+      - name: Tests
+        run: python -m pytest -m "not sandbox and not sources and not model and not powerbi and not office and not web"
+        env:
+          THARAVU_VAULT_KEY: file        # CI runners have no unlocked keyring
+
+  studio:
+    name: Studio and npm package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm --prefix ui ci
+      - run: npm --prefix ui test
+      - run: npm --prefix ui run build
+      - run: npm --prefix js ci
+      - run: npm --prefix js test
+
+  package:
+    name: Wheel and tarball
+    runs-on: ubuntu-latest
+    needs: [python, studio]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: npm --prefix ui ci && npm --prefix ui run build
+      - run: uv build
+      - name: The wheel carries the Studio, the sandbox client and the Dockerfile
+        run: |
+          python - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          for need in ("da_server/_assets/studio/index.html", "da_server/_assets/docker/agent/Dockerfile", "da_client/da.py",
+                       "da_server/llmdyno_helper.py", "tharavu_labs/cli.py"):
+              assert need in names, f"missing from the wheel: {need}"
+          assert not any(n.startswith(("state/", "workspace/", "ledger/", "tests/")) for n in names)
+          print(len(names), "files")
+          PY
+      - name: It installs and runs from the wheel alone
+        run: |
+          uv venv /tmp/w && uv pip install --python /tmp/w/bin/python dist/*.whl
+          cd /tmp && THARAVU_HOME=/tmp/home THARAVU_VAULT_KEY=file /tmp/w/bin/tharavu version && THARAVU_HOME=/tmp/home THARAVU_VAULT_KEY=file /tmp/w/bin/tharavu where
+      - run: cp LICENSE js/LICENSE && npm --prefix js ci && (cd js && npm pack)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: |
+            dist/*
+            js/*.tgz

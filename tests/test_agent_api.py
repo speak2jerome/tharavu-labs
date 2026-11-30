@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from da_server import config
 from da_server.agent_api import create_app
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "da_client"))
+sys.path.insert(0, str(config.CLIENT_DIR))            # the sandbox client: a checkout's folder, or the installed one
 import da as client  # noqa: E402
 
 

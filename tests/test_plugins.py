@@ -187,7 +187,7 @@ def test_the_contract_checker_catches_a_careless_connector():
 def test_the_sandbox_client_runs_a_plugin_skill(installed, tmp_path):
     """`da skill run cohort` finds the plugin's file and can import the built-in helpers."""
     plugins.enable("experiments")
-    client = Path(__file__).resolve().parent.parent / "da_client"
+    client = config.CLIENT_DIR
     env = {**os.environ, "DA_EXT": str(config.SANDBOX_SHARE), "DA_URL": "http://127.0.0.1:9", "PYTHONPATH": str(client)}
     code = ("import da, sys\n"
             "da.commands = lambda refresh=False: []\n"

@@ -175,9 +175,9 @@ def test_what_needs_power_bi_desktop_says_so_and_what_to_do_instead(files_mode, 
 def test_the_guides_do_not_send_the_analyst_to_commands_that_cannot_work(files_mode):
     start = guides.get("start")
     assert "da pbi attach" not in start and "da guide powerbi" not in start and "da pbi shot" not in guides.get("charts")
-    assert "Power BI Desktop is not on this computer" in start and "an Excel workbook: `da workbook guide`" in start
-    assert "Read Power BI reports from their files" in start
-    assert start.count("Pick the right tool for the job") == 1 and len(start) < 9000, len(start)
+    assert "no Power BI Desktop here" in start and "a workbook: `da workbook guide`" in start
+    assert "Read Power BI reports from\ntheir files" in start
+    assert start.count("Pick the right tool for the job") == 1 and len(start) < 7800, len(start)
     g = da("pbi guide")
     assert g["ok"] and "reading reports from their files" in g["text"] and "da sem import-pbi" in g["text"]
     assert guides.get("powerbi") == g["text"]
