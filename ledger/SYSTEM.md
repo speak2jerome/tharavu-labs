@@ -16,6 +16,17 @@ Surveyed 2026-11-29. Hardware figures are from `llmdyno specs` and Windows.
 The VRAM already in use matters: LLMDyno's best-scoring profile needs 14.8 GB and would spill into shared memory
 here (5–20× slower, silently). See [MODEL_SELECTION.md](MODEL_SELECTION.md).
 
+Video memory as measured on 2026-11-30 (T-030, T-033, T-035), model with its vision projector on the CPU:
+
+| Situation | Video memory in use | Decode speed |
+|---|---|---|
+| Model loaded, one chat (64k context) | 13.6–13.7 GB of 15.9 | 60–64 tok/s |
+| The same with Power BI Desktop open | 14.2 GB peak | 56–62 tok/s; slowest single response 51 tok/s at 40–50k of context |
+| Two chats at once, 32k context each | 14.7 GB | 58 tok/s each |
+| Two chats at once, 64k context each | 15.8 GB plus 0.6 GB spilled to system RAM | 52 tok/s each; the pair 2.4× slower |
+
+So one chat with Power BI open leaves about 1.7 GB of headroom, and two full-size chats do not fit (D-035).
+
 ## Disks
 
 | Drive | Free (2026-11-29) | Used for |
@@ -62,6 +73,8 @@ Added in the second and third round (2026-11-30):
 | `ddgs` 9.16.1, `trafilatura` 2.4.0, `lxml` 6.2.0, `pypdfium2` 5.15.2 | project venv | `uv pip install` (web search and reading, PDF pages as images) |
 | `scikit-learn` 1.9.1, `joblib` 1.6.0, `scipy` 1.18.1 | project venv | already present for tests; now runtime dependencies (decision models) |
 | A git repository | the project folder; remote `tharavu-labs` on GitHub (private) | `git init`, `gh repo create` |
+| Tailscale 1.102.2 (was installed; signed in on 2026-11-30, R-008) | machine `jerrys-pc`, `100.105.30.31`, `jerrys-pc.tail4e5f8c.ts.net`; not in unattended mode | `tailscale up`, Google sign-in in Chrome on this PC |
+| A Tailscale forwarder to the Studio | `http://jerrys-pc.tail4e5f8c.ts.net:8790` → `127.0.0.1:8790`, tailnet only | `tailscale serve --bg --http=8790 http://127.0.0.1:8790`; remove with `tailscale serve --http=8790 off` |
 
 Models on disk (2026-11-30): Qwen3.8-27B UD-IQ3_XXS 10.2 GB (in use) with its projector 0.9 GB; Qwen3.6-35B-A3B
 UD-IQ3_XXS 12.3 GB (the fast alternative of D-020); Qwen3.8-27B UD-Q2_K_XL 9.3 GB (benchmarked, not chosen).
@@ -74,6 +87,10 @@ The last two are not in use; whether to keep them is the user's call (OPEN_QUEST
 `-aider:0.86.2`, `-mini-swe-agent:2.4.6`. Also `postgres:16-alpine`.
 
 ## Ports (all bound to 127.0.0.1)
+
+Since R-008, Tailscale's forwarder also listens on port 8790 of the machine's tailnet address (100.105.30.31)
+and passes requests to the Studio; nothing listens on the LAN address. Power plan: sleep and hibernate are set to
+never, on mains and on battery (read, not changed).
 
 | Port | Service |
 |---|---|

@@ -79,6 +79,62 @@ def test_keys_on_the_real_messy_reference_file(sources, da):
     assert "right only (rows): ' BR002 ' (1)" in notes               # the padded codes are quoted, so the spaces can be seen
 
 
+def test_an_old_cached_copy_of_a_source_that_is_down_says_so(monkeypatch):
+    """UC-10 with the real model: the database was stopped, the analyst answered from a copy 9.5 hours old and did not
+    know either fact was worth mentioning. The result's note now carries it."""
+    import time
+    from contextlib import contextmanager
+
+    from da_server import engine
+
+    calls = []
+
+    @contextmanager
+    def down(conn):
+        calls.append(conn)
+        raise ConnectionRefusedError("no route")
+        yield                                                     # pragma: no cover
+
+    class Up:
+        def test(self):
+            return "MySQL 8.4"
+
+    @contextmanager
+    def up(conn):
+        calls.append(conn)
+        yield Up()
+
+    info = {"age_s": 9.5 * 3600, "table": "src_lending__lending__loans", "rows": 5000, "pulled": False}
+    engine._alive.clear()
+    monkeypatch.setattr(engine, "open_connector", down)
+    note = engine.cache_note("lending.lending.loans", "lending", info)
+    assert "from the cache (9.5 h old)" in note and "NOT reachable right now" in note and "tell the user" in note
+    engine.cache_note("lending.lending.loans", "lending", info)
+    assert calls == ["lending"]                                    # asked once, remembered for a short while (45 s)
+
+    engine._alive.clear()
+    monkeypatch.setattr(engine, "open_connector", up)
+    assert engine.cache_note("lending.lending.loans", "lending", info) == \
+        "lending.lending.loans: from the cache (9.5 h old; da refresh src_lending__lending__loans to re-read)"
+
+    engine._alive.clear()
+    calls.clear()
+    monkeypatch.setattr(engine, "open_connector", down)
+    fresh = engine.cache_note("lending.lending.loans", "lending", {**info, "age_s": 600})
+    assert "NOT reachable" not in fresh and calls == []            # a recent copy is not second-guessed
+
+    @contextmanager
+    def slow(conn):
+        time.sleep(1.5)
+        yield Up()
+
+    engine._alive.clear()
+    monkeypatch.setattr(engine, "open_connector", slow)
+    assert engine.source_alive("lending", wait_s=0.2) is None      # could not tell in time: no claim either way
+    assert "NOT reachable" not in engine.cache_note("lending.lending.loans", "lending", info)
+    engine._alive.clear()
+
+
 def test_the_skill_catalogue(da):
     r = da("skill list", {})
     names = [row[0] for row in r["table"]["rows"]]

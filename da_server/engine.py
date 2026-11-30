@@ -411,8 +411,7 @@ class Engine:
                 raise EngineError(f"cannot read {conn}.{schema + '.' if schema else ''}{obj}: {clean_error(e)}",
                                   f"check the name with: da schema {conn}") from None
             label = f"{conn}.{schema + '.' if schema else ''}{obj}"
-            notes.append(f"{label}: copied {info['rows']:,} rows into the cache" if info["pulled"] else
-                         f"{label}: from the cache ({_age(info['age_s'])} old; da refresh {info['table']} to re-read)")
+            notes.append(f"{label}: copied {info['rows']:,} rows into the cache" if info["pulled"] else cache_note(label, conn, info))
         timeout_s = float(timeout_s or config.settings()["query_timeout_s"])
         cur = self.con.cursor()
         timer = threading.Timer(timeout_s, cur.interrupt)
@@ -525,6 +524,46 @@ def _first_line(e: Exception) -> str:
     msg = lines[0] if lines else type(e).__name__
     extra = next((ln.strip() for ln in lines[1:] if ln.strip().lower().startswith(("did you mean", "candidate"))), "")
     return (msg + (" " + extra if extra else ""))[:600]
+
+
+STALE_CHECK_S = 3600           # a cached copy older than this: ask whether its source still answers
+_alive: dict[str, tuple[float, bool | None]] = {}
+
+
+def source_alive(conn: str, wait_s: float = 4.0, every_s: float = 45.0) -> bool | None:
+    """Does a connection answer right now? True, False, or None when that could not be told within `wait_s`.
+    Asked at most once per `every_s` per connection: short, because a source can go down between two questions of
+    the same chat (in UC-10 a five-minute memory still said "up" after the database had been stopped)."""
+    now = time.time()
+    seen = _alive.get(conn)
+    if seen and now - seen[0] < every_s:
+        return seen[1]
+    box: dict = {}
+
+    def probe() -> None:
+        try:
+            with open_connector(conn) as c:
+                r = c.test()
+            box["alive"] = bool(r.get("ok", True)) if isinstance(r, dict) else True
+        except Exception:
+            box["alive"] = False
+
+    t = threading.Thread(target=probe, daemon=True, name=f"alive-{conn}")
+    t.start()
+    t.join(wait_s)
+    _alive[conn] = (now, box.get("alive"))
+    return box.get("alive")
+
+
+def cache_note(label: str, conn: str, info: dict) -> str:
+    """What a result says when it came from a cached copy of a source table. An old copy of a source that no longer
+    answers must not pass for fresh data: in UC-10 the analyst reported default rates from a copy 9.5 hours old while
+    the database was down, and did not know it."""
+    base = f"{label}: from the cache ({_age(info['age_s'])} old"
+    if info["age_s"] >= STALE_CHECK_S and source_alive(conn) is False:
+        return (base + f"). The source `{conn}` is NOT reachable right now, so this copy cannot be refreshed: tell the user "
+                       "the source is down and that these figures are from this copy")
+    return base + f"; da refresh {info['table']} to re-read)"
 
 
 def _age(seconds: float) -> str:

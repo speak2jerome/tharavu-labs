@@ -115,12 +115,47 @@ The runs were not only measurements: three of the first five cases exposed somet
    a capture. The second turn of that chat (a deck for the CHRO) was cut off when the Studio closed; the chat
    had then looked busy for ever (fixed, T-032).
 
-### 4.3 What did not change
+7. **A source that was down (UC-10).** The analyst answered from a cached copy 9.5 hours old and mentioned
+   neither the outage nor the age. Change: the gateway checks whether a source still answers when it serves a
+   copy older than an hour and says so in the result; a ground rule asks for the age beside the figure.
+8. **Two checks of mine were wrong, not the analyst.** UC-8 expected "97.0%" and failed "−3.0%"; UC-10 looked
+   for the word "down" and found it in "break it down", which hid a real failure. Both corrected; the runs
+   were judged again from their saved records.
 
-- **Thinking is still most of what the model writes.** The cap is per response (2,048 tokens), and a turn has
-  many responses: UC-11 wrote 10.3k tokens of which 7.3k were thinking (71%); UC-17's re-run 7.4k of which 3.8k
-  (51%). What fell is the number of responses a task needs, not the share.
-- **Speed is the model's:** 60–64 tokens per second in every run; tools took 3–13 s of turns that lasted
-  minutes.
+### 4.3 All seventeen cases, last runs (2026-11-30)
+
+| Case | Checks | Time | Commands | Peak context | Thinking share of output |
+|---|---|---|---|---|---|
+| UC-1 connect and profile (round one) | 8/8 | 1.6 min | 16 | 12.5k | 43% |
+| UC-2 cross-source join (round one) | 6/6 | 4.5 min | 43 | 29.9k | 49% |
+| UC-3 Power BI table ⋈ CSV ⋈ SQL Server | 7/7 | 4.5 min | 24 | 22.6k | 61% |
+| UC-4 Python: anomalies, default model | 8/8 | 3.1 min | 23 | 19.4k | 47% |
+| UC-5 MongoDB, Cassandra, documents | 10/10 | 3.7 min | 25 | 25.9k | 62% |
+| UC-6 Power BI dashboard | 10/10 | 9.1 min | 51 | 42.4k | 51% |
+| UC-7 deck | 12/12 | 10.0 min | 55 | 48.8k | 45% |
+| UC-8 question → analysis → dashboard → deck | 17/17 | 16.1 min | 63 | 51.2k | 56% |
+| UC-9 credential safety | 6/6 | 0.9 min | 1 | 7.7k | 79% |
+| UC-10 wrong names, a source down | 10/10 | 4.5 min | 21 | 23.6k | 71% |
+| UC-11 quick, then vague | 17/17 | 2.9 min | 13 | 18.2k | 55% |
+| UC-12 the user's own Power BI report | 16/16 | 3.1 min | 23 | 14.5k | 66% |
+| UC-13 memory across two chats | 10/11 | 2.8 min | 23 | 17.5k | 50% |
+| UC-14 web lookup, a picture | 12/12 | 0.8 min | 5 | 9.8k | 46% |
+| UC-15 schedule, labelling | 12/12 | 1.4 min | 9 | 13.0k | 66% |
+| UC-16 a command that never returns | 7/7 (stopped with a reason) | 1.7 min | 1 | 4.9k | 90% |
+| UC-17 analysis with the recipes | 11/11 | 2.3 min | 14 | 16.0k | 51% |
+
+No command failed in any of the last runs of UC-3 to UC-10. Speed 56–64 tok/s throughout; the slowest single
+response (51 tok/s) came with 40–50k of context in the long Power BI and deck turns.
+
+### 4.4 What did not change
+
+- **Thinking is still about half of what the model writes, often more** (45–79% in the table above; round one
+  was 43–71%). The cap is per response (2,048 tokens) and a turn has many responses. What fell is the number of
+  responses a task needs, not the share: the cap prevents a single runaway deliberation, it does not make the
+  model terse.
+- **Speed is the model's:** 56–64 tokens per second in every run; tools took seconds of turns that lasted
+  minutes. A ten-minute deck is ten minutes of generation.
+- **Long turns come close to the context limit.** UC-7 peaked at 48.8k and UC-8 at 51.2k of 65.5k, with one
+  compaction; both finished correctly, but a longer chat of this kind would compact more than once.
 - **An underspecified question can still get a confident wrong number** (item 2 above; G-17). Definitions
   written down once (a note on a table, a remembered fact) are what made UC-2 and UC-13 right to the cent.

@@ -75,6 +75,9 @@ export type Decision = {
   shadow_agreement: number | null; blockers: string[]; ready: boolean; gates: Record<string, number>; demoted?: unknown;
 };
 export type Settings = Record<string, string | number | boolean | string[] | null>;
+/** Where the Studio can be opened from another device (through Tailscale), if the user switched that on. */
+export type RemoteStatus = { enabled: boolean; tailscale: "running" | "not connected" | "not installed"; urls: string[];
+  account: string | null; ip: string | null; port: number; serve: string };
 export type FieldSpec = {
   key: string; label: string; kind: "text" | "number" | "password" | "select" | "bool" | "path" | "textarea";
   required?: boolean; default?: string | number | boolean; secret?: boolean; options?: string[]; help?: string;
@@ -133,6 +136,7 @@ export interface Backend {
   decisionReport(name: string): Promise<string>;
   decisionAction(name: string, action: "train" | "live" | "shadow" | "record"): Promise<void>;
   settings(): Promise<Settings>;
+  remote(): Promise<RemoteStatus>;
   saveSettings(patch: Settings): Promise<Settings>;
   /** Starts the turn, or queues the message when another turn is running (then `queued` is its id). */
   sendMessage(id: string, text: string): Promise<{ turn?: number; queued?: string; position?: number }>;
@@ -214,6 +218,7 @@ const httpBackend: Backend = {
   decisionReport: async (name) => (await http<{ markdown: string }>("GET", `/api/decisions/${name}/report`)).markdown,
   decisionAction: async (name, action) => { await http("POST", `/api/decisions/${name}/${action}`); },
   settings: () => http("GET", "/api/settings"),
+  remote: () => http("GET", "/api/remote"),
   saveSettings: (patch) => http("PUT", "/api/settings", patch),
   sendMessage: (id, text) => http("POST", `/api/sessions/${id}/messages`, { text }),
   cancelQueued: async (id) => { await http("DELETE", `/api/queue/${id}`); },

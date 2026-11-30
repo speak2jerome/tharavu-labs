@@ -4,7 +4,7 @@ Every request from the user, verbatim. Status: `open` · `in progress` · `done`
 
 ---
 
-## R-001 · 2026-11-29 · Build a local AI data-analytics agent — in progress
+## R-001 · 2026-11-29 · Build a local AI data-analytics agent — done (tested end to end on 2026-11-30: TESTS T-034, T-035)
 
 > I want to setup a local ai agent to do data analytics for me through powerbi vscode MCP, pip install pbidriver and sandboxed python and SQLite. The agent should be able to choose the right tools for the right job. Use LLMdyno for choosing the right agent and harness for my system specs
 >
@@ -36,7 +36,7 @@ Requirements derived from R-001 (tracked in [PLAN.md](PLAN.md)):
 | R-001.7 | Claude Code-like UI: see what the agent does, its thinking, its code and output | Studio UI |
 | R-001.8 | Tested on complex DA use cases before being called complete | [TESTS.md](TESTS.md) |
 
-## R-002 · 2026-11-29 · Disk space freed; keep ledgers — in progress (standing)
+## R-002 · 2026-11-29 · Disk space freed; keep ledgers — done (standing)
 
 > Made some space for you in disk - also have a proper ledgers and plans (.mds) for all the requests, plans, changes, decisions and everything
 
@@ -64,7 +64,7 @@ Context: I had just launched three background helper agents (frontend, test data
 parallel with the backend core. Action: all three stopped within seconds; a check found no files, containers or
 processes left by them. Everything is built in the main session from here on. See D-013.
 
-## R-006 · 2026-11-29 · Second round: thirteen additions after the first real use — in progress
+## R-006 · 2026-11-29 · Second round: thirteen additions after the first real use — done
 
 > Continue from where you left off since the usage limit has been reset and do the following as well:
 >
@@ -104,7 +104,7 @@ chat" of item 9 showed is written up in [TESTS.md](TESTS.md) (T-020) and drives 
 | R-006.14 | Analyse the model's performance; more skills and tools | [PERFORMANCE.md](PERFORMANCE.md); seven recipes, `da keys`, `da compare`, SQL helpers | D-032 | T-027, UC-17 |
 
 
-## R-007 · 2026-11-30 · Third round: queue, earlier open items, richer answers, the name, resizable panels, GitHub — in progress
+## R-007 · 2026-11-30 · Third round: queue, earlier open items, richer answers, the name, resizable panels, GitHub — done
 
 Sent while R-006 was being finished, with a screenshot of the status report from the end of the first round
 (its "Not done" list):
@@ -135,4 +135,57 @@ A follow-up on 2026-11-30, after a usage limit had interrupted the work:
 | R-007.3 | A nicer output: charts embedded with explanation, copyable tables, insights; files collapsed | the answer as a short report; **Copy table**; files folded under the answer | D-036 | T-032, UC-17 |
 | R-007.4 | The name: "Tharavu" with the suffix "Labs" | Tharavu Labs in everything a user reads | D-037 | T-032 |
 | R-007.5 | Resizable and collapsible side panels on both sides | drag handles, fold buttons, keyboard | D-038 | T-032 |
-| R-007.6 | Publish to GitHub under that name | repository `tharavu-labs` (private; see L-2) | — | — |
+| R-007.6 | Publish to GitHub under that name | <https://github.com/speak2jerome/tharavu-labs>, private (whether to make it public is left to the user: OPEN_QUESTIONS L-2) | — | — |
+
+## R-008 · 2026-11-30 · The Studio from the phone, over Tailscale — done
+
+Sent while the third round was being finished:
+
+> While you are at it, open tailscale, if it is not logged in, login using my gmail using claude in chrome if needed, so that I can access from my phone.. tell me the ip and port since I am away from my PC
+
+and, after my first attempt had gone to the wrong computer:
+
+> I mean in my PC, not the current PC I am at
+
+**What happened, in order.**
+
+1. Tailscale 1.102.2 was installed on JERRYS-PC with the user's profile, but not connected: its sign-in had
+   expired (`tailscale up` answered "To authenticate, visit: https://login.tailscale.com/a/…").
+2. **My mistake.** I opened that sign-in page in the only Chrome that was connected to Claude at that moment.
+   That was the browser of the computer the user was sitting at (a work PC), not JERRYS-PC. Its web filter showed
+   a block page (Zscaler, category "Anonymizer"). I did not work around the block, which was right, but I
+   concluded that Tailscale was blocked *on this PC* and wrote that into this ledger, which was wrong: the block
+   belongs to the other computer's network and says nothing about JERRYS-PC. The user corrected me.
+3. Chrome was started on JERRYS-PC and chosen as the browser to drive. `tailscale up` was run again and its
+   sign-in page opened there. Sign-in was with Google through the account chooser (the user's Google account was
+   already signed in in that Chrome): **no password was typed by me anywhere.** Tailscale answered "Login
+   successful".
+4. When the command-line client exited, Tailscale's service dropped back to "no state" (on Windows the connection
+   belongs to the signed-in user's tray app). The tray app (`tailscale-ipn.exe`) was started; state: Running.
+5. The Studio had no way to be reached from another device, on purpose: it has no login of its own and refuses
+   every host name but localhost. A narrow, opt-in way was built (D-040) and switched on, because that is what
+   the request asks for: setting `remote_access = tailscale`, and
+   `tailscale serve --bg --http=8790 http://127.0.0.1:8790`.
+
+**Result.**
+
+| | |
+|---|---|
+| Address to open on the phone | **http://jerrys-pc.tail4e5f8c.ts.net:8790** (short form inside the tailnet: `http://jerrys-pc:8790`) |
+| Tailscale IP and port of the PC | `100.105.30.31`, port `8790`. The bare IP answers 404: Tailscale's forwarder routes by name, so use the name |
+| Who can open it | devices signed in to the user's own Tailscale account; a device of another account in the tailnet is refused (one such device exists in this tailnet) |
+| The phone | `audioconfig-14` (100.110.229.35), online in the tailnet and answering pings from the PC |
+
+**What must be true for it to work** (also in OPEN_QUESTIONS L-3): the PC is on (it is set never to sleep), the
+user is signed in to Windows (Tailscale is not in unattended mode), Tharavu Labs is running, and the phone has
+Tailscale connected with the same account.
+
+| # | Asked for | Where it is met | Decision | Tested |
+|---|---|---|---|---|
+| R-008.1 | Tailscale open and logged in on the user's PC | signed in with Google on JERRYS-PC; tray app running | — | T-037 |
+| R-008.2 | The Studio usable from the phone | `da_server/remote.py`, setting `remote_access`, `tailscale serve` | D-040 | T-037 |
+| R-008.3 | The IP and port | above; given to the user in the chat | — | T-037 |
+
+Not verified: the page as it looks on the phone itself. It was opened through the tailnet address from the PC
+(page, API and the live stream), not on the phone's screen; the Studio is laid out for a desktop window (G-12).
+

@@ -56,6 +56,26 @@ def _allowed_hosts() -> set[str]:
     return {f"127.0.0.1:{config.UI_PORT}", f"localhost:{config.UI_PORT}", "127.0.0.1:5173", "localhost:5173", "testserver"}
 
 
+def _request_allowed(headers) -> tuple[bool, str]:
+    """Is this request one the Studio answers? On this computer: yes. Under this machine's tailnet name, when the
+    user has switched remote access on: only when Tailscale vouches that it is the owner asking (remote.py)."""
+    from . import remote
+    host = (headers.get("host") or "").lower()
+    origin = headers.get("origin")
+    origin_host = origin.split("://", 1)[-1].lower() if origin else None
+    local = _allowed_hosts()
+    if host in local:
+        if origin_host and origin_host not in local:
+            return False, "cross-origin requests are not allowed"
+        return True, ""
+    far = remote.hosts()
+    if host in far:
+        if origin_host and origin_host not in far:
+            return False, "cross-origin requests are not allowed"
+        return remote.check(headers)
+    return False, "this API only answers on localhost"
+
+
 def _public_connection(rec: dict) -> dict:
     cls = connectors.TYPES.get(rec["type"])
     return {**rec, "label": cls.label if cls else rec["type"], "category": cls.category if cls else "Database"}
@@ -113,12 +133,9 @@ def create_app() -> FastAPI:
     async def local_only(request: Request, call_next):
         """Refuse requests that a web page elsewhere could make the browser send (DNS rebinding, cross-site forms)."""
         if request.url.path.startswith("/api"):
-            host = request.headers.get("host", "")
-            origin = request.headers.get("origin")
-            if host not in _allowed_hosts():
-                return JSONResponse({"detail": "this API only answers on localhost"}, status_code=403)
-            if origin and origin.split("://", 1)[-1] not in _allowed_hosts():
-                return JSONResponse({"detail": "cross-origin requests are not allowed"}, status_code=403)
+            ok_, why = _request_allowed(request.headers)
+            if not ok_:
+                return JSONResponse({"detail": why}, status_code=403)
         return await call_next(request)
 
     # ------------------------------------------------------------------ status and runtime
@@ -262,8 +279,7 @@ def create_app() -> FastAPI:
 
     @app.websocket("/api/sessions/{sid}/stream")
     async def session_stream(ws: WebSocket, sid: str, after: int = 0):
-        if ws.headers.get("host", "") not in _allowed_hosts() or (
-                ws.headers.get("origin") and ws.headers["origin"].split("://", 1)[-1] not in _allowed_hosts()):
+        if not _request_allowed(ws.headers)[0]:
             await ws.close(code=4403)
             return
         try:
@@ -649,6 +665,12 @@ def create_app() -> FastAPI:
     def process_stop(pgid: int) -> dict:
         """End one running command of the current turn (the turn itself goes on)."""
         return {"ok": runtime().kill_process(pgid)}
+
+    @app.get("/api/remote")
+    def remote_status() -> dict:
+        """Whether the Studio can be opened from another device, and at which address."""
+        from . import remote
+        return remote.status()
 
     @app.get("/api/settings")
     def settings_get() -> dict:

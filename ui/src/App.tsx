@@ -64,9 +64,10 @@ function bucket(epoch: number): string {
   return diff <= 0 ? "Today" : diff === 1 ? "Yesterday" : diff < 7 ? "This week" : "Earlier";
 }
 
-function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy, waiting, width }: {
+function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy, waiting, width, overlay }: {
   sessions: Session[]; current: string | null; onSelect: (id: string) => void; onNew: () => void;
   onRename: (s: Session) => void; onDelete: (s: Session) => void; busy: string | null; waiting: Set<string>; width: number;
+  overlay?: boolean;      // on a narrow screen the list lies over the chat
 }) {
   const [find, setFind] = useState("");
   const groups = useMemo(() => {
@@ -81,7 +82,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
     return out;
   }, [sessions, find]);
   return (
-    <aside style={{ width }} className="flex h-full shrink-0 flex-col bg-sunken/60">
+    <aside style={{ width }} className={cn("flex h-full shrink-0 flex-col", overlay ? "absolute inset-y-0 left-0 z-40 border-r border-line bg-sunken shadow-2xl" : "bg-sunken/60")}>
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
         <span className="flex size-7 items-center justify-center rounded-md bg-fg text-bg"><BarChart3 className="size-4" /></span>
         <span className="min-w-0 truncate text-[14.5px] font-semibold tracking-tight">Tharavu <span className="font-normal text-muted">Labs</span></span>
@@ -238,6 +239,8 @@ function ApprovalsMenu({ items, sessions, onOpenSession }: { items: ApprovalRequ
 }
 
 const LEFT = { initial: 264, min: 200, max: 440 }, RIGHT = { initial: 440, min: 320, max: 900 };
+const NARROW = 760;     // below this width the side panels lie over the chat instead of beside it
+const RAIL_W = 58;
 
 const RAIL: { id: Tab; label: string; icon: typeof FolderTree }[] = [
   { id: "files", label: "Files", icon: FolderTree }, { id: "data", label: "Data", icon: Database }, { id: "connections", label: "Sources", icon: Plug },
@@ -265,6 +268,7 @@ export default function App() {
   const [leftW, setLeftW] = usePanelWidth("localda.left", LEFT.initial, LEFT.min, LEFT.max);
   const [vw, setVw] = useState(() => window.innerWidth);
   useEffect(() => { const on = () => setVw(window.innerWidth); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
+  const narrow = vw < NARROW;      // a phone, or a very narrow window: panels lie over the chat
   const rightMax = Math.max(RIGHT.min, Math.min(RIGHT.max, Math.round(vw * 0.6)));
   const [rightW, setRightW] = usePanelWidth("localda.right", RIGHT.initial, RIGHT.min, rightMax);
   const pending = useRef<StreamEvent[]>([]);
@@ -350,6 +354,7 @@ export default function App() {
   };
   const start = () => { api.startRuntime().then(reloadStatus, fail); };
   const stopRuntime = () => { if (confirm("Stop the model and the sandbox? This frees the GPU.")) api.stopRuntime().then(reloadStatus, fail); };
+  const openSession = useCallback((id: string) => { setCurrent(id); if (window.innerWidth < NARROW) { setLeft(false); setRight(false); } }, []);
   const showFile = useCallback((p: string) => { setOpenFile(p); setTab("files"); setRight(true); }, []);
   const showTab = useCallback((t: Tab) => { setTab(t); setRight(true); }, []);
   const pickTab = (t: Tab) => { if (right && tab === t) setRight(false); else showTab(t); };
@@ -372,15 +377,16 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex min-h-0 flex-1">
-        {left && <Sidebar sessions={sessions} current={current} onSelect={setCurrent} onNew={() => void newSession()} busy={status?.busy_session ?? null}
-          onRename={(s) => void rename(s)} onDelete={(s) => void remove(s)} waiting={waitingSessions} width={leftW} />}
-        {left && <Resizer side="left" width={leftW} setWidth={setLeftW} min={LEFT.min} max={LEFT.max} initial={LEFT.initial} onCollapse={() => setLeft(false)} label="Width of the conversations list" />}
+      <div className="relative flex min-h-0 flex-1">
+        {left && narrow && <button type="button" aria-label="Hide conversations" onClick={() => setLeft(false)} className="absolute inset-0 z-30 cursor-default bg-black/45" />}
+        {left && <Sidebar sessions={sessions} current={current} onSelect={openSession} onNew={() => { void newSession(); if (narrow) setLeft(false); }} busy={status?.busy_session ?? null}
+          onRename={(s) => void rename(s)} onDelete={(s) => void remove(s)} waiting={waitingSessions} width={narrow ? Math.min(leftW, vw - 52) : leftW} overlay={narrow} />}
+        {left && !narrow && <Resizer side="left" width={leftW} setWidth={setLeftW} min={LEFT.min} max={LEFT.max} initial={LEFT.initial} onCollapse={() => setLeft(false)} label="Width of the conversations list" />}
         <main className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-2">
             <IconButton label={left ? "Hide conversations (Ctrl+B)" : "Show conversations (Ctrl+B)"} onClick={() => setLeft(!left)}>{left ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}</IconButton>
             <h2 className="min-w-0 flex-1 truncate px-1 text-[13.5px] font-semibold text-fg">{title}</h2>
-            <ApprovalsMenu items={approvals} sessions={sessions} onOpenSession={setCurrent} />
+            <ApprovalsMenu items={approvals} sessions={sessions} onOpenSession={openSession} />
             {hasWork && (
               <IconButton label={detail.open ? "Fold all the work into single lines" : "Expand all thinking, commands and output"}
                 onClick={() => setDetail((d) => ({ open: !d.open, version: d.version + 1 }))}>
@@ -403,19 +409,19 @@ export default function App() {
             dock={<TaskDock running={running} startedAt={lastTurn && !lastTurn.end ? lastTurn.startedAt : null} plan={plan}
               watch={running && status?.busy_session === current ? status?.turn ?? null : null} doing={doing} size={lastTurn?.size} steps={steps} />} />
         </main>
-        {right && <Resizer side="right" width={rightW} setWidth={setRightW} min={RIGHT.min} max={rightMax} initial={RIGHT.initial} onCollapse={() => setRight(false)} label="Width of the side panel" />}
+        {right && !narrow && <Resizer side="right" width={rightW} setWidth={setRightW} min={RIGHT.min} max={rightMax} initial={RIGHT.initial} onCollapse={() => setRight(false)} label="Width of the side panel" />}
         {right && (
-          <aside style={{ width: rightW }} className="flex h-full shrink-0 flex-col bg-bg">
+          <aside style={narrow ? { right: RAIL_W } : { width: rightW }} className={cn("flex h-full shrink-0 flex-col bg-bg", narrow && "absolute inset-y-0 left-0 z-20")}>
             {tab === "files" && <FilesPanel open={openFile} setOpen={setOpenFile} refreshKey={refreshKey} />}
             {tab === "data" && <DataPanel refreshKey={refreshKey} />}
             {tab === "connections" && <ConnectionsPanel />}
-            {tab === "memory" && <MemoryPanel refreshKey={refreshKey} onOpenSession={setCurrent} />}
-            {tab === "schedules" && <SchedulesPanel refreshKey={refreshKey} onOpenSession={setCurrent} onOpenFile={showFile} />}
+            {tab === "memory" && <MemoryPanel refreshKey={refreshKey} onOpenSession={openSession} />}
+            {tab === "schedules" && <SchedulesPanel refreshKey={refreshKey} onOpenSession={openSession} onOpenFile={showFile} />}
             {tab === "settings" && <SettingsPanel status={status} onChanged={onSettings} />}
             {tab === "system" && <SystemPanel status={status} />}
           </aside>
         )}
-        <nav aria-label="Side panels" className="flex h-full w-[58px] shrink-0 flex-col items-center gap-0.5 border-l border-line bg-sunken/60 py-1.5">
+        <nav aria-label="Side panels" style={{ width: RAIL_W }} className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-l border-line bg-sunken/60 py-1.5">
           <button type="button" onClick={() => setRight(!right)} title={right ? "Hide the side panel (Ctrl+Alt+B)" : "Show the side panel (Ctrl+Alt+B)"} aria-label={right ? "Hide the side panel" : "Show the side panel"}
             className="mb-1 flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface/70 hover:text-fg">
             {right ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}

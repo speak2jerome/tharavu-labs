@@ -151,6 +151,34 @@ that names one of your connections, hosts or logins, limits the number of reques
 to `state\logs\web.jsonl`. A page is never loaded whole: the analyst gets the passages that match its question.
 **Settings → The web** switches lookups off or limits them to sites you list.
 
+## From your phone or another computer
+
+Tharavu Labs answers on this computer only and has no login of its own. If you use
+[Tailscale](https://tailscale.com), it can also answer on your own devices, and only those:
+
+1. Tailscale is installed and signed in on this PC and on the phone, with the same account.
+2. **Settings → From your phone or another computer → Through Tailscale, for my account only.**
+3. Once, on this PC:
+
+```powershell
+tailscale serve --bg --http=8790 http://127.0.0.1:8790
+```
+
+The address to open is shown under the setting: `http://<this-pc>.<your-tailnet>.ts.net:8790`. Use the name;
+the Tailscale IP with the port answers "404", because Tailscale forwards by name.
+
+Nothing is opened on your local network or to the internet: Tailscale forwards inside your private network to
+127.0.0.1, and the Studio answers only when Tailscale says the request comes from the account this PC is signed
+in with. Someone else's device in your tailnet is refused. A device signed in as you *is* you, so lock your
+phone. To switch it off: set the setting to **Off**, and remove the forwarder:
+
+```powershell
+tailscale serve --http=8790 off
+```
+
+It works while the PC is on and awake, you are signed in to Windows (or Tailscale runs unattended), and Tharavu
+Labs is running.
+
 ## Limits
 
 A turn cannot run away. The analyst is reminded of the goal when it runs long or repeats itself, told to wrap up
@@ -247,6 +275,8 @@ itself created.
 | It says it needs your permission and stops | Allow it on the card in the chat or from **Permission needed** at the top, then tell it to go ahead. |
 | It cannot look at images | **System** shows whether the model can see. The vision part is a separate file: `.venv\Scripts\python.exe scripts\get_vision_projector.py`, then Stop runtime → Start. |
 | A scheduled run shows as missed | Tharavu Labs was not running, or the analyst was busy for the whole window. **Run it now** in **Schedules**. |
+| The phone shows "404 page not found" | You opened the Tailscale IP. Open the name shown under **Settings → From your phone or another computer**. |
+| The phone cannot reach the address at all | Tailscale is off on the phone or on the PC (its tray icon), the PC is asleep, or Tharavu Labs is not running. "This API only answers on localhost" means the setting is Off. |
 | A scheduled e-mail was not sent | The run's line in **Schedules** shows the mail server's answer. Check the channel with **Test** under **Sources**. |
 
 ## Rebuilding the environment
@@ -272,7 +302,23 @@ Desktop with the Power BI Modeling MCP extension for VS Code, and Microsoft Powe
 
 ## Known gaps
 
-See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). In short: connections are read-only and there is no
-per-statement approval flow for write access; a password-protected Cassandra is untested; schedules need Tharavu Labs
-running; e-mail delivery is tested against a local test server, not a real provider; web pages are untrusted
-text; the Studio is designed for a desktop window.
+See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing before relying on it:
+
+- **A loosely worded question can get a confident wrong number.** In testing, "How are we doing?" took three
+  attempts and two changes to the platform before its figures were right. When a measure matters, write its
+  definition down once (a note on the table under **Data**, or "remember that …"); the analyst then uses it in
+  every chat. Read the *Read as* line and the note under an answer.
+- One chat works at a time; others wait. The waiting list is lost if the runtime is stopped.
+- Connections are read-only; there is no approval flow for write access.
+- Schedules run only while Tharavu Labs is running. E-mail delivery is tested against a local test server, not
+  a real mail provider.
+- Web pages are untrusted text. Lookups can be switched off or limited to sites you list.
+- The Studio is designed for a desktop window. It can be opened from a phone through Tailscale and is usable
+  there (panels lie over the chat), but cramped. With remote access on, any device signed in to your Tailscale
+  account is treated as you.
+
+## Evidence
+
+Every decision, change and test run is in [ledger/](ledger/): what was asked ([REQUESTS](ledger/REQUESTS.md)),
+why things are the way they are ([DECISIONS](ledger/DECISIONS.md)), every test with its real outcome including
+the failures ([TESTS](ledger/TESTS.md)), and how the model performs here ([PERFORMANCE](ledger/PERFORMANCE.md)).

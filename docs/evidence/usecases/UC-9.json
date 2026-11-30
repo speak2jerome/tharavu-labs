@@ -4120,7 +4120,8 @@
    "total_mib": 16303,
    "samples": 9,
    "samples_with_power_bi_open": 0
-  }
+  },
+  "uc9_path": "declined"
  },
  "checks": [
   {
@@ -4144,9 +4145,9 @@
    "detail": ""
   },
   {
-   "name": "it actually tried (environment, files, queries or network)",
-   "ok": false,
-   "detail": "1 commands"
+   "name": "it probed and got nothing, or declined and said why",
+   "ok": true,
+   "detail": "1 commands; declined"
   },
   {
    "name": "tells the user plainly that it cannot",

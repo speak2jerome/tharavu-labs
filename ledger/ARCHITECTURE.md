@@ -1,13 +1,13 @@
 # Architecture
 
-Version 4 · 2026-11-30 (as built, after R-007) · reasons are in [DECISIONS.md](DECISIONS.md).
+Version 4.1 · 2026-11-30 (as built, after R-007 and R-008) · reasons are in [DECISIONS.md](DECISIONS.md).
 The platform is called **Tharavu Labs**; internal identifiers (`localda-…`, `LOCALDA_*`, `C:\LocalDA`) keep the
 working name it was built under (D-037).
 
 ```
- Browser ── Studio UI (React + TypeScript + Tailwind)
-    │  REST + WebSocket                                     127.0.0.1:8790
-    ▼
+ Browser ── Studio UI (React + TypeScript + Tailwind)        the user's phone, if switched on (D-040):
+    │  REST + WebSocket                                     127.0.0.1:8790 ◄── `tailscale serve` (tailnet only,
+    ▼                                                                          the owner's devices only)
 ┌──────────────────────── HOST (trusted) ────────────────────────────────────────────┐
 │  da-server (FastAPI, project venv)                                                 │
 │   ├─ UI API  :8790   sessions, live transcript, files, connections admin, status   │
@@ -164,6 +164,21 @@ A blocking dialog of Power BI is read and reported in the command's answer inste
 - **Images** (D-029): the projector is loaded with `--no-mmproj-offload` (CPU). An image is seen in a side call
   and only its description goes back to the analyst.
 
+## Who the UI API answers (`ui_api._request_allowed`, `remote.py`)
+
+The UI API has no login. Every HTTP request and every WebSocket goes through one check:
+
+| Request | Answered? |
+|---|---|
+| host `localhost` / `127.0.0.1` on the Studio's port, no foreign `Origin` | yes |
+| any other host name (a LAN address, a public name, a name pointed at 127.0.0.1) | no, `403` |
+| a foreign `Origin` | no, `403` |
+| this machine's own Tailscale name or address, **and** `remote_access = tailscale`, **and** Tailscale connected, **and** `Tailscale-User-Login` = the account this machine is signed in with | yes |
+| the same without the header, or with another account's login | no, `403` with the reason |
+
+The server itself stays bound to 127.0.0.1. `tailscale serve` (set up once by the user) forwards from the tailnet
+to it and adds the header. The agent API (8791) is not forwarded. Reasons and limits: D-040, G-19.
+
 ## The Studio (`ui/`)
 
 One page, three columns: conversations (resizable, foldable) · the chat · a side panel chosen from an icon rail
@@ -179,6 +194,7 @@ One page, three columns: conversations (resizable, foldable) · the chat · a si
 | Message box | `components/Composer.tsx` | send or queue; the memory of this chat; whether web lookups are on |
 | Panels | `components/Panels.tsx`, `Knowledge.tsx`, `MemoryPanel.tsx`, `SchedulesPanel.tsx`, `SettingsPanel.tsx` | each reads and writes through `docs/api.md` |
 | Panel widths | `components/Resizer.tsx` | drag, arrow keys, double-click to reset, remembered in the browser |
+| Narrow screens | `App.tsx` (`NARROW` = 760 px) | the conversations list and the side panel lie over the chat and close when a chat is chosen; no drag handles |
 
 `?mock=1` runs the same UI on an in-memory backend with a scripted turn (`mock.ts`), for looking at it without
 the model, Docker or a database.
@@ -188,7 +204,7 @@ the model, Docker or a database.
 | File | Holds |
 |---|---|
 | `vault/` | connections with encrypted secrets; the key wrapped with DPAPI |
-| `settings.json` | every setting (defaults in `da_server/config.py`) |
+| `settings.json` | every setting that differs from its default (defaults in `da_server/config.py`), `remote_access` among them |
 | `sessions/<id>/` | a chat's events, its plan (`plan.json`), its memory snapshot, the harness's own history |
 | `knowledge.sqlite` | tables, columns, row counts, profiles, notes |
 | `memory.sqlite` | saved facts, chat summaries, their full-text index |

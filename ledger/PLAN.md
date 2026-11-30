@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-11-30.
+Last update: 2026-11-30 (all phases done; what is left is in OPEN_QUESTIONS).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -63,14 +63,14 @@ Last update: 2026-11-30.
 - ☑ UI verified against the live runtime with the real model (T-019, T-032)
 - ☑ One-command start (`start.cmd`; run and proven in T-031)
 
-## Phase 8 — Testing ◐
+## Phase 8 — Testing ☑
 - ☑ Unit and integration tests (vault, read-only guard, connectors, engine, agent API, UI API, sandbox, runtime
   with a scripted model, Power BI live, decks)
 - ☑ Security tests: attempts to extract credentials through SQL, errors, files and the network
-- ☐ End-to-end agent use cases with the real model (see [TESTS.md](TESTS.md) for the list)
-- ☐ Fix what the tests find; re-run
+- ☑ End-to-end agent use cases with the real model: UC-1 … UC-17 (T-019, T-034, T-035)
+- ☑ Fix what the tests find; re-run (seven of the seventeen cases led to a change; all re-run)
 
-## Phase 10 — Second round (R-006) ◐
+## Phase 10 — Second round (R-006) ☑
 
 Order follows dependencies and what the first real use showed ([PERFORMANCE.md](PERFORMANCE.md)).
 
@@ -88,9 +88,9 @@ Order follows dependencies and what the first real use showed ([PERFORMANCE.md](
 | 10.10 | 5 | Schedules: run a prompt at a time, deliver by email or to a folder; approvals when the analyst proposes one | ☑ |
 | 10.11 | 14 | Skills and tools for DE / DA / DS work, chosen from the findings | ☑ |
 | 10.12 | 7, 8, 13 | Studio: everything collapsed by default, task list and running processes, approvals, memory, schedules, settings; a design pass over the whole UI | ☑ |
-| 10.13 | — | Tests for all of the above; the whole suite; UC-3 … UC-10 and new end-to-end cases; ledgers and README | ◐ |
+| 10.13 | — | Tests for all of the above; the whole suite; UC-3 … UC-10 and new end-to-end cases; ledgers and README | ☑ |
 
-## Phase 11 — Third round (R-007) ◐
+## Phase 11 — Third round (R-007) ☑
 
 | Step | R-007 item | What | Status |
 |---|---|---|---|
@@ -98,8 +98,19 @@ Order follows dependencies and what the first real use showed ([PERFORMANCE.md](
 | 11.2 | 3 | Answers as a short report: finding first, charts embedded where they are discussed, copyable tables, insights; files folded away under the answer | ☑ |
 | 11.3 | 4 | The platform is called Tharavu Labs (what the user sees; internal identifiers stay) | ☑ |
 | 11.4 | 5 | Both side panels resizable by dragging and collapsible | ☑ |
-| 11.5 | 2 | The open items of round one: UC-3 … UC-10, the whole suite, `start.cmd` and the job object, VRAM with Power BI open, cleanup | ☐ |
-| 11.6 | — | Publish to GitHub as `tharavu-labs` | ☐ |
-## Phase 9 — Handover ☐
-- ☐ README: start, stop, add a connection, typical prompts, troubleshooting
-- ☐ Ledgers complete; open questions listed
+| 11.5 | 2 | The open items of round one: UC-3 … UC-10, the whole suite, `start.cmd` and the job object, VRAM with Power BI open, cleanup | ☑ |
+| 11.6 | — | Publish to GitHub as `tharavu-labs` | ☑ |
+
+## Phase 12 — The Studio from the phone (R-008) ☑
+
+| Step | What | Status |
+|---|---|---|
+| 12.1 | Tailscale signed in and running on the user's PC (Google sign-in in Chrome on that PC; no password typed) | ☑ |
+| 12.2 | An opt-in, owner-only way for the Studio to answer through Tailscale (D-040): `remote.py`, the request check, the setting, the address in Settings | ☑ |
+| 12.3 | Forwarder set up, setting switched on, the address checked through the tailnet and given to the user | ☑ |
+| 12.4 | The Studio at a phone's width: side panels lie over the chat instead of squeezing it | ☑ |
+| 12.5 | Tests (T-037), ledger corrected (the first entry wrongly said "blocked"), README and API contract | ☑ |
+
+## Phase 9 — Handover ☑
+- ☑ README: start, stop, add a connection, typical prompts, troubleshooting
+- ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-19, L-1 … L-3)

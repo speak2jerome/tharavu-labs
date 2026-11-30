@@ -7,6 +7,13 @@ The backend is FastAPI. Two apps, both bound to 127.0.0.1:
 | UI API | 8790 | the Studio UI (browser) | also serves the built UI at `/` |
 | Agent API | 8791 | the sandboxed agent, through the edge proxy | never returns a secret; not described here |
 
+**Who is answered.** A request must name the server as `localhost` or `127.0.0.1` (with the port), and a
+request that carries an `Origin` must carry the server's own: anything else gets `403` with the reason in
+`detail`. This is what stands in for a login. With the setting `remote_access` = `tailscale` (off by default,
+ledger D-040) the UI API also answers under this machine's own Tailscale names, to requests that Tailscale's
+forwarder marked with the owner's login (`Tailscale-User-Login`); see `GET /api/remote`. The WebSocket follows the
+same rule (it closes with code 4403). The agent API is never forwarded.
+
 All UI API routes are under `/api`. JSON in, JSON out. Errors: HTTP 4xx/5xx with `{"detail": "<message>"}`.
 Times are Unix seconds (float). Paths are workspace-relative with forward slashes (`outputs/chart.png`).
 
@@ -238,7 +245,9 @@ queries, so a changed file asks again.
 ## 8. Settings
 
 ### `GET /api/settings` → every setting with its value (defaults in `da_server/config.py`, `DEFAULT_SETTINGS`).
-### `PUT /api/settings` — partial body → the full settings object. `400` with the reason when a value is not accepted (`web_access`, `vision`, `memory_default`, `web_search_engine`, `theme` take listed values; numbers must be whole numbers).
+### `PUT /api/settings` — partial body → the full settings object. `400` with the reason when a value is not accepted (`web_access`, `vision`, `memory_default`, `web_search_engine`, `theme`, `remote_access` take listed values; numbers must be whole numbers).
+### `GET /api/remote` → `{"enabled": true, "tailscale": "running" | "not connected" | "not installed", "urls": ["http://my-pc.tail1234.ts.net:8790", "http://my-pc:8790"], "account": "owner@example.com", "ip": "100.64.0.7", "port": 8790, "serve": "tailscale serve --bg --http=8790 http://127.0.0.1:8790"}`
+Where the Studio can be opened from another device. `urls` is empty unless `remote_access` is `tailscale` and Tailscale is connected; they are names, not the IP, because Tailscale's forwarder routes by name. `serve` is the command that sets the forwarder up (run once on this computer; the Studio does not run it).
 
 ---
 

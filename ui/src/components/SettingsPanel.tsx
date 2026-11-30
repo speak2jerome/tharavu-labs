@@ -1,7 +1,7 @@
 // Settings the user may change, the permissions they have given, and the small decision models.
 import { Check, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type Decision, type Settings, type Status } from "../api";
+import { api, type Decision, type RemoteStatus, type Settings, type Status } from "../api";
 import { Badge, Button, cn, ErrorNote, fieldCls, fmtAge, IconButton, inputCls, SectionTitle, Spinner, Toggle } from "../ui";
 import { Markdown } from "./Markdown";
 import { errText, PanelHeader, useLoad } from "./panel";
@@ -42,6 +42,9 @@ const GROUPS: { title: string; note?: string; specs: Spec[] }[] = [
   ] },
   { title: "Memory", specs: [
     { key: "memory_auto_summary", label: "Summarise finished chats", kind: "bool", help: "A short summary is kept for later chats that start with “facts and recent chats”." },
+  ] },
+  { title: "From your phone or another computer", note: "The Studio has no login of its own, so it answers on this computer only. With Tailscale it can also be opened from your other devices: nothing is exposed to the internet or the local network, and only devices signed in to your own Tailscale account are let in.", specs: [
+    { key: "remote_access", label: "Remote access", kind: "choice", options: [["off", "Off: this computer only"], ["tailscale", "Through Tailscale, for my account"]] },
   ] },
   { title: "Typed decisions", note: "Yes/no and pick-one questions over many rows (da decide). Empty: the loaded model answers them. A Jev-compatible server (for example Ollaya on localhost) can take them over.", specs: [
     { key: "decision_endpoint", label: "Decision server", kind: "text", placeholder: "http://localhost:11435" },
@@ -111,6 +114,24 @@ function Grants() {
   );
 }
 
+/** Under the remote-access switch: the address to open on the phone, or what is missing. */
+function RemoteInfo({ mode }: { mode: string }) {
+  const [r, setR] = useState<RemoteStatus | null>(null);
+  useEffect(() => { let live = true; api.remote().then((x) => { if (live) setR(x); }, () => undefined); return () => { live = false; }; }, [mode]);
+  if (!r || mode !== "tailscale") return null;
+  if (r.tailscale !== "running") {
+    return <p className="mt-1 text-[12px] leading-snug text-warn">Tailscale is {r.tailscale} on this computer. Open Tailscale and sign in; the address appears here.</p>;
+  }
+  return (
+    <div className="mt-1.5 rounded-md border border-line bg-surface px-2.5 py-2 text-[12px] leading-snug text-muted">
+      <div>Open this on a device signed in to <span className="text-fg">{r.account}</span> in Tailscale:</div>
+      {r.urls.slice(0, 1).map((u) => <div key={u} className="mt-1 select-all break-all font-mono text-[12.5px] text-accent">{u}</div>)}
+      <div className="mt-1.5">Use the name, not the number ({r.ip}): Tailscale forwards by name. It forwards once you have run, on this computer:</div>
+      <div className="mt-1 select-all break-all font-mono text-[11.5px] text-fg">{r.serve}</div>
+    </div>
+  );
+}
+
 function DecisionCard({ d, onChanged }: { d: Decision; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -162,6 +183,7 @@ export function SettingsPanel({ status, onChanged }: { status: Status | null; on
             <div className="divide-y divide-line/60">
               {g.specs.map((s) => <Row key={s.key} spec={s} value={values[s.key] ?? null} onSave={(v) => save(s.key, v)} />)}
             </div>
+            {g.title === "From your phone or another computer" && <RemoteInfo mode={String(values.remote_access ?? "off")} />}
             {g.title === "Reading images" && status && (
               <p className="mt-1 text-[11.5px] text-faint">Now: {status.vision ? "the model can look at images." : status.runtime === "running" ? "not available (the vision part is not installed, or it is switched off)." : "known once the runtime is running."}</p>
             )}

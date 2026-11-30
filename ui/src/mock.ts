@@ -36,7 +36,7 @@ const TYPES: ConnectionType[] = [
 let settings: Settings = { ui_expand_details: false, size_requests: true, thinking_budget_tokens: 2048, turn_checkin_minutes: 8, turn_max_minutes: 30,
   tool_max_seconds: 600, stall_seconds: 300, nudge_tool_calls: 45, max_tool_calls: 150, loop_repeat_limit: 4, web_access: "on", web_allow_domains: [],
   web_search_engine: "auto", web_max_requests_per_turn: 30, vision: "auto", schema_ttl_hours: 24, profile_ttl_hours: 168, memory_default: "facts",
-  memory_auto_summary: true, decision_endpoint: "", decision_model: "" };
+  memory_auto_summary: true, decision_endpoint: "", decision_model: "", profile_on_start: true, remote_access: "off" };
 let facts: Fact[] = [
   { id: 1, text: "The financial year starts in April; H1 is April to September.", kind: "definition", by: "user", session: null, created_at: now() - 5 * 86400, pinned: true },
   { id: 2, text: "Charts: horizontal bars, the finding as the title, no gridlines.", kind: "preference", by: "analyst", session: "s_x", created_at: now() - 86400, pinned: false },
@@ -394,6 +394,11 @@ export const mockBackend: Backend = {
       : { ...d, mode: action }));
   },
   async settings() { return settings; },
+  async remote() {
+    const on = settings.remote_access === "tailscale";
+    return { enabled: on, tailscale: "running", urls: on ? ["http://my-pc.tail1234.ts.net:8790", "http://my-pc:8790"] : [], account: "you@example.com",
+      ip: "100.64.0.7", port: 8790, serve: "tailscale serve --bg --http=8790 http://127.0.0.1:8790" };
+  },
   async saveSettings(patch) {
     if ("web_access" in patch && !["on", "off", "allowlist"].includes(String(patch.web_access))) throw new Error("web_access must be one of: off, on, allowlist");
     settings = { ...settings, ...patch };

@@ -68,6 +68,7 @@ Rule of thumb: source SQL cuts the data down, DuckDB combines it, Python analyse
 
 - Every number you report comes from a command you ran in this chat. State the filters and the period.
 - Never estimate what the data records: `da find <word>` searches names and values.
+- When a result's `note:` says its data came from the cache and is hours old, say so beside the figure.
 - Cross-check a key result a second way (a total against the sum of its parts, row counts before and after a join).
 - Sources are read-only. You never see credentials, hosts or logins; a connection is a name.
 - Deliverables go in outputs/ (charts as PNG at dpi 150, tables as CSV or XLSX), scripts and notes in notes/.

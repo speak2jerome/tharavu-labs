@@ -122,6 +122,40 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-040 · The Studio can be opened from the user's other devices, through Tailscale only, owner only, off by default — accepted
+2026-11-30 · from R-008
+
+The Studio has no login of its own. What protects it is that it listens on 127.0.0.1 and refuses any request
+whose host name is not localhost (which also shuts out a web page elsewhere that points a name at 127.0.0.1).
+The user asked to use it from their phone. **Choice:**
+
+1. **Nothing new listens on the network.** The server stays on 127.0.0.1. Tailscale's own forwarder
+   (`tailscale serve`, inside the user's private tailnet) passes requests to it. No port is opened on the LAN or
+   to the internet, and there is no firewall rule to forget.
+2. **Opt-in.** Setting `remote_access`: `off` (default) or `tailscale`. Off, the API behaves exactly as before.
+3. **Only this machine's own tailnet names** are accepted as extra host names, read from `tailscale status`
+   (never from the request), and only while Tailscale is connected.
+4. **Only the owner.** The forwarder adds who is asking (`Tailscale-User-Login`). A request under a tailnet name
+   is answered only if that header is present and equals the account this machine is signed in with. A device
+   shared in from another account, a tagged device, or a request that reached the port some other way is
+   refused with a reason. Requests from this computer itself need no header, as before.
+5. The same check guards the WebSocket. Cross-origin requests stay refused.
+6. The agent API (the sandbox's door, port 8791) is not forwarded and not touched.
+7. The address shown to the user is the **name** (`http://<machine>.<tailnet>.ts.net:8790`), not the IP:
+   `tailscale serve` routes HTTP by host name and answers 404 to the bare address.
+
+**Why not listen on the tailnet address directly** (`--host 100.x.y.z`): every device of the tailnet could then
+reach it, including devices of other accounts that were invited in, with nothing to tell them apart; and the
+header could be forged by any of them. Behind the forwarder the header is set by Tailscale, and the server is
+not reachable except through it or from this computer. **Why not a password of our own:** a login screen is a
+second thing to get wrong and to remember; Tailscale already knows the device and the person.
+
+**Limits.** The Studio trusts Tailscale's word for who is asking, so whoever holds an unlocked device signed in
+to the user's account is the user (G-19). A process on this computer can still call the API and could forge the
+header: that was already true (it can call 127.0.0.1 without any header), so nothing is lost; the vault is not
+readable through the API either way. Plain `http` inside the tailnet (WireGuard-encrypted between devices);
+`--https` not set up. Tested: T-037.
+
 ## D-039 · Tables are measured before anyone asks, and the map shows what category columns hold — accepted
 2026-11-30 · from the first end-to-end run of UC-11 (T-034)
 

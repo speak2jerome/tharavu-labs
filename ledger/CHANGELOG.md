@@ -13,6 +13,14 @@ Newest first. Covers files in the project and changes made to the machine.
 - `start.cmd` was run once; it opened the Studio in the default browser.
 - A git repository was created in the project folder and published to GitHub as `tharavu-labs` (private).
   Commits are authored with the account's GitHub no-reply address, set for this repository only.
+- Tailscale (R-008), on JERRYS-PC: Chrome was started and left open; `tailscale up` was run and the sign-in done
+  with Google in that Chrome (account chooser, no password typed); the Tailscale tray app (`tailscale-ipn.exe`)
+  was started, since the connection dropped when the command-line client exited; a forwarder was added with
+  `tailscale serve --bg --http=8790 http://127.0.0.1:8790` (kept by Tailscale across restarts; remove with
+  `tailscale serve --http=8790 off`). No firewall rule, no open port on the LAN, no change to Windows settings.
+  An earlier attempt had opened the sign-in page in the browser of another computer (the one the user was
+  sitting at), where a web filter blocked it; nothing was changed there and the tab was closed.
+- The setting `remote_access` of Tharavu Labs was changed from `off` to `tailscale` (in `state\settings.json`).
 - Removed `C:\LocalDA\pbi_probe` (throwaway Power BI projects from the first round's probes).
 - The end-to-end cases wrote test files into `workspace\outputs`, `workspace\pbi` and `workspace\notes` (names
   starting with `uc`), created and removed a schedule, facts, notes and permissions of their own, and changed
@@ -45,9 +53,15 @@ Newest first. Covers files in the project and changes made to the machine.
 - **Tests:** `tests/usecases/cases2.py` (UC-11 … UC-17), `scripts/run_usecases.py` (host-side hooks, standing in
   for the user on permission prompts, video-memory sampling), `tests/test_runtime.py` (queue),
   `tests/test_knowledge.py` (category values), `ui/src/__tests__/markdown.test.ts`; 38 UI unit tests.
+- **Remote access** (D-040, R-008): `da_server/remote.py` (new), `ui_api.py` (`_request_allowed` for HTTP and
+  the WebSocket, `GET /api/remote`), setting `remote_access` (`off` by default), the Settings group "From your
+  phone or another computer" with the address to open, `tests/test_remote.py`.
+- **Narrow screens** (R-008): below 760 px the conversations list and the side panel lie over the chat instead of
+  squeezing it (at 375 px an open list had left the chat a column one letter wide); choosing a chat closes them;
+  no drag handles there (`ui/src/App.tsx`).
 - The file name of the user's own report no longer appears in examples and tests.
 - `.gitignore`: `state/`, `sandbox_home/`, `workspace/*`, environments, build output, logs.
-- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-039, ARCHITECTURE v4, TESTS T-020 onward,
+- Ledgers: REQUESTS R-007, PLAN phase 11, DECISIONS D-035…D-040, ARCHITECTURE v4, TESTS T-020 onward,
   PERFORMANCE §3–4, OPEN_QUESTIONS, `docs/api.md` (queue, pictures).
 
 ## 2026-11-30 — second round (R-006)
