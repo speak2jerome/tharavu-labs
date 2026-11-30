@@ -1,0 +1,101 @@
+# Test data sources for Tharavu Labs. Local fixtures only: the credentials below are throwaway test values.
+# Every port is published on 127.0.0.1 only.
+#
+#   docker compose -f docker/testdbs/docker-compose.yml up -d
+#   .venv\Scripts\python.exe testdata\load_sources.py
+name: localda-testdbs
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: "LocalDA-root-1"
+      MYSQL_DATABASE: lending
+    ports: ["127.0.0.1:33061:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    mem_limit: 1500m
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pLocalDA-root-1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: "LocalDA-root-1"
+      POSTGRES_DB: crm
+    ports: ["127.0.0.1:54321:5432"]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d crm"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: "LocalDA-root-1"
+      MSSQL_PID: Developer
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    ports: ["127.0.0.1:14331:1433"]
+    volumes: [sqlserver-data:/var/opt/mssql]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P LocalDA-root-1 -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: "LocalDA_root_1"
+    ports: ["127.0.0.1:15211:1521"]
+    volumes: [oracle-data:/opt/oracle/oradata]
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 60
+
+  cassandra:
+    image: cassandra:5
+    environment:
+      MAX_HEAP_SIZE: 1G
+      HEAP_NEWSIZE: 256M
+      CASSANDRA_CLUSTER_NAME: localda
+    ports: ["127.0.0.1:9042:9042"]
+    volumes: [cassandra-data:/var/lib/cassandra]
+    mem_limit: 2500m
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe cluster' || exit 1"]
+      interval: 15s
+      timeout: 15s
+      retries: 40
+
+  mongodb:
+    image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: "LocalDA-root-1"
+    ports: ["127.0.0.1:27017:27017"]
+    volumes: [mongo-data:/data/db]
+    mem_limit: 1500m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  mysql-data:
+  postgres-data:
+  sqlserver-data:
+  oracle-data:
+  cassandra-data:
+  mongo-data:

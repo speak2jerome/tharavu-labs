@@ -1,0 +1,32 @@
+[project]
+name = "tharavu-labs"
+version = "0.3.0"
+description = "A local AI data analyst: sandboxed agent, encrypted source vault, DuckDB + SQLite engine, Power BI, decks."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115", "uvicorn[standard]", "httpx", "websockets", "python-multipart",
+    "duckdb>=2.0", "pandas>=2.2", "numpy", "pyarrow", "openpyxl", "sqlglot",
+    "pymysql", "psycopg[binary]", "pymssql", "oracledb", "cassandra-driver", "pyasyncore", "pymongo",
+    "cryptography", "pywin32; sys_platform == 'win32'",
+    "python-pptx", "matplotlib", "seaborn", "pillow", "pypdf", "python-docx",
+    "pbidriver>=0.3.1", "mcp>=1.10", "psutil",
+    # R-006: decision models (record -> shadow -> live), web search and reading, PDF pages as images
+    "scikit-learn", "joblib", "scipy", "ddgs>=9", "trafilatura", "lxml", "pypdfium2",
+]
+
+[project.optional-dependencies]
+test = ["pytest", "pytest-asyncio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider -q"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "sources: needs the Docker test databases (docker/testdbs)",
+    "sandbox: needs Docker and the localda-agent image",
+    "powerbi: needs Power BI Desktop",
+    "office: needs Microsoft PowerPoint",
+    "model: needs the local model and the agent runtime",
+    "web: needs an internet connection",
+]
+filterwarnings = ["ignore::DeprecationWarning:cassandra.*", "ignore::DeprecationWarning:pkg_resources.*"]

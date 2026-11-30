@@ -1,0 +1,32 @@
+# What stays on the machine and never goes into the repository.
+
+# --- secrets, chats, memory, logs: the vault and everything else the platform knows about its user
+state/
+sandbox_home/
+
+# --- the analyst's working folder: the user's data, reports and outputs
+workspace/*
+!workspace/.gitkeep
+
+# --- environments and build output
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+ui/node_modules/
+ui/dist/
+
+# --- editor and assistant settings with local paths
+.claude/
+.vscode/
+.idea/
+
+# --- run logs (the judged records in docs/evidence/usecases/*.json are kept)
+*.log
+docs/evidence/runs/
+
+# --- OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store

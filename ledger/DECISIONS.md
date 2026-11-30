@@ -1,0 +1,484 @@
+# Decisions
+
+Each record: the context, the options considered, the choice, and why. Status: `accepted` · `provisional`
+(may change after measurement) · `superseded by D-nnn`.
+
+---
+
+## D-001 · LLMDyno is installed as an isolated tool, not into the project venv — accepted
+2026-11-29
+
+LLMDyno pins exact versions (fastapi 0.115.6, pydantic 2.10.4, uvicorn 0.34.0, httpx 0.28.1, sqlalchemy 2.0.36).
+The app needs the MCP SDK and newer FastAPI. **Choice:** `uv tool install llmdyno`, driven through its CLI
+(`llmdyno … --json`) and, where its Python internals are needed (llama-server arguments for a profile, harness
+config files), through a helper run with LLMDyno's own interpreter. One source of truth, no dependency conflict.
+
+## D-002 · The project runs on a uv-managed Python 3.12, not the Microsoft Store Python — accepted
+2026-11-29
+
+The Store Python redirects writes under `AppData\Local` into a package-private folder (LLMDyno's default data
+folder landed in `…\Packages\PythonSoftwareFoundation…\LocalCache\Local\LLMDyno`). That is confusing for a vault,
+caches and Docker bind mounts. **Choice:** `uv python install 3.12` + `uv venv --managed-python`.
+
+## D-003 · Heavy data lives in `C:\LocalDA`; the project stays on H: — accepted
+2026-11-29
+
+H: had 6.6 GB free (19 GB after the user cleared space); one model is 10–13 GB. **Choice:** models, LLMDyno data
+and llama.cpp go to `C:\LocalDA\llmdyno` via `LLMDYNO_DATA` set per command. No machine-wide environment variable
+is changed. Docker Desktop's failure to start was fixed with `llmdyno repair-docker` (stale sockets moved to
+`%LOCALAPPDATA%\Docker\run.stale-20261129-184102`), not a factory reset, so existing images were kept.
+
+## D-004 · Shortlist of model configurations, from LLMDyno's fit projection — accepted
+2026-11-29
+
+LLMDyno's RTX 5080 sample ranks Qwen3.8-27B UD-Q3_K_XL @64k first among local models (90.9; 100% correct overall
+and on the data task). On this desktop it projects to 14.8 GB against 13.3 GB free: **spill**. Projections
+(`llmdyno estimate`, free VRAM 13.3 GB):
+
+| Configuration | GPU need | Verdict | Est. tok/s | Sample score (all / data task) |
+|---|---|---|---|---|
+| Qwen3.8-27B UD-Q3_K_XL, 64k | 14.8 GB | spill | 47 | 90.9 / 88.5 |
+| Qwen3.8-27B UD-Q3_K_XL, 32k | 13.7 GB | spill (by 76 MiB) | 47 | — |
+| Qwen3.8-27B UD-IQ3_S, 48k | 13.2 GB | tight | 52 | — |
+| **Qwen3.8-27B UD-IQ3_XXS, 64k** | 12.8 GB | fits (+0.8 GB) | 57 | 90.7 / 83.4 |
+| **Qwen3.8-27B UD-Q2_K_XL, 64k** | 11.9 GB | fits (+1.7 GB) | 62 | 90.1 / 85.0 |
+| Qwen3.6-35B-A3B MXFP4, experts of 22 layers on CPU | 11.8 GB | fits | 26 | 89.0 / 86.2 (measured at 75 tok/s with a free GPU) |
+| **Qwen3.6-35B-A3B UD-IQ3_XXS, 48k** | ~13.2 GB | fits at 48k | ~290 est. / 163 measured | 86.6 / 84.9 |
+| Gemma 4 26B-A4B UD-Q3_K_XL, 64k | 14.0 GB | spill | 244 | 87.2 / 80.8 |
+
+**Choice:** benchmark the three in bold. The MoE with enough experts on the CPU to fit drops to ~26 tok/s, slower
+than the dense 27B and no more accurate, so it is out. Power BI Desktop also takes VRAM while the agent works, so
+headroom counts: the Q2_K_XL profile has the most.
+
+## D-005 · Nothing from the existing Ollama library is used — accepted
+2026-11-29
+
+The 11 Ollama models are small or older general models (gemma3:12b, gpt-oss, uncensored fine-tunes). In LLMDyno's
+data gpt-oss-20b scored 48.5 overall and **0% correct on the data task**; 12B-and-under models fail most agentic
+work. llama.cpp through LLMDyno's profile gives exact control of context, KV cache and offload, which Ollama hides.
+
+## D-006 · The agent runs inside an offline Docker sandbox; a host gateway does everything privileged — accepted
+2026-11-29
+
+"Agents should not be able to see the creds." Encrypting the vault is not enough on its own: on Windows anything
+running as the user can decrypt DPAPI data, so an agent with a host shell could read the vault. **Choice:** the
+harness, its shell and its Python run in a Linux container on an internal Docker network (no internet, no route
+to the databases), with only the workspace folder mounted. A FastAPI gateway on the host holds the vault, the
+database drivers, the DuckDB engine, Power BI and PowerPoint. The sandbox can reach exactly two things: the model,
+and the gateway's agent API — which has no endpoint that returns a secret. This is LLMDyno's own run architecture
+(internal network + proxy), so the model × harness scores LLMDyno measures are for the same setup.
+
+Rejected: harness on the host with its shell disabled (safety depends on one config file; models work best with a
+real shell and files); encrypt-only (does not stop an agent with a shell).
+
+## D-007 · One analytics model: pull → SQLite cache → DuckDB — accepted
+2026-11-29
+
+DuckDB has live scanners for only some sources (Postgres, MySQL, SQLite, files), and attaching credentialed
+databases inside the engine the agent sends SQL to would put secrets one query away. **Choice:** every source is
+read by its native driver in the gateway (`da pull` — the agent's source-native SQL pushes filters down), the
+result lands in the local cache, a SQLite database, with lineage and TTL in a catalog table. DuckDB attaches that
+cache plus workspace files and does all cross-source work; it is locked to the workspace and holds no secrets.
+Referencing a small remote table directly in `da sql` (`conn.schema.table`) auto-pulls it. Power BI tables join
+the same way (pulled with DAX). Uniform across MySQL, PostgreSQL, SQL Server, Oracle, Cassandra, MongoDB, REST,
+Excel, CSV, JSON and Power BI.
+
+## D-008 · Tools are a CLI and Python module inside the sandbox, not 57 raw MCP tools — accepted
+2026-11-29 · confirmed 2026-11-30
+
+*Confirmed by use:* the end-to-end cases run entirely through `da` (T-019, T-034, T-035); the standing
+instructions that describe it are about 1,850 tokens against roughly 36,000 for the raw tool schemas. The
+"provisional" reservation below (native MCP tool calls) was not pursued; the gap is listed as G-3.
+
+The two Power BI servers expose 57 tools ≈ 36k tokens of schema (SYSTEM.md). A 27B model at 3-bit quantisation
+with a 64k window cannot carry that and still reason. **Choice:** the agent gets one command, `da` (and
+`import da` in Python), with progressive help (`da --help`, `da guide <topic>`); the gateway talks MCP to the
+Power BI Modeling MCP and drives pbidriver. Curated commands cover the common path (`da pbi new`, `da pbi table`,
+`da pbi measure`, `da pbi visual`, `da pbi shot`, `da pbi read`); the long tail is reachable as
+`da model call <tool> <json>` with `da model help <tool>`. Works with every harness (all have a shell), costs
+almost no context, and mirrors pbidriver's own CLI-first design. Provisional: revisit if the chosen model handles
+native MCP tool calls better; the gateway can expose the same registry over MCP.
+
+## D-009 · Harness adapters, the LLM proxy and llama-server arguments come from LLMDyno — accepted
+2026-11-29
+
+LLMDyno already knows how to configure each harness for a llama.cpp endpoint, start llama-server for a profile,
+and record a harness-neutral transcript (thinking, text, tool calls, tool results, tokens, speed) through its
+proxy. **Choice:** the runtime reuses those: the chosen harness id and profile are config values, so the harness
+can be swapped without code changes, and the Studio UI renders LLMDyno's transcript format — the same view for any
+harness.
+
+## D-010 · App stack: FastAPI backend; TypeScript + React + Tailwind CSS frontend — accepted
+2026-11-29 · from R-004
+
+Backend: FastAPI (two apps: UI API on 8790, agent API on 8791). Frontend: Vite + React + TypeScript + Tailwind,
+built to static files served by the backend. Live updates over WebSocket.
+
+## D-011 · Source connections are read-only unless the user says otherwise — accepted
+2026-11-29
+
+An analytics agent should not be able to change production data by accident. **Choice:** each connection has a
+`mode` (`read` default, `write` opt-in). In `read` mode the gateway rejects anything that is not a single
+read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
+secret values before they reach the agent.
+
+## D-039 · Tables are measured before anyone asks, and the map shows what category columns hold — accepted
+2026-11-30 · from the first end-to-end run of UC-11 (T-034)
+
+Asked "How are we doing?", the analyst produced a well-formed report with a wrong core: it *estimated* fee
+income from the fee schedule (ATM fee × billable transactions: about 1,700 a month, "0.2% of target") while
+the transactions table records fee income directly (`txn_type = 'fee'`; the true attainment for the half is
+100.7%). The data map listed column names but not what the columns hold, and profiles (which do) were built
+only for tables someone had already asked about. **Choice:** (1) after start, every known table without a
+usable profile is measured in the background (a sample of up to 50,000 rows per table, within four minutes;
+setting `profile_on_start`). (2) The data map adds one line per table with its category columns and their
+values (`txn_type = deposit | fee | …; status = posted | …`), alphabetical so the text is stable.
+(3) `da find <word>` therefore finds values from the first chat on, and the standing instructions say: never
+estimate what the data records; look for the measure first. (4) A request that had to be interpreted says so
+in a `Read as: …` line after the finding. (5) After the second run (right transactions, but a join on the raw
+branch code lost 47% of the fees): the map also names untidy text columns (`untidy: branch_code (stray spaces,
+case variants): compare with clean_key(col), and check a join with da keys`). (6) The recipes are named in
+the routing table instead of sitting behind `da skill list`: in UC-17 the analyst had written its own
+regression (25 commands, 4.7 min); with the names in front of it, it used them (14 commands, 2.3 min).
+**Cost:** about 30–50 tokens per profiled table in the standing instructions, and a read of a sample of each
+table once a week. **Limit:** this makes the right path cheap; it does not make a wrong derivation impossible
+(see G-17). UC-11 now checks the figures against the truth.
+
+## D-038 · Both side panels can be resized and folded — accepted
+2026-11-30 · from R-007 item 5
+
+**Choice:** a drag handle on the inner edge of each panel (conversations: 200–440 px; right panel: 320 px up to
+60% of the window). Dragging past the smallest width folds the panel; double-click restores the default; the
+handle takes the arrow keys. Ctrl+B folds the conversations, Ctrl+Alt+B the right panel, and the icon rail has
+a fold button. Widths are remembered in the browser. No library was added for this.
+
+## D-037 · The platform is called Tharavu Labs; internal identifiers keep the old name — accepted
+2026-11-30 · from R-007 item 4
+
+*Tharavu* is Tamil for *data*. **Choice:** everything a user reads says Tharavu Labs: the Studio, the README,
+window titles, generated files, e-mails, deck metadata, the package names (`tharavu-labs`, version 0.3.0) and the
+GitHub repository. What a running installation depends on keeps "localda": the Docker container and network
+prefix, the image name, `LOCALDA_*` environment variables, `C:\LocalDA`, browser storage keys, the vault's
+DPAPI label and the project folder. Renaming those would break an existing installation (the vault could no
+longer be read, containers and images would be orphaned) for no visible gain. The ledgers keep the old name in
+entries written before the change: they are a record.
+
+## D-036 · An answer is a short report; pictures come only from the workspace — accepted
+2026-11-30 · from R-007 item 3
+
+Answers were a few bullets and a list of file names; the charts sat below as attachments. **Choice:** (1) the
+standing instructions describe the form: the finding first, key figures as a table, each chart embedded where
+it is discussed with a sentence on what to see, two to four insights, caveats as a note, no file list. A
+quick fact stays one or two sentences. (2) The Studio renders that form: `![caption](outputs/x.png)` becomes a
+figure with its caption that enlarges on click; tables get a **Copy table** button (tab-separated, so it pastes
+into a spreadsheet as cells), right-aligned numeric columns and banding; `> **Note:**` becomes a callout; the
+first paragraph is set larger. (3) Everything a turn wrote is one folded line under the answer ("5 files · 2
+charts · 1 deck"). If an answer embeds no chart although the turn made some, the newest two are shown under it,
+so a chart is never hidden behind a click. **Security:** a picture is loaded only when its path is inside the
+workspace. An `http(s)`, `data:` or `file:` picture is never fetched: the address of an image is a way to send
+data out, and text read from the web could ask the model to write one (D-028).
+
+## D-035 · One chat at a time; messages queue — accepted
+2026-11-30 · from R-007 item 1 · evidence: `docs/evidence/parallel.json`, `scripts/measure_parallel.py`
+
+Asked: what happens with several chats at once; add a queue if memory would spill or speed would drop a lot.
+Measured on this PC (RTX 5080, 16 GB; 300-token answers, thinking off; about 1.6 GB of video memory in use by
+the desktop before loading):
+
+| Model server | Video memory | One chat alone | Two at once, each | Both done after |
+|---|---|---|---|---|
+| 1 slot, 64k context (as run) | 14.5 GB, 0.18 GB shared | 64.5 tok/s | 64 tok/s, one after the other | 9.6 s |
+| 2 slots, 32k each | 14.7 GB, 0.15 GB shared | 65.4 tok/s | 58 tok/s | 5.4 s |
+| 2 slots, 64k each | 15.8 GB of 16.3, 0.63 GB shared | 58.5 tok/s | 52 tok/s | 13.1 s |
+
+Two full-size chats do spill into system RAM, and that is with nothing else on the GPU: Power BI Desktop and a
+browser take several hundred MB more. Two half-size chats fit and are efficient (batched decoding costs each
+chat only 11%), but 32k is too small: the end-to-end analyses peaked at 30k–52k of context. And the model is
+not the only single thing: there is one sandbox, one workspace and one Power BI Desktop, and Stop ends every
+process in the sandbox. **Choice:** one turn at a time, and a message sent meanwhile is *queued* instead of
+refused: first come, first served, up to 20 waiting; it shows in its chat as waiting, with its place in line
+and a way to cancel; scheduled runs wait until the queue is empty. The queue lives in memory: stopping the
+runtime or the Studio empties it. **Not chosen, but possible later:** a "two small chats" mode (2 × 32k) for
+days of quick questions.
+
+## D-034 · The Studio shows the answer; the work is one line until asked for — accepted
+2026-11-30 · from R-006 items 7, 8, 13
+
+The transcript showed every thought, command and output in full. A 76-call turn was pages of cards with the
+answer somewhere inside. **Choice:** a turn reads as question → work → answer. All thinking, commands and short
+remarks between two pieces of prose are one *work group*: a single line ("Worked for 2 min 50 s · 19 steps ·
+5 failed") when the turn is over; while it runs, its latest four steps. Each step is one line (what ran and
+what came back) and opens to the command, the code and the output. A header button expands or folds
+everything; the setting `ui_expand_details` restores the old behaviour. Above the message box a *task dock*
+shows what is being done now, the analyst's task list (`da plan`), the turn's clock and step count, and every
+command running in the sandbox with its age, CPU and memory and a button to end it. Requests for permission
+show in the chat and as a button at the top of the window from any chat. **Considered:** keeping tool cards
+open while they run (rejected: "everything collapsed" was the request, and the one-line outcome plus the dock
+already say what is happening); hiding thinking entirely (rejected: showing the work is the product).
+
+## D-033 · A vague request gets a concrete, small answer — accepted
+2026-11-30 · from R-006 item 12
+
+Two failures with one cause, both seen in real chats: a simple question that set off twenty minutes of work,
+and a vague one that could have earned a vague essay. **Choice:** (1) every request is *sized* first: quick /
+analysis / build, by a one-token typed decision of the loaded model (0.2 s, thinking off); the size sets the
+soft limits of the turn (a quick question is nudged after 12 commands and 3 minutes; a build gets twice the
+analysis limits) and is shown in the Studio. (2) The standing instructions were rewritten around four rules:
+size the request; a vague request gets the most useful concrete reading, stated in the first line, plus what
+was left out and one question at the end (never a list of questions up front); stay inside the request (no
+unrequested rewrites, files or models); a refusal from the gateway is a decision to report, not a puzzle to
+work around. (3) For anything with more than three steps the analyst keeps a task list (`da plan set | next |
+add | drop`), which the Studio pins. The list survives a turn if steps are left. **Limits:** sizing is a
+guess; a mis-sized request costs a reminder, not a wrong answer, because the size only moves soft limits.
+
+## D-032 · Analysis recipes run in the sandbox; join and reconciliation checks run in the gateway — accepted
+2026-11-30 · from R-006 item 14
+
+[PERFORMANCE.md](PERFORMANCE.md): generation dominates (263 s of model time against 8 s of tools in UC-2), and
+most of it went on re-deriving standard analyses in Python, one error at a time. **Choice:** seven recipes the
+analyst calls with one command, each printing a finding, the evidence, caveats and a chart: `trend`, `anomaly`,
+`drivers`, `groups`, `forecast`, `pareto`, `segment` (`da skill run <name> …`; source in `da_client/skills/`,
+read-only inside the sandbox). They run in the sandbox because they are ordinary Python on data the analyst
+may already read; the data still comes through `da`. Two checks that need the engine run in the gateway:
+`da keys` (a join before it is made: matches, duplicates, keys that differ only by case or spaces) and
+`da compare` (two tables by key: what changed, with a tolerance). SQL helpers (`initcap`, `clean_key`, `pct`,
+`safe_div`, …) are defined in the engine, because the model kept writing its own, wrong, versions.
+
+## D-031 · Scheduled requests run as chats; delivery only through a channel the user set up — accepted
+2026-11-30 · from R-006 item 5
+
+**Choice:** a schedule is a request, a time and a set of days (`daily`, `weekdays`, chosen days, `monthly:N`,
+one date). A clock thread in the Studio (20 s tick) starts each due run as a chat of its own, so every run can
+be opened and read like any other; the files go to `outputs/scheduled/<name>/<date_time>/` with a
+`summary.md`. A run up to six hours late is made up when the Studio starts; later than that it is recorded as
+missed. E-mail goes through a connection of type `smtp` (category *Delivery*): its password is in the vault
+like any other secret, and it sends only to the addresses listed on the connection, attachments limited to
+20 MB and to known file types. The analyst can *propose* a schedule (`da schedule propose`); it does nothing
+until the user allows it. **Why not Windows Task Scheduler:** the model and sandbox must be running anyway,
+and one place to see and stop schedules beats two. **Limit:** nothing runs while the Studio is closed;
+`start.cmd` can be put in the Startup folder (README).
+
+## D-030 · Typed decisions from the loaded model, and a small model that earns its place — accepted
+2026-11-30 · from R-006 item 2
+
+Looked up: **Jev** (TypeSafe AI's hosted "System One": state plus typed questions in, probabilities out) and
+**Pecca** (PyPI 0.1.1, alpha: replace repetitive LLM label calls with small CPU models through Record → Shadow
+→ Live gates). Local routes to Jev-style decisions: Ollaya (localhost:11435) or Ollama ≥ 0.40; this PC has
+Ollama 0.20.5, too old. **Choice:** (1) *typed decisions* (`choice`, `score`, yes/no) are answered by the
+model that is already loaded, as one token with `logprobs`, thinking off: about 0.2 s each, a probability per
+answer, no second model in VRAM. A Jev-compatible server can take over through `decision_endpoint`
+(`POST /v1/systemone`). (2) `da decide` applies a decision to a text or to a column of a table. (3) A *named*
+decision records every answer; `train` fits three TF-IDF + logistic-regression candidates on the CPU, picks
+one by cross-validation, sets the confidence threshold for 95% precision and writes an audit report; the
+small model then runs in *shadow* (answers compared, not used) and may go *live* only after 150 recorded
+answers, 40 shadow decisions, 90% agreement and the user's approval. Live, it answers only above its
+threshold, 6% of its answers are still audited by the large model, and it is demoted automatically if
+agreement drops. **Used inside the workflow for:** sizing each request (D-033). **Not done:** Pecca itself is
+not a dependency; its flow is implemented with scikit-learn so that nothing alpha sits in the path
+(the user chose "build the flow in, Pecca optional"; no Pecca export exists yet, see OPEN_QUESTIONS).
+
+## D-029 · Image reading: the model's own projector, on the CPU, behind a three-step ladder — accepted
+2026-11-30 · from R-006 item 1
+
+The statement "the Qwen model does not support images" was true of how it was launched (`--no-mmproj`), not
+of the model: Qwen3.8-27B is multimodal and its projector (`mmproj-F16.gguf`, 0.86 GB, downloaded with the
+user's consent) is a separate file. **Choice:** load the projector with `--no-mmproj-offload`, so it runs on
+the CPU and takes no video memory from the model (measured: 14.41 GB before and after loading; about +0.28 GB
+while an image is in context). `da look <file>` climbs a ladder and stops at the first step that answers:
+*facts* (size, pages, format: free), *text* (the PDF's or slide's own text: free), *see* (render, downscale
+to at most 1280 px, one side call with a 380-token answer, thinking off; cached by file hash and question).
+A Power BI capture was described correctly in 11 s. The image never enters the main conversation: only the
+description does, so the context does not grow by an image per look. **Considered:** a second small vision
+model (rejected: more VRAM or much slower on CPU, and worse at charts); OCR only (rejected: reads text, not
+charts). Setting `vision: off` removes the projector.
+
+## D-028 · The web is reached through the gateway; the sandbox stays offline — accepted
+2026-11-30 · from R-006 item 6 · supersedes assumption A-6 ("no internet")
+
+**Choice:** `da web search` and `da web read` run in the gateway. The agent's container still has no route
+out. Search uses `ddgs` (DuckDuckGo, then Yahoo, Brave, Mojeek; `ddgs` 9 has no direct Bing text backend, so
+"bing" is served through Yahoo, which carries Bing's index). A page is fetched once (cached 24 h), reduced to
+its text, split into passages, and the passages are ranked against the question with BM25; the analyst gets
+the best ones up to a budget (1,200 tokens by default, 3,000 at most) with a list of the page's sections, and
+can ask for one section. A page never enters the context whole. **Guards:** only public http(s) addresses
+(no private ranges, no localhost, redirects re-checked); nothing that names a connection, a host or a login
+may appear in a query or URL; 30 requests per turn; every request is logged (`state/logs/web.jsonl`);
+`web_access` can be `off` or limited to listed domains. **Risk accepted:** text from the web can try to
+instruct the model. It reaches a model that has no credentials and no network of its own, and every page
+comes back with a note that it is reference material, not instructions. See OPEN_QUESTIONS.
+
+## D-027 · Memory is explicit, visible and optional per chat — accepted
+2026-11-30 · from R-006 item 4
+
+**Choice:** two kinds of memory in one local SQLite file: *facts* (a sentence the user or the analyst saved:
+definitions, preferences; can be pinned) and *chat summaries* (written after a turn that produced an answer).
+Each chat has a mode: `none`, `facts` (default) or `recent` (facts plus summaries of the latest chats), can
+continue from one earlier chat, and can be excluded from being remembered. What a chat starts with is frozen
+when it begins, so the prompt cache stays valid; later facts are reached with `da recall`. Everything
+remembered is listed in the Studio's Memory panel and can be edited or deleted; deleting a chat forgets it.
+**Considered:** a vector store (rejected for now: full-text search over a few hundred short texts is enough,
+and it adds no model); always-on memory (rejected: a wrong remembered "fact" would quietly bias every chat).
+
+## D-026 · What is known about a source is read once, kept, and refreshed on evidence — accepted
+2026-11-30 · from R-006 item 3
+
+Most questions touch the same few tables, and every chat began by listing and describing them again.
+**Choice:** a knowledge store (`state/knowledge.sqlite`): per connection the tables, their columns and row
+counts (kept 24 h), per table a profile (nulls, distinct values, ranges, common values, keys, hygiene flags
+such as stray spaces and case variants; kept 7 days) and notes written by the user or the analyst. A profile
+is rebuilt when it is older than the limit, when the table's row count or columns changed (a fingerprint), or
+on request (`da know <table> --refresh`, or the Studio's Data panel). The standing instructions carry a *data
+map*: a few lines per source with table names, size class and columns. It contains no timestamps and no exact
+counts, so it only changes when the sources do and the prompt cache survives. `da find <word>` searches table
+and column names across all sources.
+
+## D-025 · The user's own Power BI reports: attach, read-only, or with approval — accepted
+2026-11-30 · from R-006 item 9
+
+The runaway chat ([PERFORMANCE.md](PERFORMANCE.md)): the user's open report was invisible to the gateway, a
+`.pbix` was refused outright, and their `.pbip` was refused because it contains M queries, with no way to say
+"yes, it is mine". The model then rebuilt the user's project by hand for 22 minutes. **Choice:** three ways
+in, each with the least power that does the job. (1) *Attach* to a report already open in Power BI Desktop
+(`da pbi attach`): read pages, visuals, the model and data; nothing is saved. (2) Open a `.pbix` *read-only*;
+`da pbi convert` saves a copy as a project in the workspace when changes are wanted, and the original is not
+touched. (3) Open the user's `.pbip` for editing. Each needs the user's *approval*, asked in the chat and
+remembered for that content: a grant is keyed by a hash of the report's queries and scripts, so a changed
+file asks again. Approvals are a general mechanism (`approvals.py`): the command waits about 75 s, then tells
+the model to say what it needs and end its turn; grants are listed and revocable in Settings. Blocking
+dialogs of Power BI are read and reported instead of waited on.
+
+## D-024 · Brakes: a turn cannot run away or wait forever — accepted
+2026-11-30 · from R-006 items 9, 10
+
+Nothing stopped a 26-minute turn of 76 commands, two context compactions and seven open/close cycles of the
+same file. **Choice:** a watchdog per turn (`watchdog.py`), in three stages. *Remind:* delivered as an
+`attention:` line in the next command's output, where the model actually reads it: after 45 commands or 8
+minutes; when the same command gives the same result 4 times; after 3 failures in a row or 5 of one kind;
+after 2 refusals ("a refusal is a decision"). *Wind down:* at twice the repeat limit, 9 failures of one kind,
+150 commands or 30 minutes the analyst is told to stop and report, and gets 150 s to do so. *Stop:* after
+that grace, or when nothing at all has happened for 5 minutes, the turn is ended. Separately, a process
+watcher lists what is running in the sandbox every 4 s: a command older than 10 minutes is killed (the turn
+goes on, the model is told), and any command can be ended from the Studio. The model's thinking is capped at
+2,048 tokens per response (`--reasoning-budget`), because thinking was 43–71% of everything it wrote. All
+limits are settings. **Considered:** hard-stopping at the first loop (rejected: polling a status is
+legitimate repetition; a loop is the same command *and* the same result).
+
+## D-023 · The model server dies with the Studio — accepted
+2026-11-29
+
+Stopping the Studio's process abruptly (found while restarting it) left the sandbox containers running and
+could have left llama-server holding 13 GB of VRAM with nothing to stop it. **Choice:** llama-server is started
+inside a Windows job object that is closed when the Studio process ends for any reason, so it cannot outlive
+it. Leftover containers are harmless (offline, idle) and are replaced on the next start. A model server that is
+already running with the right model when the Studio starts is still used and left alone (it belongs to
+whoever started it, for example an LLMDyno benchmark).
+
+## D-022 · `da schema` counts rows exactly where that is cheap — accepted
+2026-11-29
+
+In the first end-to-end run the analyst reported 4,978 loans; the table has 5,000. The figure was MySQL's own
+estimate, shown under a heading that said "approx." and repeated as fact. **Choice:** for sources whose
+catalogue only has estimates (MySQL, PostgreSQL, Oracle) the listing runs `COUNT(*)` on tables up to 2 million
+rows (at most 60 tables and 8 seconds per listing); anything it does not count is shown as `~n`, with a note on
+how to get the exact figure. A number an analyst will quote should not look more certain than it is.
+
+## D-021 · The analyst cannot ask a source who or where the connection is — accepted
+2026-11-29
+
+R-001: "agents should not able to see the creds". Passwords and keys were already unreachable, but a read-only
+query can ask the source itself: `SELECT CURRENT_USER`, `@@SERVERNAME`, `inet_server_addr()`,
+`pg_stat_activity`, `mysql.user`, `V$SESSION`, Cassandra's `system.local`, MongoDB's `$currentOp`. A login name
+and a server address are part of a credential. **Choice:** (1) every query sent to a source passes an identity
+guard, per dialect, in read and write mode alike; such queries are refused with a message that says why;
+(2) host and login names are removed from error messages before the analyst sees them (the user still sees the
+driver's full message in the Studio); (3) the login name is deliberately *not* scrubbed from result data,
+because a login called `sales` would blank the word in every table. **Limits:** a block list cannot be
+complete, and a name that reaches a result through something not on the list would be visible. The password
+and keys do not depend on this layer.
+
+## D-020 · Model and harness: Qwen3.8-27B UD-IQ3_XXS (64k) with Pi — accepted
+2026-11-29
+
+From 24 benchmark runs on this PC ([MODEL_SELECTION.md](MODEL_SELECTION.md)). The 27B + Pi and the 35B-A3B + Pi
+tie on LLMDyno's score (89.8 and 89.7); the 27B passed 37 of 37 hidden tests, the 35B-A3B 33 of 37 and it
+collapsed with two other harnesses. **Choice:** the 27B, because correctness outranks speed for analysis; the
+tie-break rule in `scripts/select_runtime.py` says so explicitly. The 35B-A3B + Pi stays available as the fast
+option (about 2.6× the speed).
+
+## D-019 · Write-mode connections execute without an approval prompt — accepted, with a known gap
+2026-11-29
+
+`docs/api.md` describes approval events and the UI renders them, but the backend does not raise any: a connection
+the user switches to `write` lets the analyst's statements through. **Why accepted for now:** `read` is the default
+and is enforced three ways (D-011); `write` is an explicit, per-connection choice by the user. **Gap:** a
+per-statement "allow / deny" for write mode would be the right finish. Listed in OPEN_QUESTIONS as not done.
+
+## D-018 · Power BI's "Auto recovery" prompt is answered only one way: keep the files — accepted
+2026-11-29
+
+This machine has recovered Power BI files from earlier sessions. Closing a Power BI window then asks whether to
+keep or delete them, and the delete option was the one selected. pbidriver can press the prompt's buttons but
+cannot choose between the options; its `close` kept cancelling the prompt and asking again (never finishing), and
+pressing OK blind would have deleted the user's recovered work. **Choice:** `powerbi.keep_recovered_files()`
+selects "Yes, I want to view the files later", re-reads the prompt to confirm that option is selected and the
+delete option is not, and only then presses OK; in any doubt it leaves the prompt alone and tells the user. `da pbi
+close` saves first and closes second, handling the prompt on the way. Verified live (T-016).
+
+## D-017 · Stop means: end every process in the sandbox — accepted
+2026-11-29
+
+Harnesses start tools in process groups of their own, so signalling the harness's group left a running tool
+behind (found by test). The sandbox runs one turn at a time. **Choice:** Stop sends `kill -- -1` inside the
+container (everything except PID 1), and PID 1 is a tiny reaper that collects the orphans so they do not pile up as
+zombies against the PID limit.
+
+## D-016 · A scripted stand-in for the model, for tests — accepted
+2026-11-29
+
+The GPU was busy with the selection benchmark for hours, and model output is not deterministic. **Choice:**
+`tests/mock_llm.py` speaks enough of the OpenAI chat API for a real harness to run a real turn against it: the
+harness executes the scripted tool calls in the real sandbox. Runtime tests are therefore real in everything
+except the model's choices; model quality is tested separately with the model itself (Phase 8).
+
+## D-015 · The UI's event stream is LLMDyno's proxy transcript, normalised — accepted
+2026-11-29
+
+Each harness has its own event format. LLMDyno's proxy sees the same model traffic whichever harness runs and
+writes one transcript format (requests with new messages and tool results, block starts, deltas, responses with
+token counts and speed). **Choice:** `runtime.Turn.on_transcript` turns that into the events of `docs/api.md` §3.
+One renderer for every harness; swapping the harness needs no UI change. Tool results therefore appear when the
+harness sends them back to the model, i.e. when the tool has finished.
+
+## D-014 · The analyst never writes Power Query; the gateway generates it — accepted
+2026-11-29
+
+Power BI Desktop runs on the host as the user. Power Query (M) can read any file (`File.Contents`), reach the
+network (`Web.Contents`) and, through script visuals, run Python: an analyst able to put its own M into a model
+would have a way around the sandbox (D-006). **Choice:**
+- data enters a model only through `da pbi table --from <SQL>`: the engine runs the SQL, the gateway writes a
+  Parquet file inside the project and generates the M that reads exactly that file;
+- the Modeling MCP passthrough (`da model call`) refuses requests that carry M or touch data sources, and the
+  partition / named-expression / connection / database tools are not exposed at all;
+- before any command that could evaluate M or render visuals, the project files are scanned
+  (`powerbi.guard_project`): foreign M, dynamic evaluation (`Expression.Evaluate`, `#shared`) and script visuals
+  stop the command. This also covers the analyst editing TMDL or PBIR files in the workspace by hand;
+- `da pbi run` (pbidriver passthrough) is an allow-list; clicks must target a visual on the canvas, typing and key
+  presses are not offered, so the ribbon and the Power Query editor are out of reach.
+DAX stays open: it cannot read files or the network. Consequence: a model cannot be connected live to a
+database by the analyst; the user can still do that by hand in Power BI Desktop. Tested in T-016.
+
+## D-013 · No delegated agents; the build is sequential in one session — accepted
+2026-11-29 · from R-005
+
+I launched three helper agents to parallelise independent pieces (UI, test databases, deck builder). The user
+objected ("no agents please"). **Choice:** stop them, build everything in the main session, one piece at a time.
+Long-running commands (the LLMDyno benchmark, Docker pulls) still run in the background. Order: backend core →
+test databases → sandbox client → deck builder → runtime → UI → Power BI → tests.
+
+## D-012 · Decks are built from a JSON spec by a designed generator — accepted
+2026-11-29
+
+Freehand python-pptx from a local model gives uneven slides. **Choice:** `da deck build deck.json` renders a spec
+(title, section, KPI row, chart + takeaway, table, image, two-column, closing) with a consistent theme, native
+editable charts where the data is given, and images for seaborn / Power BI captures. PDF comes from PowerPoint
+itself (COM) so it matches the `.pptx` exactly. Freehand python-pptx stays available in the sandbox.

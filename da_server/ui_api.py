@@ -1,0 +1,678 @@
+"""The UI API (127.0.0.1:8790): what the Studio in the browser talks to. Contract: docs/api.md.
+
+This is the only place where connections are created, changed or deleted. Secrets go in and never come out. The
+sandbox has no route to this port (tests/test_sandbox.py), and requests from other web origins are refused, so a
+page open in the user's browser cannot drive it either.
+"""
+from __future__ import annotations
+
+import asyncio
+import mimetypes
+import shutil
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+
+from . import __version__, config, connectors, redact
+from .engine import EngineError, engine, jsonable
+from .runtime import Busy, RuntimeNotReady, artifact_kind, runtime
+from .sessions import store
+from .vault import VaultError, vault
+
+TEXT_EXT = {".py": "python", ".sql": "sql", ".md": "markdown", ".txt": "text", ".json": "json", ".jsonl": "json",
+            ".yaml": "yaml", ".yml": "yaml", ".toml": "toml", ".js": "javascript", ".ts": "typescript", ".html": "html",
+            ".css": "css", ".sh": "bash", ".log": "text", ".ini": "ini", ".cfg": "ini", ".xml": "xml", ".dax": "text",
+            ".tmdl": "text", ".r": "r", ".ipynb": "json", ".csv": "csv", ".tsv": "csv"}
+TABLE_EXT = {".csv", ".tsv", ".parquet", ".pq", ".xlsx", ".xlsm", ".json", ".jsonl", ".ndjson", ".sqlite", ".db"}
+
+
+class ConnectionBody(BaseModel):
+    name: str
+    type: str
+    mode: str = "read"
+    params: dict = {}
+    secrets: dict = {}
+
+
+class MessageBody(BaseModel):
+    text: str
+
+
+class TitleBody(BaseModel):
+    title: str | None = None
+    memory: str | None = None                  # "none" | "facts" | "recent": what the chat starts with
+    save_memory: bool | None = None            # whether the chat is itself remembered
+    continue_from: str | None = None           # an earlier chat to start from
+
+
+class DecisionBody(BaseModel):
+    decision: str
+
+
+def _allowed_hosts() -> set[str]:
+    return {f"127.0.0.1:{config.UI_PORT}", f"localhost:{config.UI_PORT}", "127.0.0.1:5173", "localhost:5173", "testserver"}
+
+
+def _public_connection(rec: dict) -> dict:
+    cls = connectors.TYPES.get(rec["type"])
+    return {**rec, "label": cls.label if cls else rec["type"], "category": cls.category if cls else "Database"}
+
+
+def _file_entry(p: Path) -> dict:
+    st = p.stat()
+    return {"name": p.name, "path": config.rel(p), "dir": p.is_dir(), "bytes": 0 if p.is_dir() else st.st_size,
+            "modified": st.st_mtime, "kind": "dir" if p.is_dir() else artifact_kind(p)}
+
+
+def _preview_table(path: Path, limit: int, sheet: str | None) -> dict:
+    import duckdb
+    from .connectors.files import ALL_TABULAR, FileObject, excel_sheets
+    ext = path.suffix.lower()
+    con = duckdb.connect(":memory:")
+    try:
+        sheets = None
+        if ext in (".xlsx", ".xlsm"):
+            con.execute("LOAD excel")
+            found = excel_sheets(path)
+            sheets = [s for s, _ in found]
+            if not found:
+                return {"kind": "table", "columns": [], "rows": [], "total_rows": 0, "sheets": []}
+            name, rng = next(((s, r) for s, r in found if s == sheet), found[0])
+            src = FileObject("x", path, "excel", name, rng).scan_sql()
+        elif ext in (".sqlite", ".db"):
+            con.execute("LOAD sqlite")
+            p = path.as_posix().replace("'", "''")
+            tables = [r[0] for r in con.execute(f"SELECT name FROM sqlite_scan('{p}', 'sqlite_master') WHERE type = 'table' "
+                                                f"AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_%' ESCAPE '\\'").fetchall()]
+            sheets = tables
+            if not tables:
+                return {"kind": "table", "columns": [], "rows": [], "total_rows": 0, "sheets": []}
+            t = sheet if sheet in tables else tables[0]
+            src = f"sqlite_scan('{p}', '{t}')"
+        else:
+            src = FileObject("x", path, ALL_TABULAR.get(ext, "csv")).scan_sql()
+        rel = con.sql(f"SELECT * FROM {src} LIMIT {int(limit)}")
+        cols = rel.columns
+        rows = [[jsonable(v) for v in r] for r in rel.fetchall()]
+        total = con.sql(f"SELECT count(*) FROM {src}").fetchall()[0][0]       # DuckDB 2 relations have no fetchone()
+        out = {"kind": "table", "columns": cols, "rows": rows, "total_rows": int(total)}
+        if sheets is not None:
+            out["sheets"] = sheets
+        return out
+    finally:
+        con.close()
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Tharavu Labs", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local_only(request: Request, call_next):
+        """Refuse requests that a web page elsewhere could make the browser send (DNS rebinding, cross-site forms)."""
+        if request.url.path.startswith("/api"):
+            host = request.headers.get("host", "")
+            origin = request.headers.get("origin")
+            if host not in _allowed_hosts():
+                return JSONResponse({"detail": "this API only answers on localhost"}, status_code=403)
+            if origin and origin.split("://", 1)[-1] not in _allowed_hosts():
+                return JSONResponse({"detail": "cross-origin requests are not allowed"}, status_code=403)
+        return await call_next(request)
+
+    # ------------------------------------------------------------------ status and runtime
+    @app.get("/api/status")
+    def status() -> dict:
+        s = runtime().status()
+        try:
+            from .powerbi import service_status
+            s["services"].append(service_status())
+        except Exception:
+            s["services"].append({"id": "powerbi", "label": "Power BI Desktop", "state": "idle", "detail": "not checked"})
+        s["version"] = __version__
+        return s
+
+    @app.post("/api/runtime/start")
+    def runtime_start() -> dict:
+        runtime().start_async()
+        return {"ok": True}
+
+    @app.post("/api/runtime/stop")
+    def runtime_stop() -> dict:
+        runtime().stop()
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ sessions
+    def _session(sid: str) -> dict:
+        try:
+            return store().get(sid)
+        except KeyError:
+            raise HTTPException(404, "no such session") from None
+
+    @app.get("/api/sessions")
+    def sessions() -> list[dict]:
+        return store().list()
+
+    @app.post("/api/sessions")
+    def session_create(body: TitleBody | None = None) -> dict:
+        from . import memory
+        b = body or TitleBody()
+        if b.memory is not None and b.memory not in memory.MODES:
+            raise HTTPException(400, f"memory must be one of: {', '.join(memory.MODES)}")
+        if b.continue_from:
+            _session(b.continue_from)
+        return store().create(b.title, memory=b.memory, save_memory=b.save_memory is not False, continue_from=b.continue_from)
+
+    @app.get("/api/sessions/{sid}")
+    def session_get(sid: str) -> dict:
+        from . import plans
+        return {"session": _session(sid), "events": store().events(sid), "plan": plans.load(sid)}
+
+    @app.patch("/api/sessions/{sid}")
+    def session_update(sid: str, body: TitleBody) -> dict:
+        """Rename a chat, or change what it remembers (takes effect from its next message)."""
+        from . import memory
+        _session(sid)
+        meta = None
+        if body.title is not None:
+            meta = store().update(sid, title=body.title.strip() or "Untitled", auto_title=False)
+        if body.memory is not None or body.save_memory is not None or body.continue_from is not None:
+            try:
+                meta = memory.set_mode(sid, body.memory, body.save_memory, body.continue_from)
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+        return meta or _session(sid)
+
+    @app.delete("/api/sessions/{sid}")
+    def session_delete(sid: str) -> dict:
+        from . import memory
+        _session(sid)
+        if runtime().turn is not None and runtime().turn.sid == sid:
+            raise HTTPException(409, "stop the running turn before deleting this conversation")
+        runtime().cancel_queued(sid=sid)
+        store().delete(sid)
+        memory.forget_chat(sid)                               # a deleted chat is not remembered either
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ memory
+    @app.get("/api/memory")
+    def memory_get() -> dict:
+        from . import memory
+        return {"facts": memory.facts(), "chats": memory.summaries(100), "default": config.settings().get("memory_default")}
+
+    @app.post("/api/memory/facts")
+    def memory_fact_add(body: dict) -> dict:
+        from . import memory
+        try:
+            return {"ok": True, **memory.add_fact(str(body.get("text") or ""), kind=str(body.get("kind") or "context"),
+                                                  by="user", pinned=bool(body.get("pinned")))}
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.put("/api/memory/facts/{fact_id}")
+    def memory_fact_update(fact_id: int, body: dict) -> dict:
+        from . import memory
+        if not memory.update_fact(fact_id, body.get("text"), body.get("kind"), body.get("pinned")):
+            raise HTTPException(404, "no such fact")
+        return {"ok": True}
+
+    @app.delete("/api/memory/facts/{fact_id}")
+    def memory_fact_delete(fact_id: int) -> dict:
+        from . import memory
+        if not memory.delete_fact(fact_id):
+            raise HTTPException(404, "no such fact")
+        return {"ok": True}
+
+    @app.delete("/api/memory/chats/{sid}")
+    def memory_chat_forget(sid: str) -> dict:
+        from . import memory
+        memory.forget_chat(sid)
+        return {"ok": True}
+
+    @app.delete("/api/memory")
+    def memory_forget_all() -> dict:
+        from . import memory
+        memory.forget_everything()
+        return {"ok": True}
+
+    @app.post("/api/sessions/{sid}/messages")
+    def session_message(sid: str, body: MessageBody) -> dict:
+        _session(sid)
+        if not body.text.strip():
+            raise HTTPException(400, "the message is empty")
+        try:                                  # starts now, or waits its turn behind the running one (D-035)
+            return {"ok": True, **runtime().submit(sid, body.text.strip())}
+        except Busy as e:
+            raise HTTPException(409, str(e)) from None
+        except RuntimeNotReady as e:
+            raise HTTPException(503, str(e)) from None
+
+    @app.delete("/api/queue/{qid}")
+    def queue_cancel(qid: str) -> dict:
+        """Take a waiting message out of the queue."""
+        if not runtime().cancel_queued(qid=qid):
+            raise HTTPException(404, "that message is no longer waiting")
+        return {"ok": True}
+
+    @app.post("/api/sessions/{sid}/stop")
+    def session_stop(sid: str) -> dict:
+        _session(sid)
+        return {"ok": runtime().stop_turn(sid)}
+
+    @app.websocket("/api/sessions/{sid}/stream")
+    async def session_stream(ws: WebSocket, sid: str, after: int = 0):
+        if ws.headers.get("host", "") not in _allowed_hosts() or (
+                ws.headers.get("origin") and ws.headers["origin"].split("://", 1)[-1] not in _allowed_hosts()):
+            await ws.close(code=4403)
+            return
+        try:
+            store().get(sid)
+        except KeyError:
+            await ws.close(code=4404)
+            return
+        await ws.accept()
+        queue = store().subscribe(sid)                      # subscribe first, then replay: nothing can fall between
+        try:
+            last = after
+            for ev in store().events(sid, after):
+                await ws.send_json(ev)
+                last = ev["seq"]
+            while True:
+                try:
+                    ev = await asyncio.wait_for(queue.get(), timeout=20)
+                except asyncio.TimeoutError:
+                    await ws.send_json({"type": "ping", "t": time.time()})
+                    continue
+                if ev["seq"] > last:
+                    await ws.send_json(ev)
+                    last = ev["seq"]
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            store().unsubscribe(sid, queue)
+
+    # ------------------------------------------------------------------ connections
+    @app.get("/api/connection-types")
+    def connection_types() -> list[dict]:
+        return connectors.describe_types()
+
+    @app.get("/api/connections")
+    def connections_list() -> list[dict]:
+        return [_public_connection(c) for c in vault().list()]
+
+    def _save_connection(body: ConnectionBody, create: bool) -> dict:
+        name = body.name.strip().lower()
+        try:
+            existing = set(vault().get(name)["secrets_set"]) if not create else set()
+            params, secrets = connectors.validate(body.type, body.params, body.secrets, existing)
+            rec = vault().put(name, body.type, params, secrets, body.mode, create=create)
+        except KeyError:
+            raise HTTPException(404, "no such connection") from None
+        except (VaultError, ValueError) as e:
+            raise HTTPException(400, str(e)) from None
+        redact.invalidate()
+        _relearn(name)                                        # what was known may be about another server now
+        return _public_connection(rec)
+
+    def _relearn(name: str | None = None, forget_only: bool = False) -> None:
+        """Keep the knowledge of the sources in step with the connections, off the request's thread."""
+        import threading
+
+        from . import knowledge
+
+        def work():
+            try:
+                if name:
+                    knowledge.forget(name)
+                if not forget_only:
+                    knowledge.learn(name) if name else knowledge.refresh_all()
+            except Exception as e:
+                print(f"[knowledge] refresh failed: {type(e).__name__}: {e}", flush=True)
+        threading.Thread(target=work, daemon=True, name="knowledge-refresh").start()
+
+    @app.post("/api/connections")
+    def connection_create(body: ConnectionBody) -> dict:
+        return _save_connection(body, create=True)
+
+    @app.put("/api/connections/{name}")
+    def connection_update(name: str, body: ConnectionBody) -> dict:
+        body.name = name
+        return _save_connection(body, create=False)
+
+    @app.delete("/api/connections/{name}")
+    def connection_delete(name: str) -> dict:
+        try:
+            vault().delete(name)
+        except KeyError:
+            raise HTTPException(404, "no such connection") from None
+        redact.invalidate()
+        _relearn(name, forget_only=True)
+        return {"ok": True}
+
+    @app.post("/api/connections/{name}/test")
+    def connection_test(name: str) -> dict:
+        if not vault().exists(name):
+            raise HTTPException(404, "no such connection")
+        r = connectors.test_connection(name)
+        return {k: r[k] for k in ("ok", "latency_ms", "detail", "error")}
+
+    @app.get("/api/connections/{name}/schema")
+    def connection_schema(name: str, object: str | None = None) -> dict:
+        if not vault().exists(name):
+            raise HTTPException(404, "no such connection")
+        try:
+            with connectors.open_connector(name) as c:
+                if object:
+                    schema, _, obj = object.rpartition(".")
+                    return {"ok": True, "columns": c.columns(schema or None, obj)}
+                return {"ok": True, "objects": [{k: o.get(k) for k in ("schema", "name", "kind", "rows")} for o in c.objects()]}
+        except Exception as e:  # the driver's own error, scrubbed, is the useful answer here
+            return {"ok": False, "error": redact.scrub_text(connectors.clean_error(e))}
+
+    # ------------------------------------------------------------------ what is known about the sources
+    @app.get("/api/knowledge")
+    def knowledge_get() -> dict:
+        """Tables, columns and notes known per source, with how old each listing and profile is."""
+        from . import knowledge
+        objs = knowledge.objects()
+        for o in objs:
+            p = knowledge.profiled(o["ref"] if o["conn"] != "files" else f"files.{o['name']}")
+            o["profiled_at"] = p["profiled_at"] if p else None
+            if o["conn"] == "files":
+                o["rows"] = p["rows"] if p else None
+        sources = [{"conn": c, "listed_at": (time.time() - knowledge.listing_age(c)) if knowledge.listing_age(c) is not None else None}
+                   for c in sorted({o["conn"] for o in objs} | {c["name"] for c in vault().list()})]
+        return {"sources": sources, "objects": objs, "notes": knowledge.notes(), "map": knowledge.data_map() or ""}
+
+    @app.post("/api/knowledge/refresh")
+    def knowledge_refresh(body: dict | None = None) -> dict:
+        from . import knowledge
+        conn = (body or {}).get("conn")
+        if conn and conn != "files" and not vault().exists(conn):
+            raise HTTPException(404, "no such connection")
+        if conn == "files":
+            knowledge.learn_files()
+            return {"ok": True, "results": [{"conn": "files", "ok": True}]}
+        return {"ok": True, "results": [knowledge.learn(conn)] if conn else knowledge.refresh_all(force=True)}
+
+    @app.get("/api/knowledge/profile")
+    def knowledge_profile(ref: str, refresh: bool = False) -> dict:
+        from . import knowledge
+        try:
+            return knowledge.profile(ref, refresh=refresh)
+        except Exception as e:
+            raise HTTPException(400, redact.scrub_text(connectors.clean_error(e))) from None
+
+    @app.post("/api/knowledge/notes")
+    def knowledge_note_add(body: dict) -> dict:
+        from . import knowledge
+        ref, text = str(body.get("ref") or "").strip(), str(body.get("text") or "").strip()
+        if not ref or not text:
+            raise HTTPException(400, "a note needs a table and a text")
+        return {"ok": True, "id": knowledge.add_note(ref, text, by="user", col=body.get("column") or None)}
+
+    @app.delete("/api/knowledge/notes/{note_id}")
+    def knowledge_note_delete(note_id: int) -> dict:
+        from . import knowledge
+        if not knowledge.delete_note(note_id):
+            raise HTTPException(404, "no such note")
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ catalog
+    @app.get("/api/catalog")
+    def catalog() -> list[dict]:
+        return [{k: c[k] for k in ("name", "source", "kind", "query", "rows", "columns", "bytes", "created_at",
+                                   "expires_at", "stale")} for c in engine().catalog()]
+
+    @app.get("/api/catalog/{name}/preview")
+    def catalog_preview(name: str, limit: int = Query(100, ge=1, le=1000)) -> dict:
+        rec = engine().catalog_entry(name)
+        if rec is None:
+            raise HTTPException(404, "no such cached table")
+        try:
+            table, _ = engine().run(f'SELECT * FROM cache."{name}" LIMIT {int(limit)}')
+        except EngineError as e:
+            raise HTTPException(400, str(e)) from None
+        cols = table.column_names
+        rows = [[jsonable(v) for v in r] for r in zip(*[c.to_pylist() for c in table.columns])] if cols else []
+        return {"columns": cols, "rows": rows, "total_rows": rec["rows"]}
+
+    @app.delete("/api/catalog/{name}")
+    def catalog_delete(name: str) -> dict:
+        if not engine().drop(name):
+            raise HTTPException(404, "no such cached table")
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ workspace files
+    def _path(rel: str, must_exist: bool = True) -> Path:
+        try:
+            return config.in_workspace(rel or "", must_exist=must_exist)
+        except PermissionError as e:
+            raise HTTPException(400, str(e)) from None
+        except FileNotFoundError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.get("/api/files")
+    def files_list(path: str = "") -> dict:
+        p = _path(path)
+        if not p.is_dir():
+            raise HTTPException(400, "not a folder")
+        entries = [_file_entry(c) for c in p.iterdir() if not c.name.startswith(".")]
+        entries.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+        return {"path": config.rel(p) if p != config.WORKSPACE else "", "entries": entries}
+
+    @app.get("/api/files/raw")
+    def files_raw(path: str, download: int = 0):
+        p = _path(path)
+        if not p.is_file():
+            raise HTTPException(400, "not a file")
+        media = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
+        if download:
+            return FileResponse(p, media_type=media, filename=p.name)
+        return FileResponse(p, media_type=media, headers={"Content-Disposition": f'inline; filename="{p.name}"',
+                                                          "Cache-Control": "no-cache"})
+
+    @app.get("/api/files/preview")
+    def files_preview(path: str, limit: int = Query(200, ge=1, le=2000), sheet: str | None = None) -> dict:
+        p = _path(path)
+        if not p.is_file():
+            raise HTTPException(400, "not a file")
+        ext = p.suffix.lower()
+        if ext in TABLE_EXT:
+            try:
+                return _preview_table(p, limit, sheet)
+            except Exception as e:
+                if ext not in TEXT_EXT:
+                    return {"kind": "binary", "bytes": p.stat().st_size, "error": str(e).splitlines()[0][:300]}
+        if ext in TEXT_EXT or p.stat().st_size < 200_000:
+            raw = p.read_bytes()[:400_000]
+            if b"\x00" not in raw[:4000]:
+                return {"kind": "text", "text": raw.decode("utf-8", "replace"), "language": TEXT_EXT.get(ext, "text"),
+                        "truncated": p.stat().st_size > 400_000}
+        return {"kind": "binary", "bytes": p.stat().st_size}
+
+    @app.post("/api/files/upload")
+    async def files_upload(file: list[UploadFile] = File(...), dir: str = Form("data")) -> dict:
+        target = _path(dir, must_exist=False)
+        target.mkdir(parents=True, exist_ok=True)
+        saved = []
+        for f in file:
+            name = Path(f.filename or "upload").name
+            if not name or name.startswith("."):
+                continue
+            dest = _path(f"{config.rel(target)}/{name}" if target != config.WORKSPACE else name, must_exist=False)
+            with open(dest, "wb") as out:
+                shutil.copyfileobj(f.file, out)
+            saved.append(config.rel(dest))
+        return {"ok": True, "saved": saved}
+
+    @app.delete("/api/files")
+    def files_delete(path: str) -> dict:
+        p = _path(path)
+        if p == config.WORKSPACE or p.parent == config.WORKSPACE and p.name in config.WORKSPACE_DIRS:
+            raise HTTPException(400, "this folder is part of the workspace layout")
+        shutil.rmtree(p) if p.is_dir() else p.unlink()
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ approvals and settings
+    @app.get("/api/approvals")
+    def approvals_list(all: bool = False) -> list[dict]:
+        from .approvals import approvals
+        return approvals().list(pending_only=not all)
+
+    @app.post("/api/approvals/{aid}")
+    def approval_decide(aid: str, body: DecisionBody) -> dict:
+        from .approvals import approvals
+        try:
+            rec = approvals().decide(aid, body.decision)
+        except KeyError:
+            raise HTTPException(404, "no such approval") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True, "state": rec["state"]}
+
+    @app.get("/api/grants")
+    def grants_list() -> list[dict]:
+        """What the user has allowed and can take back."""
+        from .approvals import approvals
+        return approvals().grants()
+
+    @app.delete("/api/grants")
+    def grant_revoke(kind: str = Query(...), key: str = Query(...)) -> dict:
+        from .approvals import approvals
+        approvals().revoke(kind, key)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ schedules
+    def _schedule_public(s: dict) -> dict:
+        from . import schedules
+        return {**{k: s.get(k) for k in ("id", "name", "prompt", "at", "days", "channel", "to", "attach", "memory", "state", "enabled",
+                                         "created_by", "created_at", "next_run", "last_run")},
+                "when": schedules.describe_when(s), "runs": (s.get("runs") or [])[:10]}
+
+    @app.get("/api/schedules")
+    def schedules_list() -> dict:
+        from . import schedules
+        return {"schedules": [_schedule_public(s) for s in schedules.all_()], "channels": schedules.channels()}
+
+    @app.post("/api/schedules")
+    def schedule_create(body: dict) -> dict:
+        from . import schedules
+        try:
+            rec = schedules.create(str(body.get("name") or ""), str(body.get("prompt") or ""), str(body.get("at") or ""),
+                                   body.get("days") or "daily", channel=body.get("channel") or None, to=body.get("to") or None,
+                                   by="user", memory=body.get("memory") or "facts", attach=body.get("attach") or None)
+        except schedules.ScheduleError as e:
+            raise HTTPException(400, str(e) + (f" ({e.hint})" if e.hint else "")) from None
+        return _schedule_public(rec)
+
+    @app.put("/api/schedules/{sid}")
+    def schedule_update(sid: str, body: dict) -> dict:
+        from . import schedules
+        try:
+            return _schedule_public(schedules.update(sid, **{k: body.get(k) for k in ("name", "prompt", "at", "days", "channel", "to",
+                                                                                      "attach", "memory", "enabled")}))
+        except KeyError:
+            raise HTTPException(404, "no such schedule") from None
+        except schedules.ScheduleError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/schedules/{sid}")
+    def schedule_delete(sid: str) -> dict:
+        from . import schedules
+        if not schedules.delete(sid):
+            raise HTTPException(404, "no such schedule")
+        return {"ok": True}
+
+    @app.post("/api/schedules/{sid}/run")
+    def schedule_run(sid: str) -> dict:
+        """Run it now (in the background); the run shows up as a chat and in the schedule's history."""
+        import threading
+
+        from . import schedules
+        if schedules.get(sid) is None:
+            raise HTTPException(404, "no such schedule")
+        threading.Thread(target=schedules.run, args=(sid, "run now"), kwargs={"wait_s": 600}, daemon=True, name=f"schedule-{sid}").start()
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ decisions
+    @app.get("/api/decisions")
+    def decisions_list() -> list[dict]:
+        from . import decisions
+        out = []
+        for n in decisions.names():
+            s = decisions.status(n)
+            d = s["decision"]
+            out.append({"name": n, "mode": d["mode"], "question": d["question"]["instructions"], "answers": decisions._labels(d["question"]),
+                        "teacher": d["teacher"], "recorded": s["examples"], "counts": d["counts"], "model": d.get("model"),
+                        "shadow_agreement": s["shadow_agreement"], "blockers": s["blockers"], "ready": s["ready"],
+                        "gates": d["gates"], "demoted": d.get("demoted")})
+        return out
+
+    @app.get("/api/decisions/{name}/report")
+    def decision_report(name: str) -> dict:
+        from . import decisions
+        p = decisions._dir(name) / "report.md"
+        if not decisions.NAME.match(name) or not p.exists():
+            raise HTTPException(404, "no report yet: the decision has not been trained")
+        return {"markdown": p.read_text(encoding="utf-8")}
+
+    @app.post("/api/decisions/{name}/{action}")
+    def decision_action(name: str, action: str) -> dict:
+        """train | live | shadow | record: the user's own switches (no approval step: this is the user)."""
+        from . import decisions
+        try:
+            if action == "train":
+                return {"ok": True, "model": decisions.train(name)}
+            if action == "live":
+                s = decisions.status(name)
+                if not s["ready"] and s["decision"]["mode"] != "live":
+                    raise HTTPException(400, "not ready: " + "; ".join(s["blockers"] or ["it is not in shadow mode"]))
+                d = s["decision"]
+                d["mode"] = "live"
+                decisions.save(d)
+                return {"ok": True, "mode": "live"}
+            if action in ("shadow", "record"):
+                return {"ok": True, "mode": decisions.demote(name, action)["mode"]}
+        except decisions.DecisionError as e:
+            raise HTTPException(400, str(e)) from None
+        raise HTTPException(404, "unknown action")
+
+    @app.get("/api/sessions/{sid}/plan")
+    def session_plan(sid: str) -> dict:
+        from . import plans
+        _session(sid)
+        return plans.load(sid) or {"goal": None, "steps": []}
+
+    @app.post("/api/processes/{pgid}/stop")
+    def process_stop(pgid: int) -> dict:
+        """End one running command of the current turn (the turn itself goes on)."""
+        return {"ok": runtime().kill_process(pgid)}
+
+    @app.get("/api/settings")
+    def settings_get() -> dict:
+        return config.settings()
+
+    @app.put("/api/settings")
+    def settings_put(patch: dict) -> dict:
+        try:
+            return config.save_settings(patch)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    # ------------------------------------------------------------------ the built UI
+    dist = config.ROOT / "ui" / "dist"
+
+    @app.get("/{full_path:path}")
+    def spa(full_path: str):
+        if full_path.startswith("api/"):
+            raise HTTPException(404, "not found")
+        if dist.is_dir():
+            f = (dist / full_path).resolve()
+            if full_path and f.is_file() and dist in f.parents:
+                return FileResponse(f)
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
+        return JSONResponse({"detail": "the UI has not been built yet: cd ui && npm install && npm run build"}, status_code=503)
+
+    return app

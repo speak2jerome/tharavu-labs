@@ -1,0 +1,739 @@
+"""The runtime: the model server, the sandbox, and conversation turns.
+
+Start-up asks LLMDyno how to launch the selected profile and harness (llmdyno_bridge), starts llama-server with
+exactly those arguments, brings up the sandbox, and tails the transcript that LLMDyno's proxy writes. A turn is one
+`docker exec` of the harness's command in the agent container; what the model does during it arrives through the
+transcript and is turned into the UI's events (docs/api.md §3).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import httpx
+
+from . import config, context, guides, llmdyno_bridge, redact, sandbox
+from .sessions import store
+from .watchdog import Watch
+
+SID = "__SID__"
+ARTIFACT_KINDS = {
+    "image": {".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp"},
+    "table": {".csv", ".tsv", ".parquet", ".xlsx", ".xlsm", ".json", ".jsonl"},
+    "deck": {".pptx"}, "pdf": {".pdf"}, "report": {".md", ".html", ".docx", ".txt"}, "notebook": {".ipynb"},
+}
+SKIP_DIRS = {"cache", ".git", "__pycache__", ".ipynb_checkpoints", "node_modules"}
+MAX_QUEUE = 20                 # messages that may wait for the running turn
+ALIAS_FILES = {"qwen-code": "QWEN.md", "crush": "CRUSH.md"}
+
+
+def artifact_kind(path: Path) -> str:
+    ext = path.suffix.lower()
+    return next((k for k, exts in ARTIFACT_KINDS.items() if ext in exts), "file")
+
+
+class RuntimeNotReady(RuntimeError):
+    pass
+
+
+class Busy(RuntimeError):
+    pass
+
+
+class Turn:
+    """One user message and everything the agent does in response."""
+
+    def __init__(self, rt: "Runtime", sid: str, number: int, text: str):
+        self.rt, self.sid, self.number, self.text = rt, sid, number, text
+        self.started = time.time()
+        self.stop_requested = threading.Event()
+        self.main_conv: str | None = None
+        self.msgs: dict[int, str] = {}
+        self.msg_conv: dict[int, str] = {}
+        self.results_seen: set[str] = set()
+        self.calls_seen: set[str] = set()
+        self.call_names: dict[str, str] = {}
+        self.block_ids: dict[tuple, str] = {}
+        self.stats = {"requests": 0, "tool_calls": 0, "output_tokens": 0, "context_tokens": 0,
+                      "context_limit": rt.context_limit()}
+        self.last_text = ""
+        self.proc: subprocess.Popen | None = None
+        self.call_args: dict[str, str] = {}             # tool call id -> its arguments as streamed
+        self.watch = Watch(config.settings(), config.SANDBOX_HOME / sid / ".turn" / "pid")
+        self.stop_reason: str | None = None
+
+    def emit(self, type_: str, **fields) -> None:
+        store().append(self.sid, type_, **fields)
+
+    # ------------------------------------------------------------------ transcript -> events
+    def on_transcript(self, rec: dict) -> None:
+        ev, seq = rec.get("ev"), rec.get("seq")
+        self.watch.activity()
+        if ev == "request":
+            conv = rec.get("conv") or "?"
+            info = self.rt.conv_info.get(conv)
+            if info is None or rec.get("new_conv"):
+                info = {"aux": not rec.get("tools"), "sys": hashlib.sha1((rec.get("system") or "").encode()).hexdigest()[:12]}
+                self.rt.conv_info[conv] = info
+            if not info["aux"]:
+                if self.main_conv is None:
+                    self.main_conv = conv
+                elif conv != self.main_conv and info["sys"] == self.rt.conv_info.get(self.main_conv, {}).get("sys"):
+                    # same system prompt under a new conversation key: the harness rewrote its history (compaction)
+                    self.main_conv = conv
+                    self.emit("notice", turn=self.number, level="info",
+                              text="The harness compacted the conversation to free up context.")
+            if rec.get("reset") and not info["aux"]:
+                self.emit("notice", turn=self.number, level="info", text="Earlier messages were condensed to free up context.")
+            for m in rec.get("new") or []:
+                for b in m.get("blocks") or []:
+                    if b.get("type") == "tool_result" and b.get("id") and b["id"] not in self.results_seen \
+                            and b["id"] in self.calls_seen:
+                        self.results_seen.add(b["id"])
+                        text = b.get("text") or ""
+                        self.emit("tool_result", turn=self.number, id=b["id"], name=b.get("name") or self.call_names.get(b["id"]),
+                                  text=redact.scrub_text(text), is_error=bool(b.get("is_error")))
+                        self.watch.on_tool_result(b["id"], text, bool(b.get("is_error")))
+            msg = f"t{self.number}m{seq}"
+            self.msgs[seq], self.msg_conv[seq] = msg, conv
+            if not info["aux"]:
+                self.stats["requests"] += 1
+            self.emit("message_start", turn=self.number, msg=msg, conv=conv, aux=info["aux"],
+                      main=(conv == self.main_conv))
+            return
+        msg = self.msgs.get(seq)
+        if msg is None:
+            return
+        if ev == "block_start":
+            if rec.get("type") == "tool_call":
+                if rec.get("id"):
+                    self.calls_seen.add(rec["id"])
+                    self.block_ids[(seq, str(rec.get("index")))] = rec["id"]
+                    if rec.get("name"):
+                        self.call_names[rec["id"]] = rec["name"]
+                if not self.rt.conv_info.get(self.msg_conv.get(seq, ""), {}).get("aux"):
+                    self.stats["tool_calls"] += 1
+            self.emit("block_start", msg=msg, index=str(rec.get("index")), kind=rec.get("type"),
+                      **{k: rec[k] for k in ("name", "id") if rec.get(k)})
+        elif ev == "block_meta":
+            call_id = self.block_ids.get((seq, str(rec.get("index"))))
+            if call_id and rec.get("name"):
+                self.call_names[call_id] = rec["name"]
+            self.emit("block_meta", msg=msg, index=str(rec.get("index")), name=rec.get("name"))
+        elif ev == "delta":
+            call_id = self.block_ids.get((seq, str(rec.get("index"))))
+            if call_id:
+                self.call_args[call_id] = self.call_args.get(call_id, "") + (rec.get("text") or "")
+            self.emit("block_delta", msg=msg, index=str(rec.get("index")), text=rec.get("text") or "")
+        elif ev == "response":
+            usage, timings = rec.get("usage") or {}, rec.get("timings") or {}
+            conv = self.msg_conv.get(seq)
+            is_aux = self.rt.conv_info.get(conv or "", {}).get("aux")
+            for b in rec.get("blocks") or []:                 # ids can arrive only with the complete block
+                if b.get("type") == "tool_call" and b.get("id"):
+                    self.calls_seen.add(b["id"])
+                    if b.get("name"):
+                        self.call_names[b["id"]] = b["name"]
+                    if not is_aux:
+                        raw = self.call_args.pop(b["id"], "") or b.get("text") or \
+                            (json.dumps(b["input"]) if isinstance(b.get("input"), (dict, list)) else "")
+                        self.watch.on_tool_call(b["id"], self.call_names.get(b["id"]) or "tool", command_text(raw))
+            if not self.rt.conv_info.get(conv or "", {}).get("aux"):
+                self.stats["output_tokens"] += int(usage.get("output") or 0)
+            if conv == self.main_conv and usage:
+                self.stats["context_tokens"] = int(usage.get("input") or 0) + int(usage.get("output") or 0)
+                text = "".join(b.get("text", "") for b in rec.get("blocks") or [] if b.get("type") == "text").strip()
+                if text:
+                    self.last_text = text
+            speed = {"decode_tps": _round(timings.get("predicted_per_second")),
+                     "prompt_tps": _round(timings.get("prompt_per_second")),
+                     "ttft_s": rec.get("ttft_s"), "wall_s": rec.get("wall_s")}
+            if speed["decode_tps"]:
+                self.rt.last_decode_tps = speed["decode_tps"]
+            fields = {"msg": msg, "finish": rec.get("finish"), "speed": speed,
+                      "usage": {k: int(usage.get(k) or 0) for k in ("input", "cached", "output")}}
+            if (rec.get("status") or 200) >= 400:
+                fields["error"] = redact.scrub_text(str(rec.get("error") or f"model server answered HTTP {rec.get('status')}"))[:600]
+            self.emit("message_end", **fields)
+        elif ev == "error":
+            self.emit("notice", turn=self.number, level="error", text=redact.scrub_text(str(rec.get("text")))[:600])
+
+
+def command_text(args_json: str) -> str:
+    """A tool call's arguments as the command a person would recognise: the shell command, else the file path,
+    else the raw arguments."""
+    try:
+        a = json.loads(args_json or "{}")
+    except ValueError:
+        return args_json or ""
+    if isinstance(a, dict):
+        for k in ("command", "cmd", "script"):
+            if isinstance(a.get(k), str):
+                return a[k]
+        for k in ("path", "file_path", "filePath"):
+            if isinstance(a.get(k), str):
+                return a[k]
+    return json.dumps(a, ensure_ascii=False)[:600]
+
+
+def _round(v, n: int = 1):
+    try:
+        return round(float(v), n)
+    except (TypeError, ValueError):
+        return None
+
+
+def _die_with_me(proc: subprocess.Popen):
+    """Put a child process in a Windows job that is closed when this process ends, however it ends. Without it, a
+    Studio that is killed (window closed, crash) would leave the model server running with the GPU's memory.
+    Returns the job handle, which must be kept: closing it is what ends the child. None where it is not possible."""
+    try:
+        import win32api
+        import win32con
+        import win32job
+        job = win32job.CreateJobObject(None, "")
+        info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
+        info["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
+        handle = win32api.OpenProcess(win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, proc.pid)
+        win32job.AssignProcessToJobObject(job, handle)
+        win32api.CloseHandle(handle)
+        return job
+    except Exception:  # not Windows, or the process is already in a job that forbids nesting: carry on without
+        return None
+
+
+class Runtime:
+    def __init__(self):
+        self.state, self.detail = "stopped", ""
+        self.desc: dict | None = None
+        self.llama: subprocess.Popen | None = None
+        self._llama_job = None                 # keeps the model server tied to this process (see _die_with_me)
+        self.after_turn: list = []             # callables (sid, turn number, status), run when a turn has ended
+        self.vision = False                    # the model server was started with its vision projector
+        self.llama_external = False
+        self.turn: Turn | None = None
+        self.queue: list[dict] = []            # messages waiting for the running turn to end (D-035), oldest first
+        self.conv_info: dict[str, dict] = {}
+        self.last_decode_tps: float | None = None
+        self._lock = threading.RLock()
+        self._tail_stop = threading.Event()
+        self._tailer: threading.Thread | None = None
+        self._gpu: tuple[float, dict | None] = (0.0, None)
+
+    # ------------------------------------------------------------------ helpers
+    def _set(self, state: str, detail: str = "") -> None:
+        self.state, self.detail = state, detail
+
+    def context_limit(self) -> int:
+        return int(((self.desc or {}).get("profile") or {}).get("ctx") or 0)
+
+    @property
+    def proxy_logs(self) -> Path:
+        return config.STATE / "runtime" / "proxy"
+
+    def llm_upstream(self) -> str:
+        """Where the LLM proxy forwards to. Tests point this at a scripted stand-in for the model."""
+        override = os.environ.get("LOCALDA_LLM_UPSTREAM")
+        if override:
+            return override
+        return f"http://host.docker.internal:{self.desc['server']['port']}"
+
+    # ------------------------------------------------------------------ lifecycle
+    def start_async(self) -> None:
+        with self._lock:
+            if self.state in ("starting", "running", "stopping"):
+                return
+            self._set("starting", "preparing")
+        threading.Thread(target=self._start, daemon=True, name="runtime-start").start()
+
+    def _start(self) -> None:
+        try:
+            s = config.settings()
+            if not s.get("profile") or not s.get("harness"):
+                raise RuntimeNotReady("no model and harness are selected yet (run scripts/select_runtime.py)")
+            self._set("starting", "reading the launch settings from LLMDyno")
+            self.desc = llmdyno_bridge.ask("describe", {"profile": s["profile"], "harness": s["harness"],
+                                                        "session_id": SID, "proxy": sandbox.LLM_PROXY})
+            if not sandbox.docker_version():
+                raise RuntimeNotReady("Docker is not running: start Docker Desktop, then start the runtime again")
+            image = self._ensure_image()
+            if not os.environ.get("LOCALDA_LLM_UPSTREAM"):
+                self._start_llama()
+            self._set("starting", "starting the sandbox")
+            sandbox.ensure_network()
+            proxy_dir = llmdyno_bridge.paths()["proxy_dir"]
+            sandbox.start_proxy(sandbox.LLM_PROXY, self.llm_upstream(), self.proxy_logs, proxy_dir, transcript=True)
+            sandbox.start_proxy(sandbox.EDGE, f"http://host.docker.internal:{config.AGENT_PORT}", self.proxy_logs,
+                                proxy_dir, transcript=False)
+            sandbox.start_agent(image)
+            self.write_agent_files()
+            self._start_tailer()
+            self._set("running", "")
+        except Exception as e:  # start-up has many moving parts; whatever fails is shown in the UI
+            self._set("error", redact.scrub_text(f"{type(e).__name__}: {e}")[:800])
+
+    def _ensure_image(self) -> str:
+        h = self.desc["harness"]
+        tag = f"localda-agent:{h['id']}-{h['version']}"
+        if sandbox.image_exists(tag):
+            return tag
+        if not sandbox.image_exists(h["image"]):
+            raise RuntimeNotReady(f"LLMDyno's harness image {h['image']} is missing: run `llmdyno setup`")
+        self._set("starting", f"building the sandbox image for {h['name']} (a few minutes, once)")
+        r = sandbox.sh(["docker", "build", "-f", str(config.ROOT / "docker" / "agent" / "Dockerfile"),
+                        "--build-arg", f"BASE={h['image']}", "-t", tag, str(config.ROOT)], timeout=1800)
+        if r.returncode != 0:
+            raise RuntimeNotReady("building the sandbox image failed: " + (r.stderr or r.stdout).strip()[-500:])
+        return tag
+
+    def _llama_health(self) -> bool:
+        try:
+            r = httpx.get(f"http://127.0.0.1:{self.desc['server']['port']}/health", timeout=3)
+            return r.status_code == 200 and r.json().get("status") == "ok"
+        except (httpx.HTTPError, ValueError):
+            return False
+
+    def projector(self) -> Path | None:
+        """The vision projector that belongs to the selected model, when it has been downloaded next to it
+        (scripts/get_vision_projector.py)."""
+        try:
+            folder = Path(self.desc["profile"]["model_path"]).parent
+        except (KeyError, TypeError):
+            return None
+        return next((folder / n for n in ("mmproj-F16.gguf", "mmproj-BF16.gguf") if (folder / n).exists()), None)
+
+    def _server_args(self) -> list[str]:
+        """LLMDyno's launch arguments for the profile, plus what this application adds on top (D-024, D-029):
+        a ceiling on thinking per response, and the model's own vision projector kept on the CPU so that reading
+        an image costs no VRAM."""
+        args = list(self.desc["server"]["args"])
+        s = config.settings()
+        try:
+            budget = int(s.get("thinking_budget_tokens"))
+        except (TypeError, ValueError):
+            budget = -1
+        if budget >= 0 and "--reasoning-budget" not in args:
+            args += ["--reasoning-budget", str(budget), "--reasoning-budget-message",
+                     "Thinking budget used up. Decide now and act."]
+        proj = self.projector() if s.get("vision") != "off" else None
+        self.vision = proj is not None
+        if proj is not None:
+            args = [a for a in args if a != "--no-mmproj"] + ["--mmproj", str(proj), "--no-mmproj-offload"]
+        return args
+
+    def _start_llama(self) -> None:
+        srv, port = self.desc["server"], self.desc["server"]["port"]
+        want = Path(self.desc["profile"]["model_path"]).name
+        if self._llama_health():
+            try:
+                loaded = Path(httpx.get(f"http://127.0.0.1:{port}/props", timeout=5).json().get("model_path", "")).name
+            except (httpx.HTTPError, ValueError):
+                loaded = ""
+            if loaded == want:
+                self.llama_external = True                    # already serving the right model: use it, do not own it
+                return
+            raise RuntimeNotReady(f"another model server is already running on port {port} "
+                                  f"({loaded or 'unknown model'}): is an LLMDyno benchmark in progress?")
+        log = config.STATE / "logs" / "llama-server.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        logf = open(log, "a", encoding="utf-8", errors="replace")
+        args = self._server_args()
+        logf.write(f"\n==== {time.ctime()} {' '.join(args)}\n")
+        logf.flush()
+        self.llama = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, creationflags=sandbox.NOWIN)
+        self._llama_job = _die_with_me(self.llama)
+        self.llama_external = False
+        t0 = time.time()
+        while time.time() - t0 < 900:
+            if self.llama.poll() is not None:
+                tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:]
+                raise RuntimeNotReady("the model server exited while loading: " + " | ".join(tail)[-600:])
+            if self._llama_health():
+                return
+            self._set("starting", f"loading the model ({int(time.time() - t0)} s)")
+            time.sleep(1.0)
+        raise RuntimeNotReady("the model server did not become ready within 15 minutes")
+
+    def stop(self) -> None:
+        with self._lock:
+            if self.state == "stopped":
+                return
+            self._set("stopping", "")
+            self.queue.clear()                 # nothing waits for a runtime that is going away
+        if self.turn is not None:
+            self.stop_turn(self.turn.sid)
+        self._tail_stop.set()
+        try:
+            sandbox.stop_all()
+        finally:
+            proc, self.llama = self.llama, None
+            if proc and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(30)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            self._set("stopped", "")
+
+    def write_agent_files(self, sid: str | None = None) -> None:
+        """The agent's standing instructions. Harnesses read AGENTS.md from the working directory on every turn.
+        Besides the routing guide it carries what makes a chat start informed: the user's standing notes, the map
+        of the data sources, and whatever this chat is set to remember (guides.standing)."""
+        text = ("<!-- Generated by Tharavu Labs before every turn from da_server/guides.py. Edits here are overwritten; "
+                "put your own standing notes in notes/README.md. -->\n\n" + guides.standing(sid))
+        names = ["AGENTS.md"] + ([ALIAS_FILES[self.desc["harness"]["id"]]] if self.desc and self.desc["harness"]["id"] in ALIAS_FILES else [])
+        for name in names:
+            target = config.WORKSPACE / name
+            try:
+                same = target.read_bytes() == text.encode("utf-8")
+            except OSError:
+                same = False
+            if not same:              # unchanged text is left alone: rewriting it would only cost the prompt cache
+                target.write_text(text, encoding="utf-8", newline="\n")
+
+    # ------------------------------------------------------------------ transcript tailer
+    def _start_tailer(self) -> None:
+        self._tail_stop = threading.Event()
+        self._tailer = threading.Thread(target=self._tail, args=(self._tail_stop,), daemon=True, name="transcript-tail")
+        self._tailer.start()
+
+    def _tail(self, stop: threading.Event) -> None:
+        path = self.proxy_logs / "llm_transcript.jsonl"
+        pos = path.stat().st_size if path.exists() else 0
+        buf = b""
+        while not stop.is_set():
+            try:
+                size = path.stat().st_size if path.exists() else 0
+                if size < pos:
+                    pos, buf = 0, b""
+                if size > pos:
+                    with open(path, "rb") as f:
+                        f.seek(pos)
+                        chunk = f.read()
+                    pos += len(chunk)
+                    buf += chunk
+                    *lines, buf = buf.split(b"\n")
+                    for line in lines:
+                        if not line.strip():
+                            continue
+                        try:
+                            rec = json.loads(line)
+                        except ValueError:
+                            continue
+                        turn = self.turn
+                        if turn is not None:
+                            try:
+                                turn.on_transcript(rec)
+                            except Exception as e:  # a malformed record must not stop the stream
+                                print(f"[runtime] transcript record skipped: {type(e).__name__}: {e}", flush=True)
+                else:
+                    time.sleep(0.04)
+            except OSError:
+                time.sleep(0.2)
+
+    # ------------------------------------------------------------------ turns
+    def send(self, sid: str, text: str) -> int:
+        with self._lock:
+            if self.state != "running":
+                raise RuntimeNotReady("the runtime is not running")
+            if self.turn is not None:
+                raise Busy("a turn is already running")
+            meta = store().get(sid)
+            number = int(meta["turns"]) + 1
+            turn = Turn(self, sid, number, text)
+            self.turn = turn
+        patch = {"status": "running", "turns": number}
+        if meta.get("auto_title") and number == 1:
+            first = " ".join(text.split())
+            patch.update(title=first[:64] + ("…" if len(first) > 64 else ""), auto_title=False)
+        store().update(sid, **patch)
+        turn.emit("turn_start", turn=number, text=text)
+        threading.Thread(target=self._run_turn, args=(turn,), daemon=True, name=f"turn-{sid}-{number}").start()
+        return number
+
+    # One model on one GPU answers one chat at a time (D-035: a second simultaneous chat would either halve each
+    # chat's context or push the model out of video memory). So a message sent while a turn is running waits.
+    def submit(self, sid: str, text: str) -> dict:
+        """Start the turn now, or queue the message. Returns {"turn": n} or {"queued": id, "position": k}."""
+        with self._lock:
+            if self.state != "running":
+                raise RuntimeNotReady("the runtime is not running")
+            if self.turn is None and not self.queue:
+                return {"turn": self.send(sid, text)}
+            if len(self.queue) >= MAX_QUEUE:
+                raise Busy(f"{MAX_QUEUE} messages are already waiting; let some finish first")
+            store().get(sid)
+            item = {"id": "q_" + secrets.token_hex(4), "session": sid, "text": text, "at": time.time()}
+            self.queue.append(item)
+            return {"queued": item["id"], "position": len(self.queue)}
+
+    def cancel_queued(self, qid: str | None = None, sid: str | None = None) -> int:
+        """Take one waiting message out of the queue, or all of a chat's. Returns how many were removed."""
+        with self._lock:
+            keep = [q for q in self.queue if not ((qid and q["id"] == qid) or (sid and q["session"] == sid))]
+            removed = len(self.queue) - len(keep)
+            self.queue = keep
+        return removed
+
+    def _start_next(self) -> None:
+        """Called when a turn has ended: start the oldest waiting message whose chat still exists."""
+        while True:
+            with self._lock:
+                if self.turn is not None or not self.queue or self.state != "running":
+                    return
+                item = self.queue.pop(0)
+                try:
+                    self.send(item["session"], item["text"])
+                    return
+                except KeyError:                              # its chat was deleted while it waited
+                    continue
+                except (Busy, RuntimeNotReady):               # something else got in first: keep its place
+                    self.queue.insert(0, item)
+                    return
+
+    def _prepare_home(self, sid: str, text: str) -> tuple[str, dict]:
+        h = self.desc["harness"]
+        home_in = f"/sessions/{sid}"
+        host = config.SANDBOX_HOME / sid
+
+        def fit(s: str) -> str:
+            return s.replace(h["home"], home_in).replace(SID, sid)
+
+        for rel, content in h["files"].items():
+            f = host / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(fit(content), encoding="utf-8", newline="\n")
+        turn_dir = host / ".turn"
+        turn_dir.mkdir(parents=True, exist_ok=True)
+        (turn_dir / "prompt.txt").write_text(text, encoding="utf-8", newline="\n")
+        first = not (turn_dir / "started").exists()
+        cmd = fit(h["command_first"] if first else h["command_continue"])
+        script = ("#!/bin/bash\n"
+                  'export PROMPT="$(cat "$HOME/.turn/prompt.txt")"\n'
+                  "cd /workspace\n"
+                  'echo $$ > "$HOME/.turn/pid"\n'
+                  f"exec {cmd}\n")
+        (turn_dir / "run.sh").write_text(script, encoding="utf-8", newline="\n")
+        env = {"HOME": home_in, **{k: fit(str(v)) for k, v in (h.get("env") or {}).items()}}
+        return home_in, env
+
+    def _run_turn(self, turn: Turn) -> None:
+        sid, status, error = turn.sid, "done", None
+        out_dir = store().folder / sid
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path, err_path = out_dir / f"turn_{turn.number}.out.log", out_dir / f"turn_{turn.number}.err.log"
+        try:
+            context.begin(sid, turn.number, turn.watch)
+            from . import plans
+            plans.clear_if_finished(sid)
+            self._size(turn)
+            self.write_agent_files(sid)       # picks up edits to notes/README.md and restores a deleted AGENTS.md
+            home_in, env = self._prepare_home(sid, turn.text)
+            with open(out_path, "wb") as out, open(err_path, "wb") as err:
+                # setsid gives the harness its own process group, so Stop can signal the whole tree. --wait is
+                # essential: without it setsid forks and returns at once, and `docker exec` would report the turn
+                # finished while the harness is still working.
+                turn.proc = sandbox.popen_in_agent(["setsid", "--wait", "bash", f"{home_in}/.turn/run.sh"], env, out, err)
+                last_tick = 0.0
+                while turn.proc.poll() is None:
+                    if time.time() - last_tick >= 1.0:        # the brakes: limits, loops, stuck tools (watchdog.py)
+                        last_tick = time.time()
+                        self._watch(turn)
+                    if turn.stop_requested.is_set():
+                        self._kill_turn(home_in)
+                        try:
+                            turn.proc.wait(15)
+                        except subprocess.TimeoutExpired:
+                            self._kill_turn(home_in, hard=True)
+                            turn.proc.wait(10)
+                        break
+                    time.sleep(0.15)
+            code = turn.proc.returncode
+            time.sleep(0.6)                                   # let the tailer drain the last transcript lines
+            if turn.stop_requested.is_set():
+                status = "stopped"
+                if turn.stop_reason:
+                    error = f"Stopped by the watchdog: {turn.stop_reason}."
+            elif turn.stats["requests"] == 0:
+                status, error = "error", self._failure_text(out_path, err_path, code) or \
+                    "the agent exited without contacting the model"
+            elif code not in (0, None) and not turn.last_text:
+                status, error = "error", self._failure_text(out_path, err_path, code)
+            if turn.stats["requests"]:
+                (config.SANDBOX_HOME / sid / ".turn" / "started").write_text(str(time.time()), encoding="utf-8")
+        except Exception as e:
+            status, error = "error", f"{type(e).__name__}: {e}"
+        finally:
+            for a in self._artifacts(turn.started):
+                turn.emit("artifact", turn=turn.number, **a)
+            fields = {"turn": turn.number, "status": status, "wall_s": round(time.time() - turn.started, 1),
+                      "stats": turn.stats}
+            if error:
+                fields["error"] = redact.scrub_text(error)[:1200]
+            turn.emit("turn_end", **fields)
+            store().update(sid, status="error" if status == "error" else "idle",
+                           last_text=(turn.last_text or store().get(sid).get("last_text") or "")[:240])
+            context.end()
+            self.turn = None
+            for hook in list(self.after_turn):                # memory summaries and the like; never fatal
+                try:
+                    hook(sid, turn.number, status)
+                except Exception as e:
+                    print(f"[runtime] after-turn hook failed: {type(e).__name__}: {e}", flush=True)
+            self._start_next()                                # whoever has been waiting goes next
+
+    def _size(self, turn: Turn) -> None:
+        """Size the request before work starts (one token from the model, or a small trained model once that
+        decision has gone live) and fit the turn's soft limits to it."""
+        if not config.settings().get("size_requests", True):
+            return
+        try:
+            from . import decisions
+            s = decisions.size_request(turn.text)
+        except Exception as e:
+            print(f"[runtime] request sizing failed: {type(e).__name__}: {e}", flush=True)
+            return
+        if s:
+            turn.watch.resize(s["size"], s["confidence"])
+            turn.emit("sized", turn=turn.number, size=s["size"], confidence=s["confidence"], by=s["by"])
+
+    def _watch(self, turn: Turn) -> None:
+        """One tick of the turn's brakes: pass on what the watchdog decided."""
+        w = turn.watch
+        try:
+            reason = w.tick(sandbox.processes)
+        except Exception as e:                                # the brakes must never be what breaks a turn
+            print(f"[runtime] watchdog tick failed: {type(e).__name__}: {e}", flush=True)
+            return
+        for level, text in w.take_notices():
+            turn.emit("notice", turn=turn.number, level=level, text=text)
+        for t in w.take_kills():
+            sandbox.kill_group(t["pgid"])
+        if reason and not turn.stop_requested.is_set():
+            turn.stop_reason = reason
+            turn.emit("notice", turn=turn.number, level="error", text=f"The turn is being stopped: {reason}.")
+            turn.stop_requested.set()
+
+    def kill_process(self, pgid: int) -> bool:
+        """End one running tool call (the Studio's stop button next to a process)."""
+        turn = self.turn
+        if turn is None or not any(p["pgid"] == pgid for p in turn.watch.procs):
+            return False
+        turn.emit("notice", turn=turn.number, level="warn", text="A running command was ended from the Studio.")
+        return sandbox.kill_group(pgid)
+
+    def _kill_turn(self, home_in: str, hard: bool = False) -> None:
+        """Stop everything the turn started. Harnesses run tools in process groups of their own, so signalling the
+        harness's group is not enough. The container runs one turn at a time and its PID 1 is just `sleep
+        infinity`, so `kill -- -1` (every process except PID 1 and the caller) is exactly the turn."""
+        sig = "KILL" if hard else "TERM"
+        sandbox.exec_in_agent(["bash", "-c", f"kill -s {sig} -- -1 2>/dev/null; sleep 1.5; kill -s KILL -- -1 2>/dev/null; true"],
+                              timeout=20)
+
+    @staticmethod
+    def _failure_text(out_path: Path, err_path: Path, code) -> str:
+        tail = ""
+        for p in (err_path, out_path):
+            try:
+                lines = [ln for ln in p.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+            except OSError:
+                lines = []
+            if lines:
+                tail = " | ".join(lines[-6:])[-900:]
+                break
+        return f"the agent exited with code {code}" + (f": {tail}" if tail else "")
+
+    def stop_turn(self, sid: str) -> bool:
+        turn = self.turn
+        if turn is None or turn.sid != sid:
+            return False
+        turn.stop_requested.set()
+        return True
+
+    def _artifacts(self, since: float) -> list[dict]:
+        found = []
+        for root, dirs, files in os.walk(config.WORKSPACE):
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+            for name in files:
+                p = Path(root) / name
+                if name.startswith(".") or name in ("AGENTS.md", "QWEN.md", "CRUSH.md"):
+                    continue
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                if st.st_mtime >= since - 1 and st.st_size > 0:
+                    found.append((st.st_mtime, {"path": config.rel(p), "kind": artifact_kind(p), "bytes": st.st_size}))
+        found.sort(key=lambda x: x[0])
+        return [a for _, a in found[-40:]]
+
+    # ------------------------------------------------------------------ status
+    def gpu(self) -> dict | None:
+        now = time.time()
+        if now - self._gpu[0] < 2.5:
+            return self._gpu[1]
+        info = None
+        try:
+            r = sandbox.sh(["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu",
+                            "--format=csv,noheader,nounits"], timeout=5)
+            if r.returncode == 0 and r.stdout.strip():
+                name, used, total, util = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+                info = {"name": name, "vram_used_mib": int(float(used)), "vram_total_mib": int(float(total)),
+                        "util_pct": int(float(util))}
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            info = None
+        self._gpu = (now, info)
+        return info
+
+    def status(self) -> dict:
+        s = config.settings()
+        d = self.desc or {}
+        prof, harness = d.get("profile") or {}, d.get("harness") or {}
+        llama_up = bool(d) and (bool(os.environ.get("LOCALDA_LLM_UPSTREAM")) or self._llama_health()) \
+            if self.state == "running" else False
+        box = sandbox.status() if self.state in ("running", "starting", "error") else {}
+        docker = sandbox.docker_version() if self.state != "running" else "running"
+        services = [
+            {"id": "docker", "label": "Docker", "state": "up" if docker else "down", "detail": docker or "not running"},
+            {"id": "llama", "label": "Model server", "state": "up" if llama_up else ("starting" if self.state == "starting" else "down"),
+             "detail": f"127.0.0.1:{(d.get('server') or {}).get('port', '')}" if d else ""},
+            {"id": "sandbox", "label": "Agent sandbox",
+             "state": "up" if box.get(sandbox.AGENT) == "running" else ("starting" if self.state == "starting" else "down"),
+             "detail": "offline network, workspace only" if box.get(sandbox.AGENT) == "running" else ""},
+        ]
+        return {
+            "ready": self.state == "running", "runtime": self.state, "runtime_detail": self.detail,
+            "model": {"name": f"{prof.get('model', '')}".strip() or None, "profile": prof.get("name") or s.get("profile"),
+                      "ctx": prof.get("ctx"), "loaded": llama_up, "decode_tps": self.last_decode_tps},
+            "harness": {"id": harness.get("id") or s.get("harness"), "name": harness.get("name"),
+                        "version": harness.get("version")},
+            "services": services, "gpu": self.gpu(), "workspace": config.WORKSPACE.as_posix(),
+            "busy_session": self.turn.sid if self.turn else None,
+            # messages waiting their turn, oldest first
+            "queue": [{"id": q["id"], "session": q["session"], "text": q["text"][:400], "at": q["at"]} for q in list(self.queue)],
+            # the running turn's clock, its tool processes and whether the watchdog is winding it down
+            "turn": self.turn.watch.snapshot() if self.turn else None,
+            "vision": self.vision,
+        }
+
+
+_runtime: Runtime | None = None
+
+
+def runtime() -> Runtime:
+    global _runtime
+    if _runtime is None:
+        _runtime = Runtime()
+        try:                                             # a finished turn is remembered (memory.py)
+            from . import memory
+            _runtime.after_turn.append(memory.on_turn_end)
+        except Exception as e:
+            print(f"[runtime] memory is not available: {type(e).__name__}: {e}", flush=True)
+    return _runtime

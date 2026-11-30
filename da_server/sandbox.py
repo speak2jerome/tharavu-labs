@@ -1,0 +1,193 @@
+"""Docker plumbing for the agent's sandbox.
+
+    localda-internal   an --internal Docker network: no internet, no route to the host or to the databases
+    localda-llm        LLMDyno's logging proxy -> llama-server on the host (records the transcript)
+    localda-edge       the same proxy script, pass-through -> the agent API on the host
+    localda-agent      the harness + Python + `da`; only the workspace and its own home are mounted
+
+The two proxy containers sit on both the default bridge (to reach the host) and the internal network; the agent
+container sits on the internal network only. This mirrors how LLMDyno runs its benchmarks.
+"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+from . import config
+
+PREFIX = os.environ.get("LOCALDA_PREFIX", "localda")      # tests use their own prefix, so they never touch a live runtime
+NET = f"{PREFIX}-internal"
+LLM_PROXY = f"{PREFIX}-llm"
+EDGE = f"{PREFIX}-edge"
+AGENT = f"{PREFIX}-agent"
+PROXY_IMAGE = "llmdyno-sandbox:1"
+PROXY_PORT = 8081
+NOWIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+REAPER = ("import os, time\n"
+          "while True:\n"
+          "    try:\n"
+          "        os.waitpid(-1, 0)\n"
+          "    except ChildProcessError:\n"
+          "        time.sleep(1)\n")
+
+
+class SandboxError(RuntimeError):
+    pass
+
+
+def sh(args: list[str], timeout: float = 120, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          creationflags=NOWIN, **kw)
+
+
+def host_path(p: Path | str) -> str:
+    return str(Path(p).resolve()).replace("\\", "/")
+
+
+def docker_version() -> str | None:
+    try:
+        r = sh(["docker", "version", "--format", "{{.Server.Version}}"], timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def image_exists(image: str) -> bool:
+    return sh(["docker", "image", "inspect", image], timeout=30).returncode == 0
+
+
+def container_state(name: str) -> str:
+    """'running', 'exited', … or 'absent'."""
+    r = sh(["docker", "inspect", "-f", "{{.State.Status}}", name], timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else "absent"
+
+
+def remove(name: str) -> None:
+    sh(["docker", "rm", "-f", name], timeout=60)
+
+
+def ensure_network() -> None:
+    if sh(["docker", "network", "inspect", NET], timeout=20).returncode != 0:
+        r = sh(["docker", "network", "create", "--internal", NET])
+        if r.returncode != 0 and "already exists" not in r.stderr:
+            raise SandboxError(f"could not create the sandbox network: {r.stderr.strip()}")
+
+
+def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transcript: bool) -> None:
+    """Start LLMDyno's proxy script in a container reachable as `name:8081` on the internal network."""
+    remove(name)
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    tag = "llm" if transcript else "edge"
+    env = {"UPSTREAM": upstream, "API_STYLE": "openai-chat", "PORT": str(PROXY_PORT),
+           "PROXY_LOG": f"/logs/{tag}_requests.jsonl", "TRANSCRIPT": f"/logs/{tag}_transcript.jsonl",
+           "COMPAT_LOCAL": "1" if transcript else "0", "INJECT_STREAM_USAGE": "1" if transcript else "0",
+           "PROXY_IDLE_TIMEOUT": "3600", "LEDGERS": "[]"}
+    args = ["docker", "run", "-d", "--name", name, "--memory", "512m", "--restart", "no",
+            "-v", f"{host_path(logs_dir)}:/logs", "-v", f"{host_path(proxy_dir)}:/app:ro",
+            "--label", "org.localda.role=proxy"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    args += [PROXY_IMAGE, "python", "/app/llm_proxy.py"]
+    r = sh(args)
+    if r.returncode != 0:
+        raise SandboxError(f"proxy {name} failed to start: {r.stderr.strip()[-400:]}")
+    r = sh(["docker", "network", "connect", "--alias", name, NET, name])
+    if r.returncode != 0:
+        remove(name)
+        raise SandboxError(f"could not attach {name} to the sandbox network: {r.stderr.strip()}")
+    for _ in range(60):
+        if container_state(name) != "running":
+            raise SandboxError(f"proxy {name} exited: {sh(['docker', 'logs', name]).stdout[-400:]}")
+        if "proxy :" in sh(["docker", "logs", name]).stdout:
+            return
+        time.sleep(0.25)
+
+
+def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, cpus: int = 12) -> None:
+    """Start the long-lived agent container. A turn is a `docker exec` into it."""
+    remove(AGENT)
+    home = config.SANDBOX_HOME
+    home.mkdir(parents=True, exist_ok=True)
+    env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), **(extra_env or {})}
+    args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", f"{memory_gb}g",
+            "--cpus", str(cpus), "--pids-limit", "4096", "--label", "org.localda.role=agent",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "-v", f"{host_path(config.WORKSPACE)}:/workspace", "-v", f"{host_path(home)}:/sessions",
+            "-v", f"{host_path(config.ROOT / 'da_client')}:/opt/da:ro", "-w", "/workspace"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    # PID 1 is a reaper that does nothing else. Stopping a turn kills every other process in the container
+    # (`kill -- -1`); their orphans are re-parented to PID 1, and something has to collect them or they pile up
+    # as zombies against the PID limit. PID 1 itself is exempt from signals sent inside its namespace.
+    args += [image, "python3", "-c", REAPER]
+    r = sh(args)
+    if r.returncode != 0:
+        raise SandboxError(f"the agent sandbox failed to start: {r.stderr.strip()[-400:]}")
+
+
+def exec_in_agent(command: list[str], env: dict | None = None, timeout: float = 60) -> subprocess.CompletedProcess:
+    args = ["docker", "exec"]
+    for k, v in (env or {}).items():
+        args += ["-e", f"{k}={v}"]
+    return sh(args + [AGENT, *command], timeout=timeout)
+
+
+def popen_in_agent(command: list[str], env: dict, stdout, stderr) -> subprocess.Popen:
+    args = ["docker", "exec"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    return subprocess.Popen(args + [AGENT, *command], stdout=stdout, stderr=stderr, stdin=subprocess.DEVNULL,
+                            creationflags=NOWIN)
+
+
+def processes() -> list[dict]:
+    """What is running in the sandbox right now: [{pid, ppid, pgid, seconds, cpu, mem_mb, command}], PID 1 (the
+    reaper) and the listing itself left out. Empty when the sandbox is not up."""
+    try:
+        r = exec_in_agent(["ps", "-eo", "pid=,ppid=,pgid=,etimes=,pcpu=,rss=,args="], timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if r.returncode != 0:
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        parts = line.split(None, 6)
+        if len(parts) < 7:
+            continue
+        try:
+            pid, ppid, pgid, secs = int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
+            cpu, rss = float(parts[4]), int(parts[5])
+        except ValueError:
+            continue
+        cmd = parts[6].strip()
+        if pid == 1 or cmd.startswith("ps -eo"):
+            continue
+        out.append({"pid": pid, "ppid": ppid, "pgid": pgid, "seconds": secs, "cpu": cpu, "mem_mb": rss // 1024,
+                    "command": cmd})
+    return out
+
+
+def kill_group(pgid: int, hard: bool = False) -> bool:
+    """End one process group in the sandbox (a tool call and everything it started), not the whole turn."""
+    if pgid <= 1:
+        return False
+    sig = "KILL" if hard else "TERM"
+    r = exec_in_agent(["bash", "-c", f"kill -s {sig} -- -{int(pgid)} 2>/dev/null; sleep 2; kill -s KILL -- -{int(pgid)} 2>/dev/null; true"],
+                      timeout=20)
+    return r.returncode == 0
+
+
+def stop_all() -> None:
+    for name in (AGENT, LLM_PROXY, EDGE):
+        remove(name)
+
+
+def status() -> dict:
+    return {name: container_state(name) for name in (AGENT, LLM_PROXY, EDGE)}
+
+
+def describe() -> str:
+    return json.dumps(status())

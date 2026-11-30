@@ -1,0 +1,175 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic tokens: components use bg-surface / text-fg / border-line, never raw colours, so both themes stay in step. */
+:root {
+  --bg: #faf9f7;
+  --surface: #ffffff;
+  --sunken: #f3f1ed;
+  --raised: #ffffff;
+  --line: #e4e0d9;
+  --line-strong: #cfc9bf;
+  --fg: #1f1d1a;
+  --muted: #655f57;
+  --faint: #8f897f;
+  --accent: #b9571f;
+  --accent-soft: #f6e6da;
+  --accent-fg: #ffffff;
+  --ok: #2b7a4b;
+  --ok-soft: #e3f2e9;
+  --warn: #9a6614;
+  --warn-soft: #f7ecd4;
+  --err: #b93a2b;
+  --err-soft: #fbe6e2;
+  --info: #2c6aa3;
+  --info-soft: #e3eef8;
+  --code: #f5f3ef;
+  --hl-keyword: #a8432a;
+  --hl-string: #2b7a4b;
+  --hl-number: #2c6aa3;
+  --hl-comment: #8f897f;
+  --hl-func: #7a4fa3;
+  --hl-attr: #8a6a12;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #191817;
+  --surface: #201f1d;
+  --sunken: #141312;
+  --raised: #282624;
+  --line: #33302c;
+  --line-strong: #4a4640;
+  --fg: #ebe8e2;
+  --muted: #a8a299;
+  --faint: #7a756c;
+  --accent: #e8a15c;
+  --accent-soft: #3a2a1b;
+  --accent-fg: #1a1410;
+  --ok: #67c08a;
+  --ok-soft: #1c2e24;
+  --warn: #e0b25a;
+  --warn-soft: #33290f;
+  --err: #f08878;
+  --err-soft: #3a1d19;
+  --info: #7fb3e3;
+  --info-soft: #17283a;
+  --code: #141312;
+  --hl-keyword: #f0997b;
+  --hl-string: #8fd0a6;
+  --hl-number: #8fbfe8;
+  --hl-comment: #7a756c;
+  --hl-func: #c5a3e6;
+  --hl-attr: #e0c275;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-err: var(--err);
+  --color-err-soft: var(--err-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-code: var(--code);
+  --font-sans: ui-sans-serif, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, "SF Mono", Menlo, monospace;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* in the base layer, so a field that shows focus with its border can switch the ring off (outline-none) */
+@layer base { :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; } }::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* Markdown written by the agent */
+.md { font-size: 14.5px; line-height: 1.65; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p { margin: 0.6em 0; }
+.md h1, .md h2, .md h3, .md h4 { font-weight: 650; line-height: 1.3; margin: 1.15em 0 0.45em; letter-spacing: -0.01em; }
+.md h1 { font-size: 1.35em; }
+.md h2 { font-size: 1.2em; }
+.md h3 { font-size: 1.07em; }
+.md h4 { font-size: 1em; }
+.md ul, .md ol { margin: 0.5em 0; padding-left: 1.4em; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li { margin: 0.2em 0; }
+.md li > p { margin: 0.2em 0; }
+.md a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.md strong { font-weight: 650; }
+.md blockquote { margin: 0.8em 0; padding: 0.55em 0.9em; border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: 6px; background: var(--sunken); color: var(--fg); font-size: 0.95em; }
+.md blockquote > :first-child { margin-top: 0; }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md blockquote.callout-warn { border-left-color: var(--warn); background: var(--warn-soft); }
+.md blockquote.callout-accent { border-left-color: var(--accent); background: var(--accent-soft); }
+/* an answer leads with its finding: the first paragraph carries more weight than the rest */
+.md-answer > p:first-child { font-size: 16px; line-height: 1.6; color: var(--fg); }
+.md-answer h2 { font-size: 1.12em; margin-top: 1.5em; padding-bottom: 0.3em; border-bottom: 1px solid var(--line); }
+.md-answer h3 { font-size: 1em; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 650; }
+.md .table-block { position: relative; margin: 0.9em 0; }
+.md .table-block .table-wrap { margin: 0; }
+.md .table-copy { position: absolute; right: 6px; top: -11px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; font-size: 11px; font-weight: 500;
+  color: var(--muted); background: var(--raised); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.md .table-copy:hover { color: var(--fg); border-color: var(--accent); }
+.md td.num, .md th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.md tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
+.md tbody tr:hover td { background: var(--accent-soft); }
+.md td:first-child { font-weight: 500; }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 1.1em 0; }
+.md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 0.08em 0.32em; }
+.md pre { margin: 0.7em 0; }
+.md pre code { background: none; border: 0; padding: 0; font-size: 12.5px; }
+.md .table-wrap { margin: 0.8em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.md table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.md th { text-align: left; font-weight: 600; background: var(--sunken); color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.md td { padding: 5px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.md tr:last-child td { border-bottom: 0; }
+.md td[align="right"], .md th[align="right"] { text-align: right; }
+.md img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+
+/* highlight.js tokens */
+.hljs-keyword, .hljs-selector-tag, .hljs-built_in, .hljs-type, .hljs-operator { color: var(--hl-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition { color: var(--hl-string); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: var(--hl-number); }
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); font-style: italic; }
+.hljs-title, .hljs-function, .hljs-section, .hljs-name { color: var(--hl-func); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-property, .hljs-params { color: var(--hl-attr); }
+.hljs-deletion { color: var(--err); }
+
+@keyframes caret { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
+.caret::after { content: "▍"; margin-left: 1px; color: var(--accent); animation: caret 1s steps(1) infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.shimmer {
+  background: linear-gradient(90deg, var(--muted) 35%, var(--fg) 50%, var(--muted) 65%);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 2.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .caret::after, .shimmer { animation: none; } .shimmer { color: var(--muted); background: none; } }

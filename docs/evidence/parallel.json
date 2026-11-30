@@ -1,0 +1,108 @@
+{
+ "at": "2026-11-30 01:23",
+ "results": [
+  {
+   "label": "A_one_slot_64k",
+   "parallel": 1,
+   "ctx_total": 65536,
+   "ctx_per_chat": 65536,
+   "vram_before_mib": 1724,
+   "vram_total_mib": 16303,
+   "load_s": 4.6,
+   "vram_loaded_mib": 14521,
+   "shared_loaded_mib": 184.0,
+   "alone": {
+    "tokens": 300,
+    "decode_tps": 64.5,
+    "prompt_tps": 60.8,
+    "wall_s": 4.7
+   },
+   "two_queued": [
+    {
+     "tokens": 300,
+     "decode_tps": 64.6,
+     "prompt_tps": 508.5,
+     "wall_s": 9.6
+    },
+    {
+     "tokens": 300,
+     "decode_tps": 63.9,
+     "prompt_tps": 506.0,
+     "wall_s": 4.8
+    }
+   ],
+   "two_queued_wall_s": 9.6,
+   "vram_after_mib": 14623
+  },
+  {
+   "label": "B_two_slots_32k_each",
+   "parallel": 2,
+   "ctx_total": 65536,
+   "ctx_per_chat": 32768,
+   "vram_before_mib": 1615,
+   "vram_total_mib": 16303,
+   "load_s": 4.5,
+   "vram_loaded_mib": 14419,
+   "shared_loaded_mib": 152.0,
+   "alone": {
+    "tokens": 300,
+    "decode_tps": 65.4,
+    "prompt_tps": 59.1,
+    "wall_s": 4.7
+   },
+   "vram_two_running_mib": 14715,
+   "shared_two_running_mib": 152.0,
+   "two_at_once": [
+    {
+     "tokens": 300,
+     "decode_tps": 57.9,
+     "prompt_tps": 34.8,
+     "wall_s": 5.3
+    },
+    {
+     "tokens": 300,
+     "decode_tps": 58.5,
+     "prompt_tps": 330.7,
+     "wall_s": 5.3
+    }
+   ],
+   "two_at_once_wall_s": 5.4,
+   "vram_after_mib": 14708
+  },
+  {
+   "label": "C_two_slots_64k_each",
+   "parallel": 2,
+   "ctx_total": 131072,
+   "ctx_per_chat": 65536,
+   "vram_before_mib": 1603,
+   "vram_total_mib": 16303,
+   "load_s": 6.6,
+   "vram_loaded_mib": 15788,
+   "shared_loaded_mib": 376.0,
+   "alone": {
+    "tokens": 300,
+    "decode_tps": 58.5,
+    "prompt_tps": 57.5,
+    "wall_s": 5.2
+   },
+   "vram_two_running_mib": 15796,
+   "shared_two_running_mib": 630.0,
+   "two_at_once": [
+    {
+     "tokens": 300,
+     "decode_tps": 51.5,
+     "prompt_tps": 0.6,
+     "wall_s": 13.0
+    },
+    {
+     "tokens": 300,
+     "decode_tps": 52.0,
+     "prompt_tps": 6.9,
+     "wall_s": 13.1
+    }
+   ],
+   "two_at_once_wall_s": 13.1,
+   "vram_after_mib": 15822
+  }
+ ]
+}

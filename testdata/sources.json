@@ -1,0 +1,135 @@
+{
+  "mysql": {
+    "type": "mysql",
+    "params": {
+      "host": "127.0.0.1",
+      "port": 33061,
+      "database": "lending",
+      "user": "da_reader"
+    },
+    "secrets": {
+      "password": "Reader-pass-1"
+    },
+    "admin": {
+      "user": "root",
+      "password": "LocalDA-root-1"
+    },
+    "objects": {
+      "lending.loans": 5000
+    }
+  },
+  "oracle": {
+    "type": "oracle",
+    "params": {
+      "host": "127.0.0.1",
+      "port": 15211,
+      "service_name": "FREEPDB1",
+      "user": "da_reader",
+      "schema": "FIN"
+    },
+    "secrets": {
+      "password": "Reader_pass_1"
+    },
+    "admin": {
+      "user": "system",
+      "password": "LocalDA_root_1"
+    },
+    "objects": {
+      "FIN.FEE_TARGETS": 90,
+      "FIN.PRODUCTS": 4,
+      "FIN.FEE_SCHEDULE": 5,
+      "FIN.BRANCH_COSTS": 1080
+    }
+  },
+  "mongodb": {
+    "type": "mongodb",
+    "params": {
+      "host": "127.0.0.1",
+      "port": 27017,
+      "database": "digital",
+      "user": "da_reader",
+      "auth_source": "admin"
+    },
+    "secrets": {
+      "password": "Reader-pass-1"
+    },
+    "admin": {
+      "user": "root",
+      "password": "LocalDA-root-1"
+    },
+    "objects": {
+      "digital.app_events": 60000
+    }
+  },
+  "files": {
+    "type": "workspace-files",
+    "folder": "workspace/data",
+    "objects": {
+      "branch_master.csv": 66,
+      "regional_plan.csv": 5,
+      "customers_nested.json": 5000,
+      "product_master.xlsx": {
+        "Products": 4,
+        "FeeSchedule": 5
+      },
+      "fee_waiver_policy.docx": "document",
+      "branch_operations_memo.pdf": "document"
+    }
+  },
+  "sqlserver": {
+    "type": "sqlserver",
+    "params": {
+      "host": "127.0.0.1",
+      "port": 14331,
+      "database": "meridian",
+      "user": "da_reader"
+    },
+    "secrets": {
+      "password": "Reader-pass-1"
+    },
+    "admin": {
+      "user": "sa",
+      "password": "LocalDA-root-1"
+    },
+    "objects": {
+      "core.transactions": 300276,
+      "core.accounts": 7583
+    }
+  },
+  "postgres": {
+    "type": "postgres",
+    "params": {
+      "host": "127.0.0.1",
+      "port": 54321,
+      "database": "crm",
+      "user": "da_reader",
+      "schema": "crm",
+      "sslmode": "prefer"
+    },
+    "secrets": {
+      "password": "Reader-pass-1"
+    },
+    "admin": {
+      "user": "postgres",
+      "password": "LocalDA-root-1"
+    },
+    "objects": {
+      "crm.customers": 5000,
+      "crm.complaints": 1500
+    }
+  },
+  "cassandra": {
+    "type": "cassandra",
+    "params": {
+      "hosts": "127.0.0.1",
+      "port": 9042,
+      "keyspace": "telemetry"
+    },
+    "secrets": {},
+    "admin": {},
+    "objects": {
+      "telemetry.branch_footfall": 83673
+    },
+    "note": "the test container runs without authentication (the image's default)"
+  }
+}

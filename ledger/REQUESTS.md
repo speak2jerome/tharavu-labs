@@ -1,0 +1,138 @@
+# Requests
+
+Every request from the user, verbatim. Status: `open` · `in progress` · `done` · `superseded`.
+
+---
+
+## R-001 · 2026-11-29 · Build a local AI data-analytics agent — in progress
+
+> I want to setup a local ai agent to do data analytics for me through powerbi vscode MCP, pip install pbidriver and sandboxed python and SQLite. The agent should be able to choose the right tools for the right job. Use LLMdyno for choosing the right agent and harness for my system specs
+>
+> Here is what I want it to:
+>
+> 1. Create powerbi dashboards in powerbi desktop using powerbi vscode mcp and pbidriver
+> 2. Connect to multiple data sources - mysql, postgrest, sqlserver, oracledb, casandra, mongodb, excel, csv, json and all the different structured and unstructured one and test them, agents should not able to see the creds and their store encrypted keys
+> 3. For the analytics engine the agents can either use powerbi desktop or duckdb to interconnect between multiple dbs, for example joining a powerbi table with a csv branch master and a transaction table in sql server
+> 4. For visualization it can use seaborn, matplotlib, or even powerbi desktop's visuals and capture it using pbidriver
+> 5. The ultimate idea is to have a proper workflow of a data analyst using powerbi, sql, sqlite (local caching), duckdb for analytics engine, python for complex data analysis and data science work and mish and mash of all these tools locally
+> 6. Last but not the least it should be able to make good ppt presentations and output as pptx or pdf.
+> 7. Most importantly, a good UI and UX just like claude code where I should be able to see exactly what the agent is going, its thinking, its code output - exactly like claude code
+>
+> Plan and build thoroughly  and test it for complex DA use cases before flagging completed
+>
+> Let me know in case of any clarification
+
+Requirements derived from R-001 (tracked in [PLAN.md](PLAN.md)):
+
+| # | Requirement | Where it is met |
+|---|---|---|
+| R-001.0 | Model and harness chosen with LLMDyno for this machine | [MODEL_SELECTION.md](MODEL_SELECTION.md) |
+| R-001.1 | Build Power BI dashboards in Power BI Desktop via the Power BI Modeling MCP + pbidriver | `da pbi …`, `da model …` |
+| R-001.2 | Connect to and test MySQL, PostgreSQL / PostgREST, SQL Server, Oracle, Cassandra, MongoDB, Excel, CSV, JSON, other structured and unstructured sources; credentials encrypted and never visible to the agent | vault + connectors |
+| R-001.3 | Cross-source analytics in DuckDB or Power BI (e.g. Power BI table ⋈ CSV branch master ⋈ SQL Server transactions) | engine |
+| R-001.4 | Visualisation with seaborn / matplotlib, or Power BI visuals captured by pbidriver | sandbox + `da pbi shot` |
+| R-001.5 | A real analyst workflow mixing Power BI, SQL, SQLite (local cache), DuckDB, Python | agent guide + tools |
+| R-001.6 | Good presentations as `.pptx` and `.pdf` | deck builder |
+| R-001.7 | Claude Code-like UI: see what the agent does, its thinking, its code and output | Studio UI |
+| R-001.8 | Tested on complex DA use cases before being called complete | [TESTS.md](TESTS.md) |
+
+## R-002 · 2026-11-29 · Disk space freed; keep ledgers — in progress (standing)
+
+> Made some space for you in disk - also have a proper ledgers and plans (.mds) for all the requests, plans, changes, decisions and everything
+
+Action: this `ledger/` folder. H: went from 6.6 GB to 19.0 GB free. Standing instruction — the ledgers are kept current for the life of the project.
+
+## R-003 · 2026-11-29 · Docker Desktop failed to start (screenshot) — done
+
+The user sent a screenshot of Docker Desktop's "An unexpected error occurred" dialog:
+
+> starting services: initializing Inference manager: listening on unix://C:/Users/ADMIN/AppData/Local/Docker/run/dockerInference: remove C:/Users/ADMIN/AppData/Local/Docker/run/dockerInference: The file cannot be accessed by the system.
+
+Action: `llmdyno repair-docker` (moves stale sockets aside, restarts Docker). Docker 29.6.1 came up. Nothing was deleted and "Reset to factory defaults" was not used. See [CHANGELOG.md](CHANGELOG.md) and D-003.
+
+## R-004 · 2026-11-29 · Tech stack for the app — done
+
+> Also use fastapi serving the backend and typesript, react, tailwing css for frontend (ui/ux).  Continue
+
+Action: backend is FastAPI; the Studio UI is TypeScript + React + Tailwind CSS (Vite). See D-010.
+
+## R-005 · 2026-11-29 · No delegated agents — done (standing)
+
+> Erm, no agents please
+
+Context: I had just launched three background helper agents (frontend, test databases, deck builder) to build in
+parallel with the backend core. Action: all three stopped within seconds; a check found no files, containers or
+processes left by them. Everything is built in the main session from here on. See D-013.
+
+## R-006 · 2026-11-29 · Second round: thirteen additions after the first real use — in progress
+
+> Continue from where you left off since the usage limit has been reset and do the following as well:
+>
+> 1. Image reading strategy - create a flow to help the qwen model describe an image without much impact on GPU. For example to visually inspect a pdf or an image or a powerbi snapshot from pbidriver. Qwen model currently being used does not support that on its own.
+> 2. Decision models - Check how decision models can be implemented into our workflow. Lookup Pecca and Jev local alternatives
+> 3. Schema and table profile caching - Most DA work are repetative, so comeup with a strategy for schema and table profile caching and their refresh on demand.
+> 4. Memory and persistence - Create a way for the model to remember chats and weather a new session should remember it
+> 5. Task scheduling - For example a report to be sent at 9 am
+> 6. Use internet for searching and reference - create bing/ddgs search for the llm to lookup for docs and references - and a strategy to read them properly without blowing up the context window
+> 7. Collapse by default - thinking, code sandbox and everything should be collapsed by default
+> 8. Add running tasks like in claude code.
+> 9. Supports only .pbip - check the recent chat, a runaway chat and looping happened for ~21 partly because of this
+> 10. Process timeout and status watchers - you dont want a stuck process and the agent waiting on it forever
+> 12. Proper plan and execution - loosing its mind for simple task. A vague prompt should not give a vague output but at the same time overstretch its scope.
+> 13. UI/UX could use a lot of improvement.
+> 14. Analyse the LLM's performance and add more skills and tools that would make it work better as a DE/DA/DS
+>
+> Be thorough
+
+(The list has no item 11.) Tracked as R-006.1 … R-006.14 in [PLAN.md](PLAN.md), Phase 10 onwards. What the "recent
+chat" of item 9 showed is written up in [TESTS.md](TESTS.md) (T-020) and drives several of the items.
+
+| # | Asked for | Where it is met | Decision | Tested |
+|---|---|---|---|---|
+| R-006.1 | Image reading without much impact on the GPU | `da look`: facts → the file's own text → the model's own vision, with its projector on the CPU | D-029 | T-024, UC-14 |
+| R-006.2 | Decision models; Pecca and local alternatives to Jev | typed one-token decisions from the loaded model; record → shadow → live with a small CPU model; a Jev-compatible endpoint optional | D-030 | T-025, UC-15 |
+| R-006.3 | Schema and table-profile caching, refreshed on demand | the knowledge store, `da know`, `da find`, the data map; background measuring | D-026, D-039 | T-022, UC-13 |
+| R-006.4 | Memory across chats, and whether a new chat remembers | facts and chat summaries; per-chat choice of what it starts with and whether it is kept | D-027 | T-022, UC-13 |
+| R-006.5 | Task scheduling, e.g. a report at 9 am | schedules run as chats; e-mail through a channel with an allow-list | D-031 | T-026, UC-15 |
+| R-006.6 | Internet search and reading without blowing up the context | `da web search`, `da web read` through the gateway, ranked passages under a token budget | D-028 | T-023, UC-14 |
+| R-006.7 | Everything collapsed by default | work groups and one-line steps; `ui_expand_details` | D-034 | T-032 |
+| R-006.8 | Running tasks, as in Claude Code | the task dock: task list, clock, running commands with End | D-034 | T-032 |
+| R-006.9 | "Supports only .pbip"; the runaway chat | attach, `.pbix` read-only, approvals for the user's project | D-025 | T-021, UC-12 |
+| R-006.10 | Process timeouts and status watchers | the watchdog and the process watcher | D-024 | T-021, UC-16 |
+| R-006.12 | Proper plan and execution; a vague prompt gets neither a vague answer nor an overstretched one | request sizing, scope rules, `da plan` | D-033 | UC-11 (and its limits: G-17) |
+| R-006.13 | UI/UX improvement | the Studio overhaul | D-034, D-036, D-038 | T-032 |
+| R-006.14 | Analyse the model's performance; more skills and tools | [PERFORMANCE.md](PERFORMANCE.md); seven recipes, `da keys`, `da compare`, SQL helpers | D-032 | T-027, UC-17 |
+
+
+## R-007 · 2026-11-30 · Third round: queue, earlier open items, richer answers, the name, resizable panels, GitHub — in progress
+
+Sent while R-006 was being finished, with a screenshot of the status report from the end of the first round
+(its "Not done" list):
+
+> Great! Once done, Now do the following
+>
+> 1. Check how Multiple chats sessions. If the memory would spill to system RAM, or the tokens/second would reduce a lot, just add a queue system.
+> 2. Previous work status (in the image which you claimed as not done)
+> 3. Give a nicer output. Most of the time it just gives the files as output and a few bullet points. A proper output with the output images embedded with explanation, copyable tables etc, would add a lot of value. The output should be  visually pleasing with proper insights. Also when the output is done give files under something collapsible since lot of files make the chat cluttered
+> 4. Name this platform "Tharavu" with suffix "Labs"
+> 5. Need resizable and collapsible side panels on both sides
+>
+> Once done, Publish to GitHub with the name mentioned above
+
+The "Not done" list in the screenshot (item 2): UC-3 to UC-10 not run; the whole suite not re-run since the last
+changes; `start.cmd` never run and the job-object behaviour not proven by killing the Studio; VRAM headroom with
+Power BI Desktop open next to the model unmeasured; cleanup of `C:\LocalDA\pbi_probe` and the two unused models;
+known gaps (no approval prompt for write mode). Tracked in [PLAN.md](PLAN.md), Phase 11.
+
+A follow-up on 2026-11-30, after a usage limit had interrupted the work:
+
+> The usage limit has been reset, please continue from where you left off. Also ensure everything in the ledger is completed
+
+| # | Asked for | Where it is met | Decision | Tested |
+|---|---|---|---|---|
+| R-007.1 | Check multiple chat sessions; queue if memory would spill or speed would drop a lot | measured (two full-size chats spill); messages queue | D-035 | T-029, T-030, T-032 |
+| R-007.2 | The "not done" list of round one | UC-3 … UC-10 run (T-035); whole suite re-run (T-028, T-036); `start.cmd` and the job object proven (T-031); video memory with Power BI open measured (T-033); `pbi_probe` removed; the two unused models listed for the user to decide (L-1); write-mode approvals still open (G-1) | — | as listed |
+| R-007.3 | A nicer output: charts embedded with explanation, copyable tables, insights; files collapsed | the answer as a short report; **Copy table**; files folded under the answer | D-036 | T-032, UC-17 |
+| R-007.4 | The name: "Tharavu" with the suffix "Labs" | Tharavu Labs in everything a user reads | D-037 | T-032 |
+| R-007.5 | Resizable and collapsible side panels on both sides | drag handles, fold buttons, keyboard | D-038 | T-032 |
+| R-007.6 | Publish to GitHub under that name | repository `tharavu-labs` (private; see L-2) | — | — |

@@ -1,0 +1,569 @@
+{
+ "fee_income_by_region_2026h1": {
+  "North": 1570032.87,
+  "South": 945272.37,
+  "East": 1040861.41,
+  "West": 2590899.17,
+  "Central": 188103.19
+ },
+ "top5_branches_net_deposits_2026h1": [
+  "BR006",
+  "BR039",
+  "BR038",
+  "BR019",
+  "BR025"
+ ],
+ "net_deposits_rank5_vs_rank6_gap_pct": 1.779,
+ "orphan_transactions": {
+  "count": 16516,
+  "total_amount": 2837467243.85
+ },
+ "missed_fee_targets_2026h1": [
+  [
+   "North",
+   "2026-01"
+  ],
+  [
+   "North",
+   "2026-04"
+  ],
+  [
+   "North",
+   "2026-05"
+  ],
+  [
+   "North",
+   "2026-06"
+  ],
+  [
+   "South",
+   "2026-01"
+  ],
+  [
+   "South",
+   "2026-02"
+  ],
+  [
+   "South",
+   "2026-03"
+  ],
+  [
+   "South",
+   "2026-05"
+  ],
+  [
+   "East",
+   "2026-02"
+  ],
+  [
+   "East",
+   "2026-06"
+  ],
+  [
+   "West",
+   "2026-01"
+  ],
+  [
+   "West",
+   "2026-03"
+  ],
+  [
+   "West",
+   "2026-05"
+  ],
+  [
+   "Central",
+   "2026-04"
+  ],
+  [
+   "Central",
+   "2026-05"
+  ],
+  [
+   "Central",
+   "2026-06"
+  ]
+ ],
+ "region_month_fees": [
+  {
+   "region": "North",
+   "month": "2026-01",
+   "fee_income": 229545.43,
+   "target": 238700.0,
+   "variance_pct": -3.84
+  },
+  {
+   "region": "North",
+   "month": "2026-02",
+   "fee_income": 229567.72,
+   "target": 222700.0,
+   "variance_pct": 3.08
+  },
+  {
+   "region": "North",
+   "month": "2026-03",
+   "fee_income": 295217.41,
+   "target": 265700.0,
+   "variance_pct": 11.11
+  },
+  {
+   "region": "North",
+   "month": "2026-04",
+   "fee_income": 251816.91,
+   "target": 272000.0,
+   "variance_pct": -7.42
+  },
+  {
+   "region": "North",
+   "month": "2026-05",
+   "fee_income": 284612.91,
+   "target": 296000.0,
+   "variance_pct": -3.85
+  },
+  {
+   "region": "North",
+   "month": "2026-06",
+   "fee_income": 279272.49,
+   "target": 290400.0,
+   "variance_pct": -3.83
+  },
+  {
+   "region": "South",
+   "month": "2026-01",
+   "fee_income": 150665.77,
+   "target": 162700.0,
+   "variance_pct": -7.4
+  },
+  {
+   "region": "South",
+   "month": "2026-02",
+   "fee_income": 138746.94,
+   "target": 149800.0,
+   "variance_pct": -7.38
+  },
+  {
+   "region": "South",
+   "month": "2026-03",
+   "fee_income": 170379.13,
+   "target": 184000.0,
+   "variance_pct": -7.4
+  },
+  {
+   "region": "South",
+   "month": "2026-04",
+   "fee_income": 144442.42,
+   "target": 140100.0,
+   "variance_pct": 3.1
+  },
+  {
+   "region": "South",
+   "month": "2026-05",
+   "fee_income": 175866.84,
+   "target": 182900.0,
+   "variance_pct": -3.85
+  },
+  {
+   "region": "South",
+   "month": "2026-06",
+   "fee_income": 165171.27,
+   "target": 155300.0,
+   "variance_pct": 6.36
+  },
+  {
+   "region": "East",
+   "month": "2026-01",
+   "fee_income": 206094.88,
+   "target": 185500.0,
+   "variance_pct": 11.1
+  },
+  {
+   "region": "East",
+   "month": "2026-02",
+   "fee_income": 190967.41,
+   "target": 198600.0,
+   "variance_pct": -3.84
+  },
+  {
+   "region": "East",
+   "month": "2026-03",
+   "fee_income": 208583.39,
+   "target": 187700.0,
+   "variance_pct": 11.13
+  },
+  {
+   "region": "East",
+   "month": "2026-04",
+   "fee_income": 163557.06,
+   "target": 147200.0,
+   "variance_pct": 11.11
+  },
+  {
+   "region": "East",
+   "month": "2026-05",
+   "fee_income": 139112.76,
+   "target": 130800.0,
+   "variance_pct": 6.36
+  },
+  {
+   "region": "East",
+   "month": "2026-06",
+   "fee_income": 132545.91,
+   "target": 137800.0,
+   "variance_pct": -3.81
+  },
+  {
+   "region": "West",
+   "month": "2026-01",
+   "fee_income": 410673.32,
+   "target": 443500.0,
+   "variance_pct": -7.4
+  },
+  {
+   "region": "West",
+   "month": "2026-02",
+   "fee_income": 384097.97,
+   "target": 372600.0,
+   "variance_pct": 3.09
+  },
+  {
+   "region": "West",
+   "month": "2026-03",
+   "fee_income": 395187.72,
+   "target": 411000.0,
+   "variance_pct": -3.85
+  },
+  {
+   "region": "West",
+   "month": "2026-04",
+   "fee_income": 439261.63,
+   "target": 395300.0,
+   "variance_pct": 11.12
+  },
+  {
+   "region": "West",
+   "month": "2026-05",
+   "fee_income": 455913.28,
+   "target": 474100.0,
+   "variance_pct": -3.84
+  },
+  {
+   "region": "West",
+   "month": "2026-06",
+   "fee_income": 505765.25,
+   "target": 455200.0,
+   "variance_pct": 11.11
+  },
+  {
+   "region": "Central",
+   "month": "2026-01",
+   "fee_income": 25547.96,
+   "target": 24000.0,
+   "variance_pct": 6.45
+  },
+  {
+   "region": "Central",
+   "month": "2026-02",
+   "fee_income": 34914.66,
+   "target": 31400.0,
+   "variance_pct": 11.19
+  },
+  {
+   "region": "Central",
+   "month": "2026-03",
+   "fee_income": 28451.29,
+   "target": 27600.0,
+   "variance_pct": 3.08
+  },
+  {
+   "region": "Central",
+   "month": "2026-04",
+   "fee_income": 17734.25,
+   "target": 19900.0,
+   "variance_pct": -10.88
+  },
+  {
+   "region": "Central",
+   "month": "2026-05",
+   "fee_income": 39123.61,
+   "target": 40700.0,
+   "variance_pct": -3.87
+  },
+  {
+   "region": "Central",
+   "month": "2026-06",
+   "fee_income": 42331.42,
+   "target": 47400.0,
+   "variance_pct": -10.69
+  }
+ ],
+ "east_fee_income_mom_pct_2026_06": -4.72,
+ "active_customers_by_segment_2026h1": {
+  "Retail": 3423,
+  "HNI": 347,
+  "SME": 815,
+  "Corporate": 195
+ },
+ "withdrawal_anomalies": [
+  [
+   "BR010",
+   "2025-08-14"
+  ],
+  [
+   "BR018",
+   "2025-11-03"
+  ],
+  [
+   "BR029",
+   "2026-05-27"
+  ],
+  [
+   "BR046",
+   "2026-01-21"
+  ],
+  [
+   "BR047",
+   "2026-04-09"
+  ],
+  [
+   "BR049",
+   "2026-03-18"
+  ]
+ ],
+ "planted_anomalies": [
+  [
+   "BR010",
+   "2025-08-14"
+  ],
+  [
+   "BR018",
+   "2025-11-03"
+  ],
+  [
+   "BR029",
+   "2026-05-27"
+  ],
+  [
+   "BR046",
+   "2026-01-21"
+  ],
+  [
+   "BR047",
+   "2026-04-09"
+  ],
+  [
+   "BR049",
+   "2026-03-18"
+  ]
+ ],
+ "max_natural_ratio": 7.0,
+ "min_planted_ratio": 16.67,
+ "digital_share_by_quarter": {
+  "2025Q1": 0.4423,
+  "2025Q2": 0.4847,
+  "2025Q3": 0.5253,
+  "2025Q4": 0.5711,
+  "2026Q1": 0.6128,
+  "2026Q2": 0.6576
+ },
+ "kyc_expired_active_accounts": 212,
+ "n_branches_in_master": 57,
+ "orphan_codes": [
+  "BR035",
+  "BR052",
+  "BR054"
+ ],
+ "n_transactions": 300276,
+ "n_posted": 286739,
+ "definitions": {
+  "cleaned_branch_master": "branch_master.csv with branch_code trimmed and upper-cased, region title-cased, and for each branch_code only the row with the latest updated_on. Branch codes that are missing from it (orphans) are left out of every per-region and per-branch figure.",
+  "posted": "Only transactions with status 'posted' count.",
+  "fee_income": "Sum of amount over posted transactions with txn_type 'fee'.",
+  "fee_income_by_segment_region_2026h1": "fee income in 2026-01..2026-06 by customer segment (transactions -> accounts -> customers) and region (transactions.branch_code -> cleaned branch master). Rounded to 2 decimals.",
+  "loan_default_rate_by_region": "mean of loans.defaulted by region of loans.branch_code in the cleaned branch master; 4 decimals.",
+  "loan_default_rate_by_employment": "mean of loans.defaulted by employment_type; 4 decimals.",
+  "complaints_per_1000_customers_by_region": "complaints whose branch_code is in the cleaned master, counted by region, divided by the number of customers whose home_branch is in that region, times 1000; 2 decimals.",
+  "slowest_complaint_category": "the complaint category with the highest median resolution time in days (resolved complaints only: resolved_at - created_at).",
+  "upi_success_rate_by_app_version": "share of app_events with event 'upi_payment' and success true, by device.app_version; 4 decimals.",
+  "avg_daily_footfall_by_tier_2026h1": "per branch: total visitors in 2026 H1 divided by the number of days with at least one visitor; then the mean of that across the branches of each tier (cleaned master); 1 decimal.",
+  "footfall_vs_branch_txn_correlation": "Pearson correlation, across branches in the cleaned master, between total 2026 H1 visitors and the number of posted transactions with channel 'Branch' in 2026 H1; 3 decimals.",
+  "fee_vs_target_vs_plan_2026h1": "per region: fee income in 2026 H1, the sum of the six monthly targets, the attainment % (fee income / target * 100, 1 decimal) and the regional plan row.",
+  "cost_to_income_by_region_2026h1": "per region: sum of branch costs (staff + rent + other) in 2026 H1 over the branches of the cleaned master, divided by fee income in 2026 H1; 3 decimals."
+ },
+ "fee_income_by_segment_region_2026h1": {
+  "Retail": {
+   "North": 429042.98,
+   "South": 284980.1,
+   "East": 286555.14,
+   "West": 560967.89,
+   "Central": 56736.45
+  },
+  "HNI": {
+   "North": 128717.6,
+   "South": 110861.72,
+   "East": 104609.08,
+   "West": 267803.1,
+   "Central": 13484.26
+  },
+  "SME": {
+   "North": 547637.07,
+   "South": 332308.49,
+   "East": 356801.27,
+   "West": 961109.47,
+   "Central": 49504.75
+  },
+  "Corporate": {
+   "North": 464635.22,
+   "South": 217122.06,
+   "East": 292895.92,
+   "West": 801018.71,
+   "Central": 68377.73
+  }
+ },
+ "loan_default_rate_by_region": {
+  "North": 0.1326,
+  "South": 0.1214,
+  "East": 0.1258,
+  "West": 0.1464,
+  "Central": 0.1125
+ },
+ "loan_default_rate_by_employment": {
+  "Business": 0.1485,
+  "Retired": 0.1396,
+  "Salaried": 0.1131,
+  "Self-Employed": 0.1529
+ },
+ "complaints_per_1000_customers_by_region": {
+  "North": 305.25,
+  "South": 284.56,
+  "East": 325.75,
+  "West": 286.19,
+  "Central": 271.29
+ },
+ "median_resolution_days_by_category": {
+  "ATM": 3.71,
+  "Cards": 5.02,
+  "Fees": 2.93,
+  "Loans": 9.26,
+  "Mobile App": 5.32,
+  "Service": 3.32
+ },
+ "slowest_complaint_category": "Loans",
+ "upi_success_rate_by_app_version": {
+  "5.2.0": 0.9651,
+  "5.3.1": 0.966,
+  "5.4.0": 0.963,
+  "6.0.0": 0.863
+ },
+ "avg_daily_footfall_by_tier_2026h1": {
+  "Metro": 329.8,
+  "Rural": 102.6,
+  "Semi-Urban": 143.9,
+  "Urban": 278.4
+ },
+ "footfall_vs_branch_txn_correlation": 0.911,
+ "fee_vs_target_vs_plan_2026h1": {
+  "North": {
+   "fee_income": 1570032.87,
+   "target": 1585500.0,
+   "attainment_pct": 99.0,
+   "deposit_growth_target_pct": 8.0,
+   "headcount_plan": 310,
+   "new_branches_planned": 2
+  },
+  "South": {
+   "fee_income": 945272.37,
+   "target": 974800.0,
+   "attainment_pct": 97.0,
+   "deposit_growth_target_pct": 11.5,
+   "headcount_plan": 395,
+   "new_branches_planned": 4
+  },
+  "East": {
+   "fee_income": 1040861.41,
+   "target": 987600.0,
+   "attainment_pct": 105.4,
+   "deposit_growth_target_pct": 6.0,
+   "headcount_plan": 220,
+   "new_branches_planned": 0
+  },
+  "West": {
+   "fee_income": 2590899.17,
+   "target": 2551700.0,
+   "attainment_pct": 101.5,
+   "deposit_growth_target_pct": 9.5,
+   "headcount_plan": 380,
+   "new_branches_planned": 3
+  },
+  "Central": {
+   "fee_income": 188103.19,
+   "target": 191000.0,
+   "attainment_pct": 98.5,
+   "deposit_growth_target_pct": 12.0,
+   "headcount_plan": 150,
+   "new_branches_planned": 1
+  }
+ },
+ "cost_to_income_by_region_2026h1": {
+  "North": 106.805,
+  "South": 169.952,
+  "East": 156.991,
+  "West": 50.358,
+  "Central": 288.172
+ },
+ "document_facts": {
+  "fee_waiver_policy.docx": {
+   "segments_with_full_fee_waiver": [
+    "HNI",
+    "Corporate"
+   ],
+   "savings_min_balance": 5000,
+   "current_min_balance": 25000,
+   "atm_free_txns_per_month": 5,
+   "atm_fee_per_txn": 21,
+   "senior_citizen_age": 60,
+   "policy_effective_date": "2026-04-01"
+  },
+  "branch_operations_memo.pdf": {
+   "region_in_decline": "East",
+   "decline_since": "March 2026",
+   "withdrawal_spike_count": 6,
+   "withdrawal_spikes": [
+    [
+     "BR010",
+     "2025-08-14"
+    ],
+    [
+     "BR018",
+     "2025-11-03"
+    ],
+    [
+     "BR029",
+     "2026-05-27"
+    ],
+    [
+     "BR046",
+     "2026-01-21"
+    ],
+    [
+     "BR047",
+     "2026-04-09"
+    ],
+    [
+     "BR049",
+     "2026-03-18"
+    ]
+   ],
+   "branches_missing_from_master": [
+    "BR035",
+    "BR052",
+    "BR054"
+   ],
+   "cash_limit_review_threshold": "10 times the branch's median daily withdrawal count"
+  }
+ },
+ "generated": {
+  "txns": 300000,
+  "seed": 7,
+  "at": "2026-11-29T19:25:48"
+ }
+}
