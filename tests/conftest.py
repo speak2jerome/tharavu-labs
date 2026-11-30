@@ -33,7 +33,8 @@ from da_server import config  # noqa: E402
 
 config.ensure_dirs()
 config.save_settings({"powerbi_modeling_eula_accepted": True,         # the user accepted it for this project (Q-1)
-                      "embedding": "hash"})                           # no model download in the tests (test_library has its own)
+                      "embedding": "hash",                            # no model download in the tests (test_library has its own)
+                      "office": "none"})                              # no Word, Excel or LibreOffice started, except by tests marked `office`
 
 CONNECTION_NAMES = {"sqlserver": "erp", "postgres": "crm", "mysql": "lending", "oracle": "fin",
                     "cassandra": "telemetry", "mongodb": "digital"}
