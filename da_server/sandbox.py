@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import config
+from . import config, hostos
 
 PREFIX = os.environ.get("LOCALDA_PREFIX", "localda")      # tests use their own prefix, so they never touch a live runtime
 NET = f"{PREFIX}-internal"
@@ -25,8 +25,8 @@ EDGE = f"{PREFIX}-edge"
 AGENT = f"{PREFIX}-agent"
 PROXY_IMAGE = "llmdyno-sandbox:1"
 PROXY_PORT = 8081
-NOWIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-IS_LINUX = os.name != "nt" and os.uname().sysname == "Linux"
+NOWIN = hostos.NOWIN
+IS_LINUX = hostos.IS_LINUX
 REAPER = ("import os, time\n"
           "while True:\n"
           "    try:\n"
@@ -58,6 +58,21 @@ def docker_version() -> str | None:
 
 def image_exists(image: str) -> bool:
     return sh(["docker", "image", "inspect", image], timeout=30).returncode == 0
+
+
+def build_agent_image(tag: str, base: str, timeout: float = 1800) -> subprocess.CompletedProcess:
+    """Build the sandbox image from a build context that holds only what the Dockerfile copies: the `da` client.
+    (Never the checkout or site-packages as the context: that would send state, data and other packages to Docker.)"""
+    import shutil
+    import tempfile
+    ctx = Path(tempfile.mkdtemp(prefix="tharavu_build_"))
+    try:
+        (ctx / "da_client").mkdir()
+        shutil.copyfile(config.CLIENT_DIR / "da.py", ctx / "da_client" / "da.py")
+        shutil.copyfile(config.DOCKERFILE, ctx / "Dockerfile")
+        return sh(["docker", "build", "-f", str(ctx / "Dockerfile"), "--build-arg", f"BASE={base}", "-t", tag, str(ctx)], timeout=timeout)
+    finally:
+        shutil.rmtree(ctx, ignore_errors=True)
 
 
 def container_state(name: str) -> str:
@@ -143,12 +158,12 @@ def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, 
     home.mkdir(parents=True, exist_ok=True)
     config.SANDBOX_SHARE.mkdir(parents=True, exist_ok=True)
     workspace = Path(workspace or config.DEFAULT_WORKSPACE)
-    env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), **(extra_env or {})}
+    env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), "TZ": hostos.timezone(), **(extra_env or {})}
     args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", f"{memory_gb}g",
             "--cpus", str(cpus), "--pids-limit", "4096", "--label", "org.localda.role=agent",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
-            "-v", f"{host_path(config.ROOT / 'da_client')}:/opt/da:ro",
+            "-v", f"{host_path(config.CLIENT_DIR)}:/opt/da:ro",
             "-v", f"{host_path(config.SANDBOX_SHARE)}:/opt/da_ext:ro", "-w", "/workspace"]
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]

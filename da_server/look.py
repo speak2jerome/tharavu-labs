@@ -156,8 +156,9 @@ def render_slide(path: Path, slide: int) -> Path:
         try:
             office.pptx_to_images(path, folder, width_px=1600)
         except Exception as e:
-            raise CannotLook(f"the deck could not be rendered ({type(e).__name__}): PowerPoint is needed for that",
-                             "da deck build --pdf, then da look <the pdf> --page N works without PowerPoint being free") from None
+            raise CannotLook(f"the deck could not be drawn: {str(e)[:200] or type(e).__name__}",
+                             "pictures of slides need Microsoft PowerPoint or LibreOffice on the user's computer; without either, "
+                             "check the deck with da deck check and say that it was not looked at") from None
     target = folder / f"slide_{slide:02d}.png"
     if not target.exists():
         raise CannotLook(f"the deck has {len(list(folder.glob('slide_*.png')))} slide(s); there is no slide {slide}")

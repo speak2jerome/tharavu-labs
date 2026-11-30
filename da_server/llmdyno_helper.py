@@ -74,7 +74,12 @@ def describe(req: dict) -> dict:
         if not Path(paths[0]).exists():
             return {"ok": False, "error": f"model file missing: {paths[0]}"}
         port = int(req.get("port") or config.get("llama_port"))
-        args = llamacpp.server_args(paths[0], profiles.launch_params(p), port, "127.0.0.1")
+        try:                                    # the loopback, or with Docker Engine on Linux the bridge's gateway
+            from llmdyno.runner import sandbox as dyno_sandbox
+            host = dyno_sandbox.llama_bind_host() or "127.0.0.1"
+        except Exception:  # noqa: BLE001
+            host = "127.0.0.1"
+        args = llamacpp.server_args(paths[0], profiles.launch_params(p), port, host)
         style = catalog.choose_api(harness, ["openai-chat", "openai-responses"], "openai-chat")
         if not style:
             return {"ok": False, "error": f"{harness.name} cannot talk to llama-server ({harness.apis})"}
@@ -84,7 +89,7 @@ def describe(req: dict) -> dict:
                             session_id=req.get("session_id") or "localda", display_name=prof["name"])
         out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "local", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": model["name"],
                             "quant": model.get("quant"), "model_path": paths[0], "params": p},
-                   server={"args": args, "port": port, "llama_dir": llamacpp.installed().get("dir")},
+                   server={"args": args, "port": port, "host": host, "llama_dir": llamacpp.installed().get("dir")},
                    upstream=f"http://host.docker.internal:{port}", api_style=style, model_name=executor.LOCAL_MODEL_NAME)
     else:
         try:

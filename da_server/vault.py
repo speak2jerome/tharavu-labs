@@ -5,19 +5,32 @@ What is protected, and how
 * Each secret field of a connection (password, token, key) is encrypted with AES-256-GCM under a random master
   key. The additional authenticated data binds a ciphertext to its connection and field, so a ciphertext copied to
   another slot does not decrypt.
-* The master key is wrapped with Windows DPAPI for the current user (CryptProtectData), so the vault files are
-  useless on another machine or under another Windows account.
+* The master key is kept by the operating system, for the signed-in user, so the vault files are useless on another
+  machine or under another account:
+
+  | System | The key is |
+  |---|---|
+  | Windows | wrapped with DPAPI (CryptProtectData) in vault/master.key |
+  | macOS | in the login Keychain |
+  | Linux with a desktop keyring (GNOME Keyring, KWallet) | in the Secret Service keyring |
+  | Linux without one (a server, a container) | in vault/master.key, readable by this user only (mode 0600) |
+
+  The last row is weaker and is said so wherever the vault describes itself (`tharavu doctor`, the Studio): the key
+  lies next to what it protects, so it guards against a copied database file or backup of the sources, not against
+  someone who can read this user's files.
 * Non-secret parameters (host, port, database, user) are stored in plain text: the Studio shows them to the user.
 
 What encryption does not do
 ---------------------------
-DPAPI data can be decrypted by any process running as this Windows user. Encryption protects the vault at rest;
-it is the sandbox that keeps the agent away from it: the agent runs in an offline container that cannot see this
-folder or call DPAPI, and the only API it can reach has no call that returns a secret. See ledger/DECISIONS.md D-006.
+What the operating system keeps for a user, any process running as that user can ask for. Encryption protects the
+vault at rest; it is the sandbox that keeps the agent away from it: the agent runs in an offline container that
+cannot see this folder, the keyring or DPAPI, and the only API it can reach has no call that returns a secret.
+See ledger/DECISIONS.md D-006.
 """
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -27,7 +40,7 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-from . import config
+from . import config, hostos
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RESERVED = {"cache", "files", "store", "main", "memory", "temp", "system", "information_schema", "pg_catalog"}
@@ -48,12 +61,73 @@ def _dpapi_unprotect(blob: bytes) -> bytes:
     return win32crypt.CryptUnprotectData(blob, _ENTROPY, None, None, 0)[1]
 
 
+KEYRING_SERVICE = "Tharavu Labs"
+
+
+def _keyring():
+    """The system's keyring, when there is one that really keeps secrets (not a plain-text or a failing backend)."""
+    if os.environ.get("THARAVU_VAULT_KEY") == "file":
+        return None
+    try:
+        import keyring
+        kr = keyring.get_keyring()
+        name = f"{type(kr).__module__}.{type(kr).__name__}".lower()
+        if float(getattr(kr, "priority", 0) or 0) <= 0 or any(w in name for w in ("fail", "null", "plaintext")):
+            return None
+        return keyring
+    except Exception:  # noqa: BLE001  (not installed, no session bus)
+        return None
+
+
+def _wrap(key: bytes, folder: Path) -> tuple[bytes, str]:
+    """(what to write into master.key, how the key is protected)."""
+    if hostos.IS_WIN:
+        return _dpapi_protect(key), "dpapi"
+    account = "vault-" + hashlib.sha256(str(folder.resolve()).encode("utf-8")).hexdigest()[:16]
+    kr = _keyring()
+    if kr is not None:
+        try:
+            kr.set_password(KEYRING_SERVICE, account, base64.b64encode(key).decode("ascii"))
+            if kr.get_password(KEYRING_SERVICE, account):
+                return json.dumps({"v": 1, "wrap": "keyring", "service": KEYRING_SERVICE, "account": account}).encode("utf-8"), "keyring"
+        except Exception:  # noqa: BLE001  (locked, denied): fall back to the file
+            pass
+    return json.dumps({"v": 1, "wrap": "file", "key": base64.b64encode(key).decode("ascii")}).encode("utf-8"), "file"
+
+
+def _unwrap(blob: bytes) -> tuple[bytes, str]:
+    if blob[:1] == b"{":
+        rec = json.loads(blob.decode("utf-8"))
+        if rec.get("wrap") == "file":
+            return base64.b64decode(rec["key"]), "file"
+        if rec.get("wrap") == "keyring":
+            kr = _keyring()
+            if kr is None:
+                raise VaultError("the vault key is kept in this user's system keyring, which is not available now "
+                                 "(is the keyring unlocked, and is this the session of the user who created the vault?)")
+            value = kr.get_password(rec["service"], rec["account"])
+            if not value:
+                raise VaultError("the vault key is not in this user's keyring: the vault was created by another user or on another machine")
+            return base64.b64decode(value), "keyring"
+        raise VaultError("the vault key file is of a kind this version does not know")
+    if not hostos.IS_WIN:
+        raise VaultError("this vault was created on Windows (its key is wrapped with DPAPI) and cannot be opened on another system: "
+                         "add the connections again here")
+    return _dpapi_unprotect(blob), "dpapi"
+
+
+PROTECTION = {"dpapi": "Windows DPAPI, for this Windows user", "keyring": "the system keyring of this user "
+              + ("(macOS Keychain)" if hostos.IS_MAC else "(Secret Service)"),
+              "file": "a key file only this user can read (no system keyring was found: weaker, see vault.py)"}
+
+
 class Vault:
     def __init__(self, folder: Path | None = None):
         self.folder = Path(folder or config.STATE / "vault")
         self.folder.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self._key: bytes | None = None
+        self.wrap: str | None = None                 # how the master key is protected: dpapi | keyring | file
 
     # ------------------------------------------------------------------ key
     def _master_key(self) -> bytes:
@@ -62,16 +136,34 @@ class Vault:
                 path = self.folder / "master.key"
                 if path.exists():
                     try:
-                        self._key = _dpapi_unprotect(path.read_bytes())
+                        self._key, self.wrap = _unwrap(path.read_bytes())
+                    except VaultError:
+                        raise
                     except Exception as e:  # pywintypes.error: wrong user or machine
-                        raise VaultError("the vault key cannot be unwrapped: it was created by another Windows "
+                        raise VaultError("the vault key cannot be unwrapped: it was created by another "
                                          "user or on another machine") from e
                 else:
-                    self._key = AESGCM.generate_key(256)
+                    key = AESGCM.generate_key(256)
+                    blob, self.wrap = _wrap(key, self.folder)
                     tmp = path.with_suffix(".tmp")
-                    tmp.write_bytes(_dpapi_protect(self._key))
+                    if hostos.IS_WIN:
+                        tmp.write_bytes(blob)
+                    else:                                   # never readable by anyone else, not even for a moment
+                        try:
+                            os.chmod(self.folder, 0o700)
+                        except OSError:
+                            pass
+                        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(fd, "wb") as f:
+                            f.write(blob)
                     tmp.replace(path)
+                    self._key = key
             return self._key
+
+    def protection(self) -> dict:
+        """How the vault's key is protected on this computer: {"wrap", "text", "weak"}."""
+        self._master_key()
+        return {"wrap": self.wrap, "text": PROTECTION.get(self.wrap or "", "unknown"), "weak": self.wrap == "file"}
 
     def _encrypt(self, name: str, field: str, value: str) -> dict:
         nonce = os.urandom(12)
@@ -79,8 +171,9 @@ class Vault:
         return {"n": base64.b64encode(nonce).decode(), "c": base64.b64encode(ct).decode()}
 
     def _decrypt(self, name: str, field: str, blob: dict) -> str:
+        key = self._master_key()                 # says itself why the key cannot be had (another user, a locked keyring)
         try:
-            return AESGCM(self._master_key()).decrypt(
+            return AESGCM(key).decrypt(
                 base64.b64decode(blob["n"]), base64.b64decode(blob["c"]), f"{name}:{field}".encode()).decode("utf-8")
         except Exception as e:
             raise VaultError(f"secret '{field}' of connection '{name}' cannot be decrypted") from e

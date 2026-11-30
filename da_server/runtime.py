@@ -18,7 +18,7 @@ from pathlib import Path
 
 import httpx
 
-from . import config, context, guides, llmdyno_bridge, redact, sandbox
+from . import config, context, guides, hostos, llmdyno_bridge, redact, sandbox
 from .sessions import store
 from .watchdog import Watch
 
@@ -206,32 +206,12 @@ def _round(v, n: int = 1):
         return None
 
 
-def _die_with_me(proc: subprocess.Popen):
-    """Put a child process in a Windows job that is closed when this process ends, however it ends. Without it, a
-    Studio that is killed (window closed, crash) would leave the model server running with the GPU's memory.
-    Returns the job handle, which must be kept: closing it is what ends the child. None where it is not possible."""
-    try:
-        import win32api
-        import win32con
-        import win32job
-        job = win32job.CreateJobObject(None, "")
-        info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
-        info["BasicLimitInformation"]["LimitFlags"] |= win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
-        handle = win32api.OpenProcess(win32con.PROCESS_SET_QUOTA | win32con.PROCESS_TERMINATE, False, proc.pid)
-        win32job.AssignProcessToJobObject(job, handle)
-        win32api.CloseHandle(handle)
-        return job
-    except Exception:  # not Windows, or the process is already in a job that forbids nesting: carry on without
-        return None
-
-
 class Runtime:
     def __init__(self):
         self.state, self.detail = "stopped", ""
         self.desc: dict | None = None
         self.llama: subprocess.Popen | None = None
-        self._llama_job = None                 # keeps the model server tied to this process (see _die_with_me)
+        self._llama_job = None                 # keeps the model server tied to this process (hostos.popen_tied)
         self.after_turn: list = []             # callables (sid, turn number, status), run when a turn has ended
         self.vision = False                    # the model server was started with its vision projector
         self.llama_external = False
@@ -254,6 +234,10 @@ class Runtime:
     # ------------------------------------------------------------------ helpers
     def _set(self, state: str, detail: str = "") -> None:
         self.state, self.detail = state, detail
+
+    def llama_host(self) -> str:
+        """Where the model server listens: the loopback, or with Docker Engine on Linux the Docker bridge's gateway."""
+        return ((self.desc or {}).get("server") or {}).get("host") or "127.0.0.1"
 
     def context_limit(self) -> int:
         return int(((self.desc or {}).get("profile") or {}).get("ctx") or 0)
@@ -372,7 +356,7 @@ class Runtime:
 
     def _llama_model(self) -> str:
         try:
-            return Path(httpx.get(f"http://127.0.0.1:{self.desc['server']['port']}/props", timeout=5).json().get("model_path", "")).name
+            return Path(httpx.get(f"http://{self.llama_host()}:{self.desc['server']['port']}/props", timeout=5).json().get("model_path", "")).name
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
             return ""
 
@@ -435,15 +419,14 @@ class Runtime:
         if not sandbox.image_exists(h["image"]):
             raise RuntimeNotReady(f"LLMDyno's harness image {h['image']} is missing: run `llmdyno setup`")
         self._set("starting", f"building the sandbox image for {h['name']} (a few minutes, once)")
-        r = sandbox.sh(["docker", "build", "-f", str(config.ROOT / "docker" / "agent" / "Dockerfile"),
-                        "--build-arg", f"BASE={h['image']}", "-t", tag, str(config.ROOT)], timeout=1800)
+        r = sandbox.build_agent_image(tag, h["image"])
         if r.returncode != 0:
             raise RuntimeNotReady("building the sandbox image failed: " + (r.stderr or r.stdout).strip()[-500:])
         return tag
 
     def _llama_health(self) -> bool:
         try:
-            r = httpx.get(f"http://127.0.0.1:{self.desc['server']['port']}/health", timeout=3)
+            r = httpx.get(f"http://{self.llama_host()}:{self.desc['server']['port']}/health", timeout=3)
             return r.status_code == 200 and r.json().get("status") == "ok"
         except (httpx.HTTPError, ValueError):
             return False
@@ -481,7 +464,7 @@ class Runtime:
         want = Path(self.desc["profile"]["model_path"]).name
         if self._llama_health():
             try:
-                loaded = Path(httpx.get(f"http://127.0.0.1:{port}/props", timeout=5).json().get("model_path", "")).name
+                loaded = Path(httpx.get(f"http://{self.llama_host()}:{port}/props", timeout=5).json().get("model_path", "")).name
             except (httpx.HTTPError, ValueError):
                 loaded = ""
             if loaded == want:
@@ -495,8 +478,8 @@ class Runtime:
         args = self._server_args()
         logf.write(f"\n==== {time.ctime()} {' '.join(args)}\n")
         logf.flush()
-        self.llama = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, creationflags=sandbox.NOWIN)
-        self._llama_job = _die_with_me(self.llama)
+        # tied to this process: a server that is killed must not leave the model on the GPU (hostos.popen_tied)
+        self.llama, self._llama_job = hostos.popen_tied(args, stdout=logf, stderr=subprocess.STDOUT)
         self.llama_external = False
         self.llama_args = args
         t0 = time.time()
@@ -901,7 +884,7 @@ class Runtime:
             {"id": "llama", "label": "Model" if cloud else "Model server",
              "state": "up" if llama_up else ("starting" if self.state == "starting" else "down"),
              "detail": ((prof.get("provider") or {}).get("name") or "cloud") + " (cloud)" if cloud
-             else (f"127.0.0.1:{(d.get('server') or {}).get('port', '')}" if d else "")},
+             else (f"{self.llama_host()}:{(d.get('server') or {}).get('port', '')}" if d else "")},
             {"id": "sandbox", "label": "Agent sandbox",
              "state": "up" if box.get(sandbox.AGENT) == "running" else ("starting" if self.state == "starting" else "down"),
              "detail": "offline network, workspace only" if box.get(sandbox.AGENT) == "running" else ""},

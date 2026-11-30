@@ -1,4 +1,4 @@
-"""Start Local DA Studio from anywhere:  .venv\\Scripts\\python.exe run.py [--open]"""
+"""Start Tharavu Labs from a checkout:  .venv/Scripts/python.exe run.py [--open]   (installed: `tharavu serve`)"""
 import os
 import sys
 from pathlib import Path

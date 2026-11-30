@@ -1,0 +1,248 @@
+"""What differs between Windows, macOS and Linux (R-011.3): processes tied to the server, the vault's key, starting at
+sign-in, the sandbox's build, the `tharavu` command. Each test runs on whichever system the suite runs on; where a
+piece belongs to another system its text is generated and checked here, and its behaviour is checked there.
+"""
+from __future__ import annotations
+
+import json
+import os
+import plistlib
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import psutil
+import pytest
+
+from da_server import autostart, config, hostos, keeper, sandbox
+from da_server import vault as vault_mod
+from da_server.vault import Vault, VaultError
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+# ---------------------------------------------------------------------------------------------- processes
+def test_a_child_started_tied_ends_when_its_parent_is_killed(tmp_path):
+    """The model server must not outlive a server that crashed or was killed: it would keep the GPU."""
+    parent_code = (
+        "import sys, time\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from da_server import hostos\n"
+        "proc, tie = hostos.popen_tied([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+        "print(proc.pid, flush=True)\n"
+        "time.sleep(120)\n")
+    parent = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True, creationflags=hostos.NOWIN)
+    try:
+        child_pid = int(parent.stdout.readline().strip())
+        assert psutil.pid_exists(child_pid)
+        parent.kill()                                   # no chance to clean up
+        parent.wait(10)
+        def gone() -> bool:
+            try:
+                return psutil.Process(child_pid).status() == psutil.STATUS_ZOMBIE
+            except psutil.NoSuchProcess:
+                return True
+        t0 = time.time()
+        while time.time() - t0 < 12 and not gone():
+            time.sleep(0.3)
+        if not gone():
+            psutil.Process(child_pid).kill()
+            pytest.fail("the child outlived its killed parent")
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+
+
+def test_one_instance_at_a_time(tmp_path):
+    first = hostos.lock_file(tmp_path / "x.lock")
+    assert first is not None
+    code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); from pathlib import Path; from da_server import hostos; "
+            f"print('held' if hostos.lock_file(Path({str(tmp_path / 'x.lock')!r})) is None else 'free')")
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "held"
+    first.close()
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True).stdout.strip() == "free"
+
+
+def test_this_machine_is_described():
+    d = hostos.describe()
+    assert d["system"] in ("Windows", "macOS", "Linux") and d["sandbox_host"]
+    tz = hostos.timezone()
+    assert tz == "UTC" or "/" in tz, tz
+    import zoneinfo
+    zoneinfo.ZoneInfo(tz)                               # a name the sandbox's Linux knows
+
+
+def test_where_the_sandbox_reaches_this_computer(monkeypatch):
+    monkeypatch.delenv("THARAVU_SANDBOX_HOST", raising=False)
+    monkeypatch.setattr(hostos, "IS_LINUX", True)
+    monkeypatch.setattr(hostos, "docker_desktop", lambda: False)
+    monkeypatch.setattr(hostos, "bridge_gateway", lambda: "172.17.0.1")
+    assert hostos.sandbox_host() == "172.17.0.1", "Docker Engine on Linux: the bridge's gateway, never 0.0.0.0"
+    monkeypatch.setattr(hostos, "docker_desktop", lambda: True)
+    assert hostos.sandbox_host() == "127.0.0.1", "Docker Desktop forwards host.docker.internal to the loopback"
+    monkeypatch.setenv("THARAVU_SANDBOX_HOST", "192.168.5.2")
+    assert hostos.sandbox_host() == "192.168.5.2"
+
+
+# ---------------------------------------------------------------------------------------------- the vault's key
+def test_the_vault_key_is_kept_by_this_system(tmp_path):
+    v = Vault(tmp_path / "vault")
+    v.put("shop", "postgres", {"host": "h", "port": 5432, "database": "d", "user": "u"}, {"password": "s3cret-pw-1"})
+    p = v.protection()
+    if hostos.IS_WIN:
+        assert p["wrap"] == "dpapi" and not p["weak"]
+    else:
+        assert p["wrap"] in ("keyring", "file")
+        assert oct((tmp_path / "vault" / "master.key").stat().st_mode & 0o777) == "0o600"
+    assert b"s3cret-pw-1" not in b"".join(f.read_bytes() for f in (tmp_path / "vault").rglob("*") if f.is_file())
+    assert Vault(tmp_path / "vault").resolve("shop")["secrets"]["password"] == "s3cret-pw-1"
+
+
+class FakeKeyring:
+    priority = 5
+
+    def __init__(self):
+        self.store: dict = {}
+
+    def set_password(self, service, account, value):
+        self.store[(service, account)] = value
+
+    def get_password(self, service, account):
+        return self.store.get((service, account))
+
+
+def test_on_macos_and_linux_the_key_goes_to_the_keyring(tmp_path, monkeypatch):
+    kr = FakeKeyring()
+    monkeypatch.setattr(hostos, "IS_WIN", False)
+    monkeypatch.setattr(vault_mod, "_keyring", lambda: kr)
+    v = Vault(tmp_path / "vault")
+    v.put("shop", "postgres", {"host": "h", "port": 5432, "database": "d", "user": "u"}, {"password": "s3cret-pw-2"})
+    assert v.protection() == {"wrap": "keyring", "text": vault_mod.PROTECTION["keyring"], "weak": False}
+    rec = json.loads((tmp_path / "vault" / "master.key").read_text())
+    assert rec["wrap"] == "keyring" and "key" not in rec, "the key itself is not in the file"
+    assert len(kr.store) == 1
+    assert Vault(tmp_path / "vault").resolve("shop")["secrets"]["password"] == "s3cret-pw-2"
+    kr.store.clear()                                    # another user, another machine
+    with pytest.raises(VaultError, match="not in this user's keyring"):
+        Vault(tmp_path / "vault").resolve("shop")
+    monkeypatch.setattr(vault_mod, "_keyring", lambda: None)
+    with pytest.raises(VaultError, match="keyring, which is not available"):
+        Vault(tmp_path / "vault").resolve("shop")
+
+
+def test_without_a_keyring_the_key_is_a_file_and_the_vault_says_it_is_weaker(tmp_path, monkeypatch):
+    monkeypatch.setattr(hostos, "IS_WIN", False)
+    monkeypatch.setattr(vault_mod, "_keyring", lambda: None)
+    v = Vault(tmp_path / "vault")
+    v.put("shop", "postgres", {"host": "h", "port": 5432, "database": "d", "user": "u"}, {"password": "s3cret-pw-3"})
+    p = v.protection()
+    assert p["wrap"] == "file" and p["weak"] and "weaker" in p["text"]
+    assert b"s3cret-pw-3" not in (tmp_path / "vault" / "connections.json").read_bytes() if (tmp_path / "vault" / "connections.json").exists() else True
+    assert Vault(tmp_path / "vault").resolve("shop")["secrets"]["password"] == "s3cret-pw-3"
+
+
+def test_a_vault_made_on_windows_says_so_elsewhere(tmp_path, monkeypatch):
+    (tmp_path / "vault").mkdir()
+    (tmp_path / "vault" / "master.key").write_bytes(b"\x01\x00\x00\x00\xd0\x8c\x9d\xdf" + b"\x00" * 40)      # a DPAPI blob begins like this
+    monkeypatch.setattr(hostos, "IS_WIN", False)
+    with pytest.raises(VaultError, match="created on Windows"):
+        Vault(tmp_path / "vault")._master_key()
+
+
+# ---------------------------------------------------------------------------------------------- at sign-in
+def test_the_three_systems_each_get_their_own_entry():
+    xml = autostart.task_xml("PC\\user", True)
+    assert "<Arguments>-m da_server.keeper</Arguments>" in xml and "<LogonTrigger>" in xml and "LeastPrivilege" in xml
+    assert "<LogonTrigger>" not in autostart.task_xml("PC\\user", False)
+
+    plist = plistlib.loads(autostart.launchd_plist().encode("utf-8"))
+    assert plist["Label"] == "com.tharavu.labs" and plist["ProgramArguments"][1:] == ["-m", "da_server.keeper"]
+    assert plist["RunAtLoad"] is True and plist["KeepAlive"] == {"SuccessfulExit": False}
+    assert Path(plist["WorkingDirectory"]) == (config.ROOT if config.SOURCE else config.HOME)
+    assert "PATH" in plist["EnvironmentVariables"]
+
+    unit = autostart.systemd_unit()
+    assert "-m da_server.keeper" in unit and "Restart=on-failure" in unit and "WantedBy=default.target" in unit
+    assert f"WorkingDirectory={config.ROOT if config.SOURCE else config.HOME}" in unit
+
+    s = autostart.status()
+    assert s["kind"] in ("scheduled task", "launchd agent", "systemd user unit") and isinstance(s["installed"], bool)
+
+
+def test_the_keeper_stays_out_of_the_way(tmp_path, monkeypatch):
+    monkeypatch.setattr(keeper, "STATE", tmp_path)
+    monkeypatch.setattr(keeper, "OFF", tmp_path / "keeper.off")
+    monkeypatch.setattr(keeper, "LOCK", tmp_path / "keeper.lock")
+    monkeypatch.setattr(keeper, "LOGS", tmp_path / "logs")
+    (tmp_path / "keeper.off").write_text("stopped", encoding="utf-8")
+    assert keeper.main() == 0 and not (tmp_path / "logs" / "keeper.log").exists(), "stopped on purpose: it does nothing"
+    (tmp_path / "keeper.off").unlink()
+    held = hostos.lock_file(tmp_path / "keeper.lock")
+    code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); from pathlib import Path; from da_server import keeper; "
+            f"keeper.STATE = Path({str(tmp_path)!r}); keeper.OFF = keeper.STATE / 'keeper.off'; keeper.LOCK = keeper.STATE / 'keeper.lock'; "
+            "keeper.LOGS = keeper.STATE / 'logs'; print(keeper.main())")
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, env={**os.environ, "THARAVU_HOME": str(tmp_path)})
+    assert r.stdout.strip() == "0" and not (tmp_path / "logs" / "keeper.log").exists(), "a second keeper leaves at once: " + r.stderr[-300:]
+    held.close()
+    if hostos.IS_WIN:
+        exe = Path(sys.executable)
+        monkeypatch.setattr(sys, "executable", str(exe.parent / "pythonw.exe"))
+        if (exe.parent / "pythonw.exe").exists():
+            assert Path(keeper.python()).name.lower() == "python.exe", "the server gets the console interpreter"
+
+
+# ---------------------------------------------------------------------------------------------- the sandbox image
+def test_the_sandbox_image_is_built_from_the_client_alone(monkeypatch):
+    seen = {}
+
+    def fake(args, timeout=120, **kw):
+        ctx = Path(args[-1])
+        seen["files"] = sorted(str(p.relative_to(ctx)).replace("\\", "/") for p in ctx.rglob("*") if p.is_file())
+        seen["args"] = args
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(sandbox, "sh", fake)
+    sandbox.build_agent_image("x:1", "base:1")
+    assert seen["files"] == ["Dockerfile", "da_client/da.py"], "nothing else of this computer is sent to Docker"
+    assert "BASE=base:1" in seen["args"] and not Path(seen["args"][-1]).exists()
+    text = config.DOCKERFILE.read_text(encoding="utf-8")
+    assert "COPY da_client/da.py /opt/da/da.py" in text
+
+
+# ---------------------------------------------------------------------------------------------- the command
+def test_the_command_line(tmp_path, capsys):
+    from tharavu_labs import cli
+    assert cli.main(["version"]) == 0 and capsys.readouterr().out.strip().count(".") == 2
+    assert cli.main(["where"]) == 0
+    out = capsys.readouterr().out
+    assert str(config.HOME) in out and "plugins" in out
+    assert cli.main([]) == 0 and "tharavu" in capsys.readouterr().out
+
+    assert cli.main(["plugins", "new", "fee_tools"]) == 0
+    made = config.PLUGINS / "fee_tools"
+    assert (made / "plugin.py").exists() and 'name = "fee_tools"' in (made / "plugin.toml").read_text()
+    assert cli.main(["plugins", "new", "fee_tools"]) == 1 and cli.main(["plugins", "new", "9 bad"]) == 1
+    capsys.readouterr()
+    assert cli.main(["plugins"]) == 0 and "fee_tools" in capsys.readouterr().out
+    assert cli.main(["plugins", "enable", "fee_tools"]) == 0
+    from da_server import commands
+    r = commands.dispatch("fee_tools hello", {"name": "Asha"})
+    assert r["ok"] and r["summary"] == "hello, Asha", r
+    assert cli.main(["plugins", "disable", "fee_tools"]) == 0
+    assert cli.main(["plugins", "enable", "nope"]) == 1
+    import shutil
+    shutil.rmtree(made)
+
+
+def test_doctor_names_what_is_missing_and_how_to_get_it(capsys, monkeypatch):
+    from tharavu_labs import cli
+    rows = cli.checks()
+    by = {r["what"]: r for r in rows}
+    assert by["Python 3.12 or newer"]["ok"] and by["Home folder"]["ok"]
+    assert all(set(r) == {"what", "ok", "detail", "fix", "needed"} for r in rows)
+    assert all(r["fix"] for r in rows if not r["ok"]), "everything missing comes with what to do about it"
+    assert any(r["what"].startswith("Power BI Desktop") and not r["needed"] for r in rows), "Power BI is never a requirement"
+    code = cli.main(["doctor", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert out["system"]["system"] == hostos.NAME and len(out["checks"]) == len(rows)
+    assert code == (1 if any(not r["ok"] and r["needed"] for r in rows) else 0)

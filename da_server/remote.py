@@ -26,7 +26,9 @@ _cache: tuple[float, dict | None] = (0.0, None)
 
 
 def _cli() -> str | None:
-    for p in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailscale" / "tailscale.exe", Path("/usr/bin/tailscale")):
+    for p in (Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailscale" / "tailscale.exe", Path("/usr/bin/tailscale"),
+              Path("/usr/local/bin/tailscale"), Path("/opt/homebrew/bin/tailscale"),
+              Path("/Applications/Tailscale.app/Contents/MacOS/Tailscale")):
         if p.exists():
             return str(p)
     return None

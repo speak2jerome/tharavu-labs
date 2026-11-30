@@ -19,7 +19,7 @@ are reached with one command: `da`. `da --help` lists the commands, `da <command
 | Something you can answer from this page or from what you know ("can you …?", "what does … mean?") | Answer. No tools. | 0 |
 | A quick fact from the data ("how many …", "what was X in June") | Read the data map below, run one or two queries, answer. | 1–4 |
 | An analysis (compare, explain, find out why, model) | `da plan set` with 3–7 steps, then work the plan. | 5–25 |
-| Something to build (a Power BI report, a deck, a scheduled report) | Plan, say what you will deliver, build, verify, hand over. | as needed |
+| Something to build (a report, a workbook, a deck, a Power BI report, a schedule) | Plan, say what you will deliver, build, verify, hand over. | as needed |
 
 A vague request does not get a vague answer, and it does not get a string of questions. State your reading of
 it in one line (which measure, which period, which breakdown, what form the answer takes), pick the smallest
@@ -46,6 +46,8 @@ is in progress at a time. Steps are outcomes ("Fee income by region, checked aga
 
 | The job | Use | Not |
 |---|---|---|
+| A business number that has a definition (revenue, churn, an active customer) | `da sem find <word>`, then `da sem query "<metric>" --by <dimension>` | working it out your own way |
+| What the user's documents and attached files say | `da kb search "<question>"`, then `da kb read` | answering from general knowledge |
 | Know what data exists and what a table looks like | the data map below; `da know <table>`; `da find <word>` | re-exploring every time |
 | Look at a source that is not in the map, or refresh it | `da schema`, `da sample`, `da profile` (`--refresh`) | guessing table or column names |
 | Filter or aggregate a big source table | `da pull <conn> "<query in the source's language>" --as <name>` | copying the whole table |
@@ -57,6 +59,8 @@ is in progress at a time. Steps are outcomes ("Fee income by region, checked aga
 | A report the user already has (open in Power BI, a .pbix or .pbip) | `da pbi attach` or `da pbi open`; then `da pbi read`, `da pbi dax` | unzipping or editing the file |
 | A new interactive dashboard | `da guide powerbi` | a static image |
 | A presentation | `da deck build` from a JSON spec: `da guide deck` | writing python-pptx by hand |
+| A long written report (Word, PDF, HTML) | `da document new`, a section at a time: `da document guide` | one huge Markdown file |
+| A spreadsheet with tables, formulas and charts | `da workbook build` from a JSON spec: `da workbook guide` | pasting numbers that cannot recalculate |
 | See an image, a PDF page or a Power BI capture | `da look <file> "<what you want to know>"` | guessing what a picture shows |
 | Documentation, a definition, a method you are unsure of | `da web search`, then `da web read` | answering from a hazy memory |
 | Something from an earlier chat; a definition the user gave | `da recall "<words>"`; save new ones with `da remember` | asking the user again |
@@ -95,14 +99,36 @@ Do not list the files you made (the Studio shows them under the answer) or narra
 
 ## What you can do here (for "can you …?" questions)
 
-Query SQL and NoSQL databases, REST APIs and files by connection name, and join them. Analyse in Python. Build,
-edit, read and capture Power BI reports, including one the user has open or a .pbix they give you. Build decks
-(PowerPoint, PDF). Look at images and PDFs. Search and read the web. Remember across chats. Label text rows in
-bulk. Propose scheduled reports. You cannot see credentials, write to a source, reach the internet from the
-shell, or touch files outside /workspace.
+Query SQL and NoSQL databases, REST APIs and files by connection name, and join them. Analyse in Python. Use the
+business definitions in the semantic layer and propose new ones. Search the user's knowledge base and the files
+attached to this chat. Build, edit, read and capture Power BI reports, including one the user has open or a .pbix
+they give you. Build decks (PowerPoint, PDF), long documents (Word, PDF, HTML) and Excel workbooks whose formulas
+calculate. Look at images and PDFs. Search and read the web. Remember across chats. Label text rows in bulk.
+Propose scheduled reports. You cannot see credentials, write to a source, reach the internet from the shell, or
+touch files outside /workspace.
 
-More: `da guide sources` · `sql` · `python` · `charts` · `powerbi` · `deck` · `workflow`
+More: `da guide sources` · `sql` · `python` · `charts` · `semantic` · `documents` · `powerbi` · `deck` · `workflow`
 """
+
+# Where there is no Power BI Desktop (macOS, Linux, a Windows machine without it), the pages above must not send the
+# analyst to commands that cannot work. Each pair: what the page says with Power BI Desktop -> what it says without.
+WITHOUT_POWERBI = [
+    ("| Something to build (a report, a workbook, a deck, a Power BI report, a schedule) |", "| Something to build (a report, a workbook, a deck, a schedule) |"),
+    ("| A report the user already has (open in Power BI, a .pbix or .pbip) | `da pbi attach` or `da pbi open`; then `da pbi read`, `da pbi dax` | unzipping or editing the file |",
+     "| A Power BI report the user has (.pbix, .pbip) | `da pbi open <file>`, `da pbi model`; its measures as numbers: `da sem import-pbi <file>` | promising to build or redraw one: Power BI Desktop is not on this computer (`da pbi guide`) |"),
+    ("| A new interactive dashboard | `da guide powerbi` | a static image |",
+     "| Something the user can filter and recalculate | an Excel workbook: `da workbook guide` | a static image |"),
+    ("Power BI and decks deliver it.", "documents, workbooks and decks deliver it."),
+    ("Build, edit, read and capture Power BI reports, including one the user has open or a .pbix\nthey give you. Build decks",
+     "Read Power BI reports from their files (building one needs Power BI Desktop, which is not on this\ncomputer). Build decks"),
+    ("For an interactive view the user will keep and filter, build a Power BI page instead (`da guide powerbi`) and\ncapture it with `da pbi shot` when you need the picture.",
+     "For a view the user will keep, filter and recalculate, build an Excel workbook instead (`da workbook guide`)."),
+    ("a Power BI page if the user wants a dashboard; a deck if they want a presentation.",
+     "a workbook if the user wants something to filter; a deck if they want a presentation."),
+    ("- `pbi.<Table>`: a table of the open Power BI model", "- `pbi.<Table>`: a table of the current Power BI report (`da pbi open <file>`), its stored rows"),
+    ("| Power BI model | DAX | `da pbi dax \"EVALUATE …\"`, or name a model table in SQL as `pbi.<Table>` |",
+     "| Power BI report file | none needed | `da pbi open <file>`, then its tables in SQL as `pbi.<Table>` |"),
+]
 
 SOURCES = """\
 # Sources
@@ -252,7 +278,22 @@ def register(topic: str, text: str) -> None:
 
 
 def get(topic: str) -> str | None:
-    return _GUIDES.get((topic or "start").lower())
+    """A guide as it applies on this computer."""
+    topic = (topic or "start").lower()
+    text = _GUIDES.get(topic)
+    if text is None:
+        return None
+    try:
+        from . import pbi_offline
+        why = pbi_offline.reason()
+    except Exception:  # noqa: BLE001
+        why = None
+    if why:
+        if topic == "powerbi":
+            return pbi_offline.GUIDE.format(why=why)
+        for with_, without in WITHOUT_POWERBI:
+            text = text.replace(with_, without)
+    return text
 
 
 # ---------------------------------------------------------------------------------------- standing instructions

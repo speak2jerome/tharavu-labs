@@ -47,7 +47,8 @@ def backend() -> dict:
     if d.get("kind") == "cloud":
         return {"kind": "cloud", "url": f"http://127.0.0.1:{config.MODEL_PORT}", "style": d.get("api_style") or "openai-chat",
                 "model": d.get("model_name") or (d.get("profile") or {}).get("model") or ""}
-    return {"kind": "local", "url": f"http://127.0.0.1:{d['server']['port']}", "style": "openai-chat", "model": "local-model"}
+    return {"kind": "local", "url": f"http://{d['server'].get('host') or '127.0.0.1'}:{d['server']['port']}", "style": "openai-chat",
+            "model": "local-model"}
 
 
 def base_url() -> str:

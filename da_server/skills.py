@@ -17,7 +17,7 @@ from . import config
 from .commands import Arg, command, fail, ok, rows_table
 from .engine import EngineError, engine
 
-SKILLS_DIR = config.ROOT / "da_client" / "skills"
+SKILLS_DIR = config.CLIENT_DIR / "skills"
 
 
 def _one(sql: str):

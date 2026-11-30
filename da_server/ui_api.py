@@ -1364,7 +1364,7 @@ def create_app() -> FastAPI:
         return {"ok": True, "removed": _models(models.delete_model, mid, files)}
 
     # ------------------------------------------------------------------ the built UI
-    dist = config.ROOT / "ui" / "dist"
+    dist = config.STUDIO_DIST
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
@@ -1375,6 +1375,7 @@ def create_app() -> FastAPI:
             if full_path and f.is_file() and dist in f.parents:
                 return FileResponse(f)
             return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
-        return JSONResponse({"detail": "the UI has not been built yet: cd ui && npm install && npm run build"}, status_code=503)
+        return JSONResponse({"detail": "the Studio's pages are missing: from a checkout run `npm --prefix ui install` and "
+                                       "`npm --prefix ui run build`; an installed package should be installed again"}, status_code=503)
 
     return app

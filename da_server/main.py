@@ -10,25 +10,28 @@ import webbrowser
 
 import uvicorn
 
-from . import agent_api, config, ui_api
+from . import agent_api, config, hostos, ui_api
 from .runtime import runtime
 
 
 async def serve(open_browser: bool) -> None:
     config.ensure_dirs()
     ui = uvicorn.Server(uvicorn.Config(ui_api.create_app(), host=config.HOST, port=config.UI_PORT, log_level="warning"))
-    agent = uvicorn.Server(uvicorn.Config(agent_api.create_app(), host=config.HOST, port=config.AGENT_PORT,
+    # the agent API listens where the sandbox's proxy can reach it and nobody else: the loopback with Docker Desktop,
+    # the Docker bridge's gateway with Docker Engine on Linux (hostos.sandbox_host)
+    agent_host = hostos.sandbox_host()
+    agent = uvicorn.Server(uvicorn.Config(agent_api.create_app(), host=agent_host, port=config.AGENT_PORT,
                                           log_level="warning"))
     s = config.settings()
     print(f"Tharavu Labs   http://{config.HOST}:{config.UI_PORT}", flush=True)
-    print(f"agent API         http://{config.HOST}:{config.AGENT_PORT}  (reached from the sandbox only)", flush=True)
+    print(f"agent API         http://{agent_host}:{config.AGENT_PORT}  (reached from the sandbox only)", flush=True)
     print(f"workspace         {config.WORKSPACE}", flush=True)
     if s.get("profile") and s.get("harness"):
         print(f"model / harness   {s['profile']} / {s['harness']}", flush=True)
         if s.get("auto_start_runtime"):
             runtime().start_async()
     else:
-        print("model / harness   not selected yet: run scripts\\select_runtime.py", flush=True)
+        print("model / harness   not chosen yet: open the Studio, Models (or run `tharavu setup`)", flush=True)
     from . import plugins, schedules
     plugins.load()                                           # what the user enabled: connectors, commands, skills
     STARTERS.append(schedules.start)                         # the clock for scheduled runs

@@ -35,6 +35,10 @@ def _home() -> Path:
 
 
 HOME = _home()
+# What ships with the code. From a checkout these are the checkout's own folders; installed, they are inside the package.
+CLIENT_DIR = ROOT / "da_client"                                               # mounted into the sandbox at /opt/da
+STUDIO_DIST = (ROOT / "ui" / "dist") if SOURCE else (PACKAGE / "_assets" / "studio")
+DOCKERFILE = (ROOT / "docker" / "agent" / "Dockerfile") if SOURCE else (PACKAGE / "_assets" / "docker" / "agent" / "Dockerfile")
 DEFAULT_WORKSPACE = Path(os.environ.get("LOCALDA_WORKSPACE") or HOME / "workspace").resolve()
 # further workspaces are created here, one folder each (workspaces.py)
 WORKSPACES_ROOT = Path(os.environ.get("LOCALDA_WORKSPACES") or DEFAULT_WORKSPACE.parent / "workspaces").resolve()

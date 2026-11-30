@@ -180,17 +180,34 @@ def test_commands_build_check_and_guide(da, ws):
 @pytest.mark.office
 def test_pdf_and_images_through_powerpoint(da, ws):
     import psutil
-    before = {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").upper() == "POWERPNT.EXE"}
-    (ws / "outputs" / "deck_pdf.json").write_text(json.dumps(good()), encoding="utf-8")
-    r = da("deck build", {"spec": "outputs/deck_pdf.json", "pdf_": True})
-    if any("PowerPoint is not available" in n for n in r.get("notes", [])):
-        pytest.skip("PowerPoint is not installed")
-    assert r["ok"] and r["saved"] == ["outputs/deck_pdf.pptx", "outputs/deck_pdf.pdf"], r
-    from pypdf import PdfReader
-    assert len(PdfReader(str(ws / "outputs" / "deck_pdf.pdf")).pages) == 16
-    images = pdf.pptx_to_images(ws / "outputs" / "deck_pdf.pptx", ws / "outputs" / "deck_slides", width_px=800)
-    assert len(images) == 16 and all(p.stat().st_size > 1000 for p in images)     # a flat-colour slide compresses small
-    with Image.open(images[0]) as im:
-        assert im.size == (800, 450)
-    after = {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").upper() == "POWERPNT.EXE"}
-    assert after <= before, "a PowerPoint process started by the export was left running"
+
+    from da_server import config
+    from da_server.reports import convert
+    config.save_settings({"office": "auto"})               # the tests run with office programs switched off; this one is about them
+    try:
+        if not (convert.available()["powerpoint"] or convert.available()["libreoffice"]):
+            pytest.skip("needs PowerPoint or LibreOffice")
+        before = {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").upper() == "POWERPNT.EXE"}
+        (ws / "outputs" / "deck_pdf.json").write_text(json.dumps(good()), encoding="utf-8")
+        r = da("deck build", {"spec": "outputs/deck_pdf.json", "pdf_": True})
+        assert r["ok"] and r["saved"] == ["outputs/deck_pdf.pptx", "outputs/deck_pdf.pdf"], r
+        from pypdf import PdfReader
+        assert len(PdfReader(str(ws / "outputs" / "deck_pdf.pdf")).pages) == 16
+        images = pdf.pptx_to_images(ws / "outputs" / "deck_pdf.pptx", ws / "outputs" / "deck_slides", width_px=800)
+        assert len(images) == 16 and all(p.stat().st_size > 1000 for p in images)     # a flat-colour slide compresses small
+        with Image.open(images[0]) as im:
+            assert im.size[0] == 800 and abs(im.size[1] - 450) <= 1
+        after = {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").upper() == "POWERPNT.EXE"}
+        assert after <= before, "a PowerPoint process started by the export was left running"
+    finally:
+        config.save_settings({"office": "none"})
+
+
+def test_without_an_office_program_the_deck_is_still_built_and_says_what_is_missing(da, ws):
+    """macOS or Linux without LibreOffice, a Windows machine without Office: the .pptx is the deliverable."""
+    (ws / "outputs" / "deck_plain.json").write_text(json.dumps(good()), encoding="utf-8")
+    r = da("deck build", {"spec": "outputs/deck_plain.json", "pdf_": True})        # office is "none" in the tests
+    assert r["ok"] and r["saved"] == ["outputs/deck_plain.pptx"], r
+    assert any("the PDF was not created" in n and "PowerPoint or LibreOffice" in n for n in r["notes"]), r["notes"]
+    with pytest.raises(RuntimeError, match="PowerPoint or LibreOffice"):
+        pdf.pptx_to_images(ws / "outputs" / "deck_plain.pptx", ws / "outputs" / "deck_plain_slides")

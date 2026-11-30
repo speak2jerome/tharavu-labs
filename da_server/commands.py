@@ -95,6 +95,9 @@ def rows_table(columns: list[str], rows: list[list]) -> dict:
 
 
 RESULT_FILTERS: list = []             # callables (command name, result dict): may add notes or hints in place
+# A group's stand-in: callable (command name, arguments) -> a result, or None to let the command run. Power BI uses
+# it where there is no Power BI Desktop: the same commands then read the report's file, or say what to do instead.
+GUARDS: dict[str, Callable[[str, dict], dict | None]] = {}
 _optional_loaded = False
 # Command groups that register themselves on import. Each is optional: a missing piece must not take the rest down.
 OPTIONAL_MODULES = ["da_server.plans", "da_server.knowledge", "da_server.memory", "da_server.library", "da_server.semantic",
@@ -140,8 +143,18 @@ def _dispatch(name: str, args: dict) -> dict:
         return fail(f"unknown command '{name}'", "commands: " + ", ".join(close))
     t0 = time.time()
     try:
-        kwargs = _bind(cmd, args or {})
-        result = cmd.func(**kwargs)
+        guard = GUARDS.get(cmd.group)
+        try:
+            kwargs = _bind(cmd, args or {})
+        except ValueError:
+            # a command that cannot work here at all says that first, not which argument it is missing
+            result = guard(name, None) if guard else None
+            if result is None:
+                raise
+        else:
+            result = guard(name, kwargs) if guard else None
+            if result is None:
+                result = cmd.func(**kwargs)
     except (EngineError,) as e:
         result = fail(str(e), e.hint)
     except ReadOnlyViolation as e:

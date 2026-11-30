@@ -32,7 +32,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from . import commands as _commands
-from . import config, guides
+from . import config, guides, pbi_offline
 from .approvals import approvals
 from .commands import Arg, command, fail, ok, rows_table, table_result
 from .connectors import Connector, ConnectorError, Result, register
@@ -63,6 +63,9 @@ def _driver_exe() -> str:
 
 
 def drv(*args: str, timeout: float = 240, check: bool = True) -> dict:
+    why = pbi_offline.reason()
+    if why:                                               # nothing below can work: say so instead of failing oddly
+        raise PbiError(f"Power BI Desktop is not available here: {why}", "da pbi guide says what works without it")
     try:
         p = subprocess.run([_driver_exe(), *[str(a) for a in args]], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=timeout, creationflags=NOWIN, cwd=str(config.STATE / "runtime"))
@@ -1434,16 +1437,29 @@ class PowerBIModel(Connector):
     fields = []
 
     def test(self) -> str:
+        if pbi_offline.active():
+            cur = pbi_offline.current()
+            if cur is None:
+                raise ConnectorError("no Power BI report is the current one (da pbi open <file .pbix or .pbip>)")
+            return f"{Path(cur['file']).name}, read from the file"
         cur, inst = need_open()
         return f"Power BI Desktop, {Path(cur['file']).name}"
 
-    def objects(self):
+    def _tables(self) -> dict:
+        """{table: [(column, type)]} of the open report, or where there is no Power BI Desktop of the current file."""
+        if pbi_offline.active():
+            try:
+                return pbi_offline.model()["tables"]
+            except (FileNotFoundError, ValueError) as e:
+                raise ConnectorError(str(e)) from None
         need_open()
-        return [{"schema": None, "name": t, "kind": "table", "rows": None} for t in _model()["tables"]]
+        return _model()["tables"]
+
+    def objects(self):
+        return [{"schema": None, "name": t, "kind": "table", "rows": None} for t in self._tables()]
 
     def columns(self, schema, name):
-        need_open()
-        for t, cols in _model()["tables"].items():
+        for t, cols in self._tables().items():
             if t.lower() == name.lower():
                 return [{"name": c, "type": ty} for c, ty in cols]
         return []
@@ -1452,17 +1468,31 @@ class PowerBIModel(Connector):
         for o in self.objects():
             if str(o["name"]).lower() == name.lower():
                 return o["name"]
-        raise ConnectorError(f"the open Power BI model has no table '{name}' (da pbi model lists them)")
+        raise ConnectorError(f"the Power BI model has no table '{name}' (da pbi model lists them)")
+
+    def _file_rows(self, name: str) -> pa.Table:
+        try:
+            return pbi_offline.table(self._real_name(name))
+        except (FileNotFoundError, ValueError) as e:
+            raise ConnectorError(str(e)) from None
 
     def count(self, schema, name):
+        if pbi_offline.active():
+            return self._file_rows(name).num_rows
         t = _dax_rows(f"EVALUATE ROW(\"n\", COUNTROWS('{self._real_name(name)}'))")
         return int(t.column(0)[0].as_py() or 0)
 
     def read_object(self, schema, name, max_rows):
+        if pbi_offline.active():
+            t = self._file_rows(name)
+            return Result(t.slice(0, max_rows), t.num_rows > max_rows)
         t = _dax_rows(f"EVALUATE '{self._real_name(name)}'", max_rows + 1)
         return Result(t.slice(0, max_rows), t.num_rows > max_rows)
 
     def query(self, query, max_rows):
+        if pbi_offline.active():
+            raise ConnectorError("DAX cannot be evaluated without Power BI Desktop: read a table as pbi.<Table> in SQL, or import "
+                                 "the report's measures (da sem import-pbi <file>) and use da sem query")
         t = _dax_rows(query, max_rows + 1)
         return Result(t.slice(0, max_rows), t.num_rows > max_rows)
 
@@ -1471,6 +1501,11 @@ register(PowerBIModel)
 
 
 def status_line() -> str:
+    why = pbi_offline.reason()
+    if why:
+        cur = pbi_offline.current()
+        return ("Power BI: " + (f"{_rel(cur['file'])} is the current report, read from its file" if cur else "no report is the current one")
+                + f" (Power BI Desktop is not available here: reports are read from their files; da pbi guide)")
     cur = current()
     if cur:
         what = {"project": "", "pbix": " (the user's .pbix, read-only)", "attached": " (the user's own window, read-only)"}[kind(cur)]
@@ -1495,6 +1530,11 @@ def _desktop_running() -> bool:
 
 
 def service_status() -> dict:
+    why = pbi_offline.reason()
+    if why:
+        cur = pbi_offline.current()
+        return {"id": "powerbi", "label": "Power BI", "state": "up" if cur else "idle", "mode": "files",
+                "detail": (Path(cur["file"]).name + " · read from its file" if cur else "reports are read from their files"), "note": why}
     cur = current()
     if cur and not _desktop_running():                     # the window was closed outside the Studio: do not claim it is open
         cur = None
@@ -1571,6 +1611,7 @@ DAX for a quick read:  da pbi dax 'EVALUATE SUMMARIZECOLUMNS(Dim[Column], "Value
   `da pbi run dialog --click "<button>"` when it is routine; when it reports a problem with the report, tell the user.
 """
 guides.register("powerbi", POWERBI_GUIDE)
+_commands.GUARDS["Power BI"] = pbi_offline.handle        # where there is no Power BI Desktop, the commands read files
 
 
 @command("pbi guide", "How to build and verify a Power BI report from here.", group="Power BI")

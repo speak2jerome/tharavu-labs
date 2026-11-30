@@ -197,7 +197,7 @@ class PluginAPI:
             p = self._folder / p
         if not p.is_file() or p.suffix != ".py" or not re.fullmatch(r"[a-z][a-z0-9_]*", p.stem):
             raise PluginError(f"a skill is a Python file with a lowercase name: {path}")
-        if (config.ROOT / "da_client" / "skills" / p.name).exists():
+        if (config.CLIENT_DIR / "skills" / p.name).exists():
             raise PluginError(f"there is already a built-in skill called '{p.stem}'")
         dest = config.SANDBOX_SHARE / "skills" / p.name
         dest.parent.mkdir(parents=True, exist_ok=True)
