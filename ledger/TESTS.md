@@ -89,11 +89,24 @@ width beside the icon rail and shows the address; 1440×900 unchanged. UI unit t
 **Not tested:** a request from a real device of another
 account (covered only by the scripted test); `tailscale serve --https`.
 
-### T-036 · 2026-11-30 · Whole automated suite after every change of the third round — NOT YET RUN
-To be run when the end-to-end cases of T-035 have finished (both use Power BI Desktop and the GPU). Until this
-entry is replaced by a result, the last full run is T-028 (429 of 430, the one failure fixed) and everything
-changed since has been covered by targeted runs only: brakes 19, knowledge 7, memory 6, sessions 1, UI API 21,
-runtime 12, sandbox 30, decks 32, Power BI 29, read-only guard, security, sources, vault, web.
+### T-036 · 2026-11-30 · Whole automated suite after every change — 438 passed, 1 skipped, 0 failed
+`.venv\Scripts\python.exe -m pytest -q -p no:faulthandler`, 880 s, exit code 0. Run with the Studio up and
+idle next to it, remote access switched on, Docker, the six databases, Power BI Desktop and PowerPoint available.
+439 tests collected.
+
+By file: read-only guard 114 · security 52 · sources 34 · decks 32 · sandbox 30 · Power BI 29 · web 22 · UI API
+21 · vault 20 · brakes 19 · agent API 14 · runtime 12 · knowledge 7 · decisions 6 · look 6 · memory 6 · tools 6 ·
+schedules 5 · remote access 3 · sessions 1.
+
+- **The one skip:** `test_web.py::test_live_search_and_read`, the only test that uses the internet. It skips
+  itself when the internet or the search engines do not answer; which of the two it was is not recorded (the run
+  printed no reasons). Run alone straight afterwards: **passed**.
+- **Added after this run had started:** `test_remote.py::test_the_live_stream_follows_the_same_rule` (T-037). Run
+  on its own with the rest of that file: 4 passed. So 440 tests exist, and each has passed today.
+- **Changed after this run had started:** only the Studio's front end (the phone layout, T-038) and documents;
+  no Python that the suite exercises. UI unit tests 38 passed and the type check is clean on the final code.
+- **An earlier full run the same morning**, before the remote-access work: exit code 0 after 1,008 s. Its counts
+  were not captured (the output was reduced to progress dots), which is why this run was made and counted.
 
 ### T-035 · 2026-11-30 10:06–11:10 · The end-to-end cases of round one that had never been run (UC-3 … UC-10)
 Same model, harness and runner as T-034; records in `docs/evidence/usecases/`. UC-1 and UC-2 passed in round one
