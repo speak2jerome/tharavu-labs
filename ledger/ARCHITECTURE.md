@@ -233,16 +233,94 @@ workspace/
   notes/       the agent's working notes and scripts
 ```
 
+## Since 0.4 (R-011, R-012): what was added, and where it sits
+
+Nothing above changed its shape: there is still one trusted gateway on the host and one offline sandbox. What was
+added sits on one side of that line or the other.
+
+```
+                         the user's browser (the Studio)          tharavu_labs.client · npm tharavu-labs
+                                        │  /api  (this computer only)        │
+┌───────────────────────────────────────▼───────────────────────────────────▼──────────────────────────────┐
+│ GATEWAY (host, trusted)                                                                                  │
+│  vault ── connectors (+ plugin connectors) ── engine: one DuckDB per workspace                           │
+│  semantic.py   definitions → one SQL statement         library.py   documents → parts → vectors + words  │
+│  uploads.py    what was attached, and in which form     reports/     decks · documents · workbooks        │
+│  models.py ──► llmdyno_helper.py (LLMDyno's own interpreter): providers, keys, profiles, the model hub   │
+│  plugins.py    code the user switched on                pbi_offline.py   Power BI from files             │
+│  hostos.py     what differs between Windows, macOS and Linux                                             │
+└──────┬───────────────────────────────────────────┬───────────────────────────────────────────────────────┘
+       │ agent API (never returns a secret)        │ starts
+┌──────▼─────────┐   internal Docker network   ┌───▼──────────────┐        ┌─────────────────────────────┐
+│ edge proxy     │◄────────────────────────────│ SANDBOX (agent)  │───────►│ LLM proxy                   │
+└────────────────┘        no internet          │ one workspace    │        │ holds the provider's key    │
+                                               │ /opt/da (ro)     │        │ prices each response        │
+                                               │ /opt/da_ext (ro) │        │ enforces the ledgers        │
+                                               └──────────────────┘        └──────┬──────────────────────┘
+                                                                                  │
+                                                     llama-server on this computer, or a provider's API
+```
+
+### Home and workspaces (`config.py`, `workspaces.py`; D-043)
+`config.HOME` is the checkout when run from source and `~/TharavuLabs` (or `THARAVU_HOME`) when installed. A
+workspace is a folder; the registry is `state/workspaces.json`. `config.WORKSPACE` is not a constant: it is
+resolved on every access to the workspace of whoever is asking (the chat whose turn runs, or the workspace the
+Studio named with `X-Workspace`). There is one DuckDB engine and one cache per workspace. Before a turn the
+runtime starts the agent container on the chat's workspace when it is not the one mounted (`Runtime._mount`).
+
+### What a chat carries (`sessions.py`)
+`workspace`, `memory`, `kb` (collections), `semantic` (spaces and subject areas), `model`. The standing
+instructions written before each turn follow them: the semantic layer and the knowledge base appear as sections
+only in chats that carry them.
+
+### Text into vectors (`ingest.py`, `vectors.py`, `library.py`, `uploads.py`; D-044, D-046)
+A document is read into blocks with page and heading, cut into parts of about 900 characters that never separate
+a heading from its text, embedded (MiniLM as ONNX on the CPU; a hashing embedder or an embeddings server as
+alternatives) and stored (Chroma, or SQLite and numpy). Search runs the vector query and a full-text query and
+fuses the ranks. Knowledge-base collections are global; an attachment's index belongs to its workspace.
+
+### The semantic layer (`semantic.py`; D-045)
+`state/semantic.sqlite`: `definitions` (the head of each) and `versions` (every change). `compile_query` builds
+one CTE per dataset and one per (dataset, filter) group of metrics, joins datasets along their declared joins,
+and returns the SQL with the result. Calculations are DuckDB macros. Power BI models come in through
+`pbi_files.py` (TMDL, TMSL, `.pbix`) or the open report.
+
+### Models (`models.py`, `llmdyno_helper.py`, `llm.py`, `llm_anthropic.py`; D-050)
+A model is an LLMDyno profile. `describe` returns how to run it: for a local model the llama-server command line;
+for a cloud model the upstream, the API style, the prices, the budgets and the key. The key goes into the LLM
+proxy container's environment through a file that is deleted at once. The proxy prices each response into the
+transcript (`cost_usd`), writes the ledgers, and refuses a request when a ledger is used up. `Runtime.ensure_model`
+runs before every turn; `Watch.spend` winds a turn down at its cost or token limit. The gateway's own side calls
+go straight to llama-server for a local model, and through the proxy's published loopback port for a cloud one.
+
+### Plugins (`plugins.py`, `tharavu_labs/sdk.py`; D-048)
+Discovery reads folders and entry points and imports nothing. Enabling records a fingerprint of the code in
+`state/plugins.json`. A plugin's recipes are copied to `sandbox_share/skills`, mounted read-only at `/opt/da_ext`.
+
+### Other systems (`hostos.py`, `keeper.py`, `autostart.py`, `pbi_offline.py`, `reports/convert.py`; D-049)
+See the table at the top of `hostos.py`. The commands of the group "Power BI" pass through a guard
+(`commands.GUARDS`): where there is no Power BI Desktop, the guard answers from the report's file or says what to
+build instead, and `guides.get` rewrites the pages the analyst reads to match.
+
+### State added (`state/`, never mounted into the sandbox)
+`workspaces.json`, `semantic.sqlite`, `library.sqlite`, `vectors/`, `uploads/<workspace>.json`, `plugins.json`,
+`model_providers.json` (which preset a provider was made from; no secrets), `runtime/powerbi_file.json`.
+A provider's key is not in `state/` at all: it is in LLMDyno's own store.
+
 ## Repository layout
 
 ```
-da_server/     FastAPI backend (vault, connectors, engine, powerbi, reports, runtime, api; and from R-006:
-               watchdog, plans, approvals, knowledge, memory, web, look, decisions, schedules, skills, llm, context)
+da_server/     the gateway (FastAPI): vault, connectors, engine, runtime, the two APIs, and everything listed above;
+               _assets/studio is the built Studio, llmdyno_helper.py is run by LLMDyno's interpreter
 da_client/     the `da` CLI + Python module, mounted read-only in the sandbox; `skills/` holds the analysis recipes
-ui/            React + TypeScript + Tailwind (Vite)
-docker/        agent image, test databases (compose + seed)
-scripts/       setup, selection, diagnostics
-tests/         unit, integration, security, end-to-end
+tharavu_labs/  the public Python surface: sdk, testing, client, and the `tharavu` command (cli)
+ui/            the Studio: React + TypeScript + Tailwind (Vite); `npm run build` writes into da_server/_assets/studio
+js/            the npm package: a typed client and the `npx tharavu-labs` launcher
+docker/        the agent image's Dockerfile, test databases (compose + seed)
+examples/      two plugins (a connector in one file; a package), a deck showcase
+docs/          api.md (the Studio's API), plugins.md (the SDK), evidence, screenshots
+scripts/       selection, diagnostics, end-to-end runs; keeper.py and autostart.py hand over to da_server
+tests/         unit, integration, security, the sandbox with a scripted model, end-to-end cases
 ledger/        this folder
-workspace/     the agent's working folder (see above)
+workspace/     the first workspace (see above); workspaces/ holds the others
 ```

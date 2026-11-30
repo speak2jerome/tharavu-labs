@@ -122,6 +122,212 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-053 · The standing instructions may be 7,800 characters, up from 7,400 — accepted
+2026-11-30 · from R-011.9, R-011.10
+
+The page the analyst reads on every turn had a budget of 7,400 characters (about 1,850 tokens), enforced by a
+test. R-011 added four things it can do. **Choice:** two of them get a row in the routing table (a long document,
+a workbook), because nothing else on the page would lead to them: +400 characters, about 100 tokens a turn. The
+other two do not: the semantic layer and the knowledge base explain themselves in their own sections, which are
+only present in chats that carry them (D-045, D-044). **Rejected:** a row for everything (8,300 characters, and
+two rows that are noise in a chat with no definitions and no documents); no rows at all (the first real turn
+would have written a "report" as one Markdown file).
+
+## D-052 · One wheel, an npm client and launcher; publishing is the user's step — accepted
+2026-11-30 · from R-011.6
+
+Asked for: "a python and node library itself and opensource it, just like llm dyno".
+
+* **Python:** one distribution, `tharavu-labs`, with three top-level packages as they are in the repository:
+  `da_server` (the gateway), `da_client` (the sandbox's `da`, mounted into the container), `tharavu_labs` (the
+  public surface: `sdk`, `testing`, `client`, and the `tharavu` command). The Studio's built pages and the
+  sandbox's Dockerfile travel inside `da_server/_assets`. **Rejected:** renaming `da_server` to live under
+  `tharavu_labs`: every import, entry point and the running installation would change for a name nobody types.
+* **Drivers:** the ones with a ready-made build for every system are dependencies (PyMySQL, psycopg, oracledb,
+  PyMongo); SQL Server and Cassandra are extras (`[mssql]`, `[cassandra]`, `[sources]`), and a connection that
+  needs a missing one says which `pip install` gets it. **Why:** one driver without a wheel must not make
+  `pip install tharavu-labs` fail on a Mac.
+* **Node:** `tharavu-labs` on npm is a typed client for the Studio's API (no dependencies) and `npx tharavu-labs`,
+  which runs the Python command with whatever is there (an installed `tharavu`, `uvx`, `pipx`) and installs nothing
+  behind the user's back. **Rejected:** bundling a Python runtime in the npm package (hundreds of megabytes, and a
+  second place to update); re-implementing the server in Node.
+* **Open source:** MIT, like LLMDyno, with NOTICE, SECURITY, CONTRIBUTING, a code of conduct, CI on three systems
+  and a release workflow for tagged versions. **Not done, on purpose:** making the repository public and publishing
+  to PyPI and npm. Those cannot be taken back, and the repository's history holds this machine's name and tailnet
+  address (OPEN_QUESTIONS L-2): the user decides how to publish (as is, scrubbed, or a fresh export).
+* **Proof it is self-contained:** the wheel is installed into a clean Linux container and the test suite is run
+  there against the installed package, with no checkout on the path (T-046).
+
+## D-051 · Long documents and workbooks are built from what the analyst writes, by generators — accepted
+2026-11-30 · from R-011.9, R-011.10
+
+The same choice as for decks (D-012), for the same reason: a model writing python-docx or openpyxl by hand gets
+the mechanics wrong in ways it cannot see.
+
+* **A document** is a folder: an outline (`document.json`) and one Markdown file per section. The analyst writes
+  and rewrites a section at a time, so a 40-page report never has to fit in one answer or one context. The
+  generator numbers headings, figures and tables, resolves cross-references (`@fig:…`, `@tbl:…`, `@sec:…`),
+  fills values (`{{var|fmt}}`), and produces Word, HTML and PDF. `da document check` says what is missing before
+  anything is built. **Rejected:** one long Markdown file converted with pandoc (no way to work on a part, no
+  checks, another program to install).
+* **A workbook** is a JSON spec: sheets, tables loaded from SQL, formulas, named cells, charts, formats. Formulas
+  stay formulas (the point of "with calculations"), written with table references that the builder turns into
+  plain ranges every spreadsheet program reads the same way. After building, the formulas are calculated (Excel,
+  else LibreOffice, else a Python evaluator) and every cell that came out as an error is reported.
+  **Rejected:** writing values instead of formulas (not what was asked); trusting formulas unchecked (a `#REF!`
+  the analyst never sees).
+
+## D-050 · Models are LLMDyno profiles; a provider's key lives in the proxy and nowhere else — accepted
+2026-11-30 · from R-012
+
+Asked for: cloud models through provider APIs, configurable in the Studio, and local models chosen and tuned
+there "instead of doing everything manually".
+
+* **Where models live.** LLMDyno already has providers with encrypted keys, budgets and price look-up, model
+  profiles with launch settings, a Hugging Face search with a will-it-fit estimate, and a proxy that puts the key
+  on outgoing requests and enforces budgets. `models.py` is a front end to that, through a helper run under
+  LLMDyno's interpreter. **Rejected:** LiteLLM inside the gateway (the key would then live in the process that
+  also talks to the agent); a second store of our own (two places for one truth).
+* **Where a key goes** (the standing requirement: agents must not be able to see credentials). Studio → gateway
+  → LLMDyno's store, encrypted. For a turn on a cloud model: LLMDyno → gateway → the environment of the *proxy
+  container*, through a file deleted at once, never a command line. The agent's sandbox keeps a placeholder. Every
+  key that passes through the gateway is added to the scrubber. Proven by looking for the key everywhere it must
+  not be (T-044).
+* **A chat's model.** A chat runs on the default model or one of its own; before a turn the runtime loads a local
+  model or points the proxy at a provider. A local model stays loaded while another chat uses a cloud one. A
+  changed key, price or setting takes effect with the next message (a change counter), a Vertex AI token is
+  renewed before it expires.
+* **Limits on spend, in three places, because each catches what the others cannot.** Per provider and per day:
+  ledgers the proxy enforces (it refuses the request; nothing is spent). Per request: the watchdog, which tells
+  the analyst to wrap up and stops the turn at one and a half times the limit. A turn does not start when a
+  limit is already reached. A model with no price is not counted and not limited, and the Studio says so.
+* **Bedrock, Azure Foundry, Vertex AI** through their OpenAI-compatible endpoints, as presets that build the
+  address from a resource, region or project. **Why not their native SDKs:** three more credential schemes in a
+  place that must stay small; a LiteLLM proxy remains the route for IAM signing.
+* **Side calls** (sizing a request, summaries, reading an image) go to whatever answers the chat: straight to
+  the local model server, or through the proxy for a cloud model, and with Anthropic's own SDK when the model is
+  a Claude model on Anthropic's API.
+* **Said in the Studio:** with a cloud model the conversation and the data the analyst reads leave the computer.
+
+## D-049 · Other systems: one module for what differs, and fallbacks that say what they are — accepted
+2026-11-30 · from R-011.3
+
+Asked for: macOS and Linux; "powerbi would not work, but add proper fallback for those too".
+
+* **`hostos.py`** holds every difference: a child tied to its parent (job object / PR_SET_PDEATHSIG / a watcher
+  process), the one-instance lock, the time zone given to the sandbox, where the sandbox reaches this computer
+  (the loopback with Docker Desktop; the bridge's gateway with Docker Engine on Linux, never 0.0.0.0), starting
+  Docker. Nothing imports a Windows-only module at import time.
+* **The vault's key** is kept by the system for the user: DPAPI, the macOS Keychain, the Secret Service keyring.
+  Where there is no keyring (a server, a container) it is a file only the user can read. That is weaker, and it
+  is said wherever the vault describes itself. **Rejected:** asking for a passphrase at every start (the Studio
+  starts unattended); refusing to run without a keyring.
+* **Power BI.** Building, refreshing and drawing a report need Power BI Desktop, which is a Windows program.
+  Reading does not: `pbi_offline.py` answers the same `da pbi` commands from the report's file (pages, visuals,
+  model, stored rows as `pbi.<Table>`), measures come in through the semantic layer, and what cannot be done says
+  so with what to build instead (a workbook, a document, a deck). The guides the analyst reads are rewritten so
+  that it is never sent to a command that cannot work. **Rejected:** writing a `.pbip` project by hand for
+  opening on Windows later: it could not be tested where it is written, so it would be a guess presented as a
+  deliverable.
+* **Office.** Word, Excel and PowerPoint through COM where they are; LibreOffice otherwise; without either the
+  files are still written and the answer says what was not made.
+* **Keeping it running:** the keeper is the same program everywhere; what starts it is the system's own
+  scheduler (a scheduled task, a launchd agent, a systemd user unit).
+* **What was run where:** everything on Windows; the test suite from the installed wheel in a Linux container;
+  nothing on macOS, and not the sandbox itself on Docker Engine (OPEN_QUESTIONS G-21).
+
+## D-048 · Plugins: code the user chose, and nothing runs until it is switched on — accepted
+2026-11-30 · from R-011.4, R-011.5
+
+A plugin adds source types (the connector SDK), `da` commands, analysis recipes for the sandbox, guides and
+routing rows, deck themes, and a hook when a turn ends. It is a folder (`plugins/<id>/plugin.py`) or an installed
+package (entry-point group `tharavu_labs.plugins`), written against `tharavu_labs.sdk`.
+
+* **A plugin runs inside the gateway**, with its rights: it could read the vault. So discovery never imports
+  anything. The user switches a plugin on, in the Studio or with `tharavu plugins enable`; the code's fingerprint
+  is recorded; a plugin whose code changed is held back until it is switched on again. Nothing is ever loaded
+  from a workspace, so the agent cannot install or change one.
+* **Recipes for the sandbox** are copied by the gateway into a folder mounted read-only: the agent can run them,
+  not edit them.
+* `tharavu_labs.testing.check_connector` runs a connector against the contract (read-only, typed errors, no
+  secret in any output) before the analyst ever uses it.
+* **Rejected:** running plugins in a sandbox of their own (a connector needs the network and the credentials: a
+  sandbox that grants both protects nothing); loading every installed plugin automatically.
+
+## D-047 · Decks: the model chooses the design, the generator keeps it legible — accepted
+2026-11-30 · from R-011.11
+
+"All ppts look more or less the same": there was one look. **Choice:** give the model real choices and make the
+bad ones impossible rather than forbidden. Thirteen themes and custom ones (any palette, checked for contrast and
+corrected where a pairing would be unreadable); style knobs (header, cover, section, cards, alignment, corner
+radius); several layouts per slide type; eight more slide types; and free-form slides on a 12 × 8 grid for
+anything else. Text is fitted to its box with per-typeface widths; `da deck check` reports what would overflow.
+The guide leads with choosing a design for the audience. **Rejected:** letting it write python-pptx (D-012);
+templates only (still the same deck, in more colours). Verified by rendering through PowerPoint and looking.
+
+## D-046 · An attached file is given in the form that suits it — accepted
+2026-11-30 · from R-011.8
+
+A file attached to a message lands in `uploads/` of the chat's workspace, and the message tells the analyst
+what it is and how to read it: a table becomes a table (`files.<name>`); a short text is given in full; a long
+document is cut into parts and indexed, and the analyst searches it (`da kb search`) instead of having it
+poured into its context; a picture is looked at. The threshold (6,000 characters) is a setting.
+**Rejected:** always indexing (a two-line note should not need a search); always inlining (the request said why).
+
+## D-045 · The semantic layer: definitions the analyst calls, in two spaces, every change a version — accepted
+2026-11-30 · from R-011.1
+
+Asked for: "an place where data analyst can add business logics, calculations and everything the llm can call
+and use rather than assuming with versioning", maintainable by the model too, in "two seperate spaces".
+
+* **Five kinds:** metric (an aggregate over a dataset, or a formula over metrics), dimension, dataset (a table,
+  how it joins), calculation (a per-row formula, callable in SQL), rule (in words).
+* **The analyst calls it:** `da sem query <metrics> --by <dimensions>` compiles to one SQL statement across
+  datasets and joins. It never has to re-derive a formula, and the SQL is shown.
+* **Two spaces:** the user's and the model's. The user's wins where names are the same; a model's definition can
+  be adopted. In a chat the model writes to its own space, or proposes a change to the user's through an approval.
+* **Versions:** every change is kept with who, when, why and what changed; any version can be restored.
+* **Power BI as a semantic layer:** a model's tables, columns, relationships and measures are imported; simple
+  DAX is turned into SQL (and marked as translated), the rest is kept as DAX and computed through Power BI when
+  the report is open. A measure that could not be translated is never guessed at.
+* **Per chat:** which spaces and subject areas a chat sees is chosen when it starts.
+* **Rejected:** adopting dbt's or Cube's format (a second toolchain and a server for what is a table of
+  definitions); free-text "business rules" in memory only (nothing to call, nothing to version).
+
+## D-044 · Documents as vectors: Chroma with a small local model, and exact words as well — accepted
+2026-11-30 · from R-011.2, R-011.8
+
+* **Store:** Chroma, as asked, embedded and on disk, telemetry off; a built-in store (SQLite and numpy) where
+  Chroma is not installed. A collection records which store and which embedder made it.
+* **Embedder:** all-MiniLM-L6-v2 as ONNX on the CPU (79 MB, fetched once), so nothing leaves the computer and the
+  GPU stays with the analyst's model. Fallbacks: a hashing embedder that needs no model at all, or an
+  OpenAI-compatible embeddings server the user names.
+* **Search is hybrid:** vectors for meaning and full-text for exact words (a product code, a clause number),
+  fused by rank. **Why:** small embedding models miss exactly the tokens analysts search for.
+* **Parts keep their place:** page and heading travel with each part; a heading is never separated from the text
+  under it; an answer can say which document and page it came from.
+* **Per chat:** the collections a chat may search are chosen when it starts.
+
+## D-043 · A home folder, several workspaces, and a chat belongs to one — accepted
+2026-11-30 · from R-011.7
+
+Until now there was one workspace and every chat saw it. Asked for: a new chat can start with a new workspace,
+and chooses what it carries over.
+
+* **A workspace is a folder** (data, uploads, cache, outputs, documents, notes). The registry is a file; the
+  first workspace is "main" and stays where it was.
+* **What is per workspace:** the files, the cache database, attachments. **What is shared and chosen per chat:**
+  sources, memory, the knowledge base, the semantic layer, the model.
+* **Isolation is physical:** the sandbox mounts one workspace, and is started again on the chat's workspace when
+  it differs (a second or two). The analyst cannot see another workspace's files, because they are not there.
+  **Rejected:** mounting all workspaces and telling the analyst which folder is its own (a rule, not a wall).
+* **`config.WORKSPACE` is resolved on every access:** the chat whose turn is running, or the workspace the Studio
+  named in its request. Nothing caches it.
+* **Home:** run from a checkout, everything stays in the checkout (nothing moves for the existing installation);
+  installed as a package it is `~/TharavuLabs`, or `THARAVU_HOME`.
+* **Starting a chat:** a dialog with a tick for each of workspace, memory, knowledge base and semantic layer,
+  and under each one which; and the model.
+
 ## D-042 · The Studio runs under a keeper of its own, started by a scheduled task of the user — accepted
 2026-11-30 · from R-010
 

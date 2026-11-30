@@ -49,9 +49,13 @@ def command_of(name: str, args_json: str) -> str:
 
 
 def run_turn(prompt: str, session: str | None = None, title: str | None = None, timeout: int = 2400,
-             port: int = 8790, say=print, memory: str | None = None) -> dict:
+             port: int = 8790, say=print, memory: str | None = None, init: dict | None = None,
+             files: list | None = None) -> dict:
     """Run one turn and return its record: steps (thinking / text / tool calls with results), artifacts, the last
-    text, status, duration and token statistics."""
+    text, status, duration and token statistics.
+
+    `init`: what a new chat starts with besides its title and memory (workspace, new_workspace, kb, semantic, model).
+    `files`: files on this computer to attach to the message, as the paper-clip in the Studio does."""
     base, ws_base = f"http://127.0.0.1:{port}", f"ws://127.0.0.1:{port}"
     with httpx.Client(base_url=base, timeout=60) as http:
         st = http.get("/api/status").json()
@@ -61,9 +65,20 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
             sid = session
             after = max((e["seq"] for e in http.get(f"/api/sessions/{sid}").json()["events"]), default=0)
         else:
-            body = {**({"title": title} if title else {}), **({"memory": memory} if memory else {})}   # memory: what a new chat starts with
-            sid, after = http.post("/api/sessions", json=body).json()["id"], 0
-        r = http.post(f"/api/sessions/{sid}/messages", json={"text": prompt})
+            body = {**({"title": title} if title else {}), **({"memory": memory} if memory else {}), **(init or {})}   # what a new chat starts with
+            made = http.post("/api/sessions", json=body)
+            if made.status_code != 200:
+                raise NotRunning(f"could not start the chat: {made.status_code} {made.text}")
+            sid, after = made.json()["id"], 0
+        attached = []
+        for f in files or []:
+            with open(f, "rb") as fh:
+                up = http.post("/api/uploads", data={"session": sid}, files={"file": (Path(f).name, fh)}, timeout=600)
+            if up.status_code != 200 or up.json().get("errors"):
+                raise NotRunning(f"could not attach {Path(f).name}: {up.status_code} {up.text[:300]}")
+            attached += up.json()["attached"]
+            say(f"attached {Path(f).name}: {attached[-1]['mode']} ({attached[-1].get('detail') or ''})")
+        r = http.post(f"/api/sessions/{sid}/messages", json={"text": prompt, "attachments": [a["path"] for a in attached]})
         if r.status_code != 200:
             raise NotRunning(f"could not start the turn: {r.status_code} {r.text}")
         say(f"session {sid} · turn {r.json().get('turn')} · {st['model'].get('profile')} / {st['harness'].get('name')}\n")
@@ -72,7 +87,7 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
         order: dict[str, list] = {}
         rec = {"session": sid, "prompt": prompt, "model": st.get("model"), "harness": st.get("harness"), "steps": [],
                "artifacts": [], "final_text": "", "status": None, "wall_s": None, "stats": None, "error": None,
-               "notices": [], "peak_context": 0, "decode_tps": []}
+               "notices": [], "peak_context": 0, "decode_tps": [], "attached": attached, "answered_by": None, "cost_usd": 0.0}
         calls: dict[str, dict] = {}
         aux: set[str] = set()
         t0, end, deadline = time.time(), None, timeout
@@ -106,6 +121,7 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                     if ev["msg"] in aux:
                         continue
                     u, sp = ev.get("usage") or {}, ev.get("speed") or {}
+                    rec["cost_usd"] = round(rec["cost_usd"] + float(ev.get("cost_usd") or 0), 6)
                     rec["peak_context"] = max(rec["peak_context"], int(u.get("input") or 0) + int(u.get("output") or 0))
                     if sp.get("decode_tps"):
                         rec["decode_tps"].append(sp["decode_tps"])
@@ -135,6 +151,8 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                     lines = (ev.get("text") or "").rstrip().splitlines()
                     shown = lines[:14] + ([f"… [+{len(lines) - 14} lines]"] if len(lines) > 14 else [])
                     say("\n".join("  | " + short(ln, 230) for ln in shown))
+                elif typ == "model":
+                    rec["answered_by"] = {"name": ev.get("name"), "kind": ev.get("kind"), "provider": ev.get("provider")}
                 elif typ == "artifact":
                     rec["artifacts"].append({"path": ev["path"], "kind": ev.get("kind"), "bytes": ev.get("bytes")})
                 elif typ == "notice":

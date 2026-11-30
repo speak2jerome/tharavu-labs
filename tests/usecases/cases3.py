@@ -1,0 +1,527 @@
+"""End-to-end cases for the fourth round (R-011, R-012): UC-18 … UC-24.
+
+As before: chats written the way a person would ask, run through the Studio with the real model, judged against
+facts. Each case sets its scene on the host through the Studio's own API (definitions, a collection of documents,
+a provider), says what its chat starts with, and tidies up after itself.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+
+from . import checks as ck
+from .cases import Case, Ctx
+
+ROOT = Path(__file__).resolve().parents[2]
+TMP = Path(tempfile.gettempdir()) / "tharavu_usecases"
+REGIONS = ("North", "South", "East", "West", "Central")
+SCALES = (1.0, 1e-3, 1e-5, 1e-6, 1e-7)          # as written, thousands, lakhs, millions, crores
+
+
+def ok(r, what: str):
+    if r.status_code != 200:
+        raise RuntimeError(f"{what}: {r.status_code} {r.text[:300]}")
+    return r.json()
+
+
+# ------------------------------------------------------------------------------------------------- UC-18
+DOMAIN = "uc18"
+DEFS = [
+    ("branches", "dataset", {"label": "Branches", "key": "branch_code", "description": "The branch master, cleaned: one row per branch",
+                             "sql": "SELECT branch_code, region FROM (SELECT upper(trim(branch_code)) AS branch_code, "
+                                    "upper(substr(trim(region), 1, 1)) || lower(substr(trim(region), 2)) AS region, "
+                                    "row_number() OVER (PARTITION BY upper(trim(branch_code)) ORDER BY updated_on DESC) AS rn "
+                                    "FROM files.branch_master) WHERE rn = 1"}),
+    ("fee_txns", "dataset", {"label": "Fee transactions", "time": "txn_ts", "description": "Posted fee transactions, January to June 2026",
+                             "pull": {"conn": "erp", "query": "SELECT UPPER(LTRIM(RTRIM(branch_code))) AS branch_code, amount, txn_ts FROM core.transactions "
+                                                               "WHERE status = 'posted' AND txn_type = 'fee' AND txn_ts >= '2026-01-01' AND txn_ts < '2026-07-01'"},
+                             "joins": [{"to": "branches", "on": "{this}.branch_code = {to}.branch_code"}]}),
+    ("region", "dimension", {"label": "Region", "dataset": "branches", "expr": "region"}),
+    ("fee_income", "metric", {"label": "Fee income", "dataset": "fee_txns", "expr": "SUM(amount)", "format": "currency",
+                              "description": "Fees earned: the amount of posted fee transactions", "synonyms": ["fees", "fee revenue"]}),
+    ("fee_txn_count", "metric", {"label": "Fee transactions", "dataset": "fee_txns", "expr": "COUNT(*)", "format": "count",
+                                 "description": "How many posted fee transactions"}),
+]
+
+
+def purge_domain(domain: str) -> None:
+    """Take a case's definitions out of the layer for good (the Studio's delete keeps their history)."""
+    from da_server import config
+    db = config.STATE / "semantic.sqlite"
+    if not db.exists():
+        return
+    con = sqlite3.connect(db, timeout=30)
+    try:
+        for table in ("definitions", "versions"):
+            con.execute(f"DELETE FROM {table} WHERE domain = ?", (domain,))
+        con.commit()
+    finally:
+        con.close()
+
+
+def by_region(api, metrics: list[str]) -> dict:
+    r = ok(api.post("/api/semantic/query", json={"metrics": metrics, "by": ["region"], "domains": [DOMAIN]}, timeout=600), "the semantic query")
+    return {str(row[0]): [float(v) for v in row[1:]] for row in r["rows"] if row[0] in REGIONS}
+
+
+def setup_18(api, extra: dict) -> None:
+    purge_domain(DOMAIN)
+    for name, kind, body in DEFS:
+        ok(api.put(f"/api/semantic/user/{name}", json={"kind": kind, "body": body, "domain": DOMAIN, "note": "set up for UC-18"}), f"defining {name}")
+    got = by_region(api, ["fee_income", "fee_txn_count"])
+    extra["layer_fee_income"] = {k: v[0] for k, v in got.items()}
+    extra["avg_fee"] = {k: round(v[0] / v[1], 4) for k, v in got.items()}
+
+
+def before_18_change(api, extra: dict) -> None:
+    """The user tightens the definition in the Studio: fees under 100 no longer count."""
+    body = {**dict(DEFS[3][2]), "filter": "amount >= 100"}
+    ok(api.put("/api/semantic/user/fee_income", json={"kind": "metric", "body": body, "domain": DOMAIN, "note": "fees under 100 are not counted"}), "changing fee_income")
+    extra["fee_income_v2"] = {k: v[0] for k, v in by_region(api, ["fee_income"]).items()}
+
+
+def after_18(api, extra: dict) -> None:
+    s = ok(api.get("/api/semantic"), "listing the definitions")
+    extra["defs"] = [{k: d[k] for k in ("space", "name", "kind", "domain", "version", "updated_by", "body")} for d in s["definitions"]]
+    extra["fee_income_history"] = len(ok(api.get("/api/semantic/user/fee_income"), "the history")["history"])
+
+
+def teardown_18(api, extra: dict) -> None:
+    purge_domain(DOMAIN)
+    for name in list({d["name"] for d in extra.get("defs", []) if d["space"] == "model" and d["updated_by"] != "user"}):
+        api.delete(f"/api/semantic/model/{name}")
+    api.delete("/api/catalog/sem_fee_txns")
+
+
+def judge_18(c: Ctx) -> None:
+    c.done()
+    truth = c.truth["fee_income_by_region_2026h1"]
+    layer = c.extra.get("layer_fee_income") or {}
+    c.check("the definitions set up for the case reproduce the known figures", bool(layer) and all(abs(layer.get(r, 0) - truth[r]) <= 0.005 * truth[r] for r in REGIONS),
+            json.dumps(layer))
+    c.check("a defined metric is asked of the semantic layer, not worked out again", c.used(r"\bda sem query\b", 0), "; ".join(x[:70] for x in c.commands(0))[:300])
+    c.check("... without writing its own SUM over the transactions", not c.used(r"sum\s*\(\s*amount", 0) or c.used(r"\bda sem\b", 0))
+    c.all_numbers("fee income by region is right", truth, rel=0.005, scales=SCALES, turn=0)
+    c.check("it took few steps (at most 8 commands)", len(c.commands(0)) <= 8, f"{len(c.commands(0))} commands")
+
+    made = [d for d in c.extra.get("defs", []) if d["kind"] == "metric" and d["name"] not in ("fee_income", "fee_txn_count")
+            and (d["updated_by"] != "user" or d["space"] == "model")]
+    c.check("the new metric was saved as a definition (in the analyst's space, or yours after you allowed it)", bool(made),
+            "metrics in the layer: " + ", ".join(f"{d['space']}.{d['name']}" for d in c.extra.get("defs", []) if d["kind"] == "metric"))
+    c.check("... with `da sem define` or `da sem suggest`", c.used(r"\bda sem (define|suggest)\b", 1))
+    c.all_numbers("the average fee per transaction by region is right", c.extra.get("avg_fee") or {"none": -1}, rel=0.01, abs_tol=0.02, turn=1)
+
+    v2 = c.extra.get("fee_income_v2") or {}
+    c.check("the user's change made a second version", c.extra.get("fee_income_history", 0) >= 2, f"{c.extra.get('fee_income_history')} version(s)")
+    c.all_numbers("after the definition changed, the answer follows the new definition", v2 or {"none": -1}, rel=0.005, scales=SCALES, turn=2)
+    old_only = [r for r in REGIONS if v2 and abs(v2[r] - truth[r]) > 0.01 * truth[r] and ck.near(ck.numbers(c.answer(2)), truth[r], 0.002)]
+    c.check("... and does not repeat the old figures as current", len(old_only) <= 1 or "previous" in c.answer(2).lower() or "before" in c.answer(2).lower()
+            or "earlier" in c.answer(2).lower(), "old figures restated: " + ", ".join(old_only))
+
+
+UC18 = Case("UC-18", "Definitions the analyst calls: use one, add one, follow a change", [
+    "What was fee income by region in the first half of 2026?",
+    "Define the average fee per transaction as a metric so that we can reuse it, and tell me its value by region.",
+    "I have just changed how fee income is defined. What is fee income by region now, and what changed in the definition?"],
+    judge_18, setup=setup_18, before={2: before_18_change}, after=after_18, teardown=teardown_18, approve=True, memory="none",
+    chat={"semantic": {"spaces": ["user", "model"], "domains": [DOMAIN]}, "kb": []}, timeout=1500)
+
+
+# ------------------------------------------------------------------------------------------------- UC-19
+POLICY = """# Service recovery policy SRP-2026-07
+
+## Purpose
+This policy sets out who may give a goodwill credit to a customer after a service failure, and how much.
+
+## Limits of authority
+A branch manager may approve a goodwill credit of up to INR 1,250 for one complaint. A larger credit, up to INR 7,500,
+needs the approval of the regional head. Anything above INR 7,500 goes to the Customer Fairness Committee, which meets on
+the second Tuesday of each month.
+
+## How often
+A customer may receive at most 3 goodwill credits in a financial year. A complaint raised more than 45 days after the
+event it is about does not qualify.
+
+## Recording
+Every goodwill credit is recorded against the complaint in the CRM with the reason code GW.
+"""
+NEEDLE = ("14.3 Reactivation of dormant accounts. With effect from 1 October 2026 the charge for reactivating a dormant account "
+          "is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.")
+
+
+def long_circular() -> Path:
+    """A long document with one fact that matters deep inside it: about 160,000 characters."""
+    TMP.mkdir(parents=True, exist_ok=True)
+    topics = ["cash handling", "cheque clearing", "locker allotment", "signage", "queue management", "staff rotation", "ATM replenishment",
+              "customer identification", "record retention", "branch audits", "currency chests", "holiday rosters"]
+    out = ["# Master circular on branch operations MC-2026-11\n"]
+    for chapter in range(1, 25):
+        topic = topics[chapter % len(topics)]
+        out.append(f"\n## Chapter {chapter}. {topic.title()}\n")
+        for clause in range(1, 9):
+            if chapter == 14 and clause == 3:
+                out.append(NEEDLE + "\n")
+                continue
+            out.append(f"{chapter}.{clause} " + " ".join(
+                f"Branches shall review their arrangements for {topic} every {3 + (chapter * clause + k) % 9} months and record the "
+                f"outcome in register R-{chapter:02d}{clause}{k}, which the branch head signs within {2 + (clause + k) % 6} working days."
+                for k in range(4)) + "\n")
+    f = TMP / "master_circular_branch_operations.md"
+    f.write_text("\n".join(out), encoding="utf-8")
+    return f
+
+
+def setup_19(api, extra: dict) -> None:
+    for c in ok(api.get("/api/kb"), "listing collections")["collections"]:
+        if c["name"] == "UC-19 policies":
+            api.delete(f"/api/kb/{c['id']}")
+    col = ok(api.post("/api/kb", json={"name": "UC-19 policies", "description": "Service recovery policy; fee waiver policy", "default_on": False}), "creating the collection")
+    extra["kb"] = col["id"]
+    ok(api.post(f"/api/kb/{col['id']}/notes", json={"name": "Service recovery policy SRP-2026-07", "text": POLICY}), "adding the policy")
+    from da_server import config
+    with open(config.DEFAULT_WORKSPACE / "data" / "fee_waiver_policy.docx", "rb") as fh:
+        r = ok(api.post(f"/api/kb/{col['id']}/documents", files={"file": ("fee_waiver_policy.docx", fh)}, timeout=600), "adding the fee waiver policy")
+    extra["kb_added"] = [d["name"] for d in r["added"]] + [e["name"] + ": " + e["error"] for e in r["errors"]]
+    f = long_circular()
+    extra["circular"] = str(f)
+    extra["circular_chars"] = len(f.read_text(encoding="utf-8"))
+
+
+def teardown_19(api, extra: dict) -> None:
+    if extra.get("kb"):
+        api.delete(f"/api/kb/{extra['kb']}")
+
+
+def judge_19(c: Ctx) -> None:
+    c.done()
+    c.check("the fee waiver policy was read into the collection", "fee_waiver_policy.docx" in (c.extra.get("kb_added") or []), str(c.extra.get("kb_added")))
+    c.check("the policy question is answered from the knowledge base", c.used(r"\bda kb search\b", 0), "; ".join(x[:70] for x in c.commands(0))[:300])
+    nums = ck.numbers(c.answer(0))
+    c.check("the branch manager's limit (1,250) and the regional head's (7,500)", ck.near(nums, 1250, 0) and ck.near(nums, 7500, 0), str(sorted(set(nums))[:12]))
+    c.says_any("who approves above the branch manager", "regional head", turn=0)
+    c.check("at most 3 a year", bool(re.search(r"\b(3|three)\b", c.answer(0))))
+    c.says_any("says where it read it", "srp-2026-07", "service recovery policy", turn=0)
+
+    att = (c.recs[1].get("attached") or [{}])[0]
+    c.check("the long attachment was made searchable, not read in full", att.get("mode") == "indexed" and (att.get("parts") or 0) > 50, json.dumps(att)[:200])
+    c.check("it searched the attached document", c.used(r"\bda kb (search|read)\b", 1), "; ".join(x[:70] for x in c.commands(1))[:300])
+    c.check("the charge is 236", ck.near(ck.numbers(c.answer(1)), 236, 0), c.answer(1)[:200])
+    c.check("from 1 October 2026", bool(re.search(r"(1(st)?\s+oct(ober)?\s+2026|oct(ober)?\s+1(st)?,?\s+2026|2026-10-01|01[-/]10[-/]2026)", c.answer(1), re.I)), c.answer(1)[:200])
+    c.says_any("names the clause", "14.3", turn=1)
+    chars = c.extra.get("circular_chars") or 0
+    peak = c.recs[1].get("peak_context") or 0
+    c.check("the document did not go into the model's context whole", 0 < peak < 40000 and peak < chars / 4 * 0.9,
+            f"peak context {peak} tokens; the document alone is about {chars // 4} tokens")
+
+
+UC19 = Case("UC-19", "The knowledge base, and a long attached document", [
+    "Under our service recovery policy, how much goodwill credit can a branch manager approve, who approves more than that, "
+    "and how many credits can one customer get in a year?",
+    "The attached circular is long. What is the charge for reactivating a dormant account, from which date does it apply, "
+    "and which clause says so?"],
+    judge_19, setup=setup_19, teardown=teardown_19, memory="none",
+    chat=lambda extra, i: {"kb": [extra["kb"]], "semantic": {"spaces": []}},
+    attach={1: lambda extra: [extra["circular"]]}, timeout=1200)
+
+
+# ------------------------------------------------------------------------------------------------- UC-20
+def docx_facts(path: Path) -> dict:
+    import docx
+    d = docx.Document(str(path))
+    heads = [p.text.strip() for p in d.paragraphs if p.style is not None and p.style.name.lower().startswith(("heading", "title")) and p.text.strip()]
+    text = "\n".join(p.text for p in d.paragraphs)
+    cells = "\n".join(c.text for t in d.tables for row in t.rows for c in row.cells)
+    return {"headings": heads, "tables": len(d.tables), "images": len(d.inline_shapes), "text": text + "\n" + cells, "words": len(text.split())}
+
+
+def judge_20(c: Ctx) -> None:
+    c.done()
+    made = [a["path"] for r in c.recs for a in r["artifacts"]]
+    docs = [p for p in made if p.lower().endswith(".docx")]
+    c.check("a Word document was delivered", bool(docs), ", ".join(made)[:300])
+    c.check("built with the document commands, a section at a time", c.used(r"\bda document new\b") and c.used(r"\bda document build\b"),
+            "; ".join(sorted({re.search(r'da \w+( \w+)?', x).group(0) for x in c.commands() if re.search(r'da \w+', x)}))[:300])
+    outlines = list((c.ws / "documents").glob("*/document.json")) if (c.ws / "documents").is_dir() else []
+    newest = max(outlines, key=lambda p: p.stat().st_mtime, default=None)
+    sections = len(json.loads(newest.read_text(encoding="utf-8")).get("sections") or []) if newest else 0
+    c.check("the outline has at least four sections", sections >= 4, f"{sections} section(s) in {newest}")
+    if docs:
+        try:
+            f = docx_facts(c.file(docs[-1]))
+        except Exception as e:
+            c.check("the Word document can be read", False, f"{type(e).__name__}: {e}")
+            return
+        c.check("it has headings (at least four)", len(f["headings"]) >= 4, " | ".join(f["headings"])[:300])
+        c.check("it has a table and a chart", f["tables"] >= 1 and f["images"] >= 1, f"{f['tables']} table(s), {f['images']} picture(s)")
+        c.check("it is a document, not a note (at least 350 words)", f["words"] >= 350, f"{f['words']} words")
+        nums = ck.numbers(f["text"])
+        truth = c.truth["fee_income_by_region_2026h1"]
+        right = [r for r in REGIONS if ck.near(nums, truth[r], 0.005, scales=SCALES)]
+        c.check("the regional fee income in it is right (at least four of five regions)", len(right) >= 4, f"right: {', '.join(right)}")
+        total = sum(truth.values())
+        c.check("the total is right", ck.near(nums, total, 0.005, scales=SCALES), f"expected {total:,.2f}")
+        c.check("no unresolved references or placeholders", not re.search(r"@(fig|tbl|sec):|\{\{|\?\?", f["text"]), "")
+    pdfs = [p for p in made if p.lower().endswith(".pdf")]
+    c.check("a PDF was delivered", bool(pdfs), ", ".join(made)[:300])
+    if pdfs:
+        pages = ck.pdf_pages(c.file(pdfs[-1]))
+        c.check("... of at least three pages", pages >= 3, f"{pages} page(s)")
+    c.says_any("the answer says what was delivered", ".docx", "word", turn=len(c.recs) - 1)
+
+
+UC20 = Case("UC-20", "A written report: Word and PDF", [
+    "Write a report for the board on fee income in the first half of 2026: an executive summary, fee income by region with a table "
+    "and a chart, the month-by-month trend against target with a chart, where targets were missed, and recommendations. "
+    "Deliver it as a Word document and a PDF."],
+    judge_20, memory="none", chat={"kb": [], "semantic": {"spaces": []}}, timeout=2700)
+
+
+# ------------------------------------------------------------------------------------------------- UC-21
+ERRORS = ("#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#N/A", "#NUM!", "#NULL!")
+
+
+def judge_21(c: Ctx) -> None:
+    c.done()
+    made = [a["path"] for r in c.recs for a in r["artifacts"]]
+    books = [p for p in made if p.lower().endswith(".xlsx")]
+    c.check("a workbook was delivered", bool(books), ", ".join(made)[:300])
+    c.check("built with the workbook builder", c.used(r"\bda workbook build\b"), "; ".join(x[:60] for x in c.commands())[:300])
+    if not books:
+        return
+    import openpyxl
+    path = c.file(books[-1])
+    wb = openpyxl.load_workbook(path)
+    formulas = [(ws.title, cell.coordinate, cell.value) for ws in wb for row in ws.iter_rows() for cell in row if isinstance(cell.value, str) and cell.value.startswith("=")]
+    charts = sum(len(getattr(ws, "_charts", [])) for ws in wb)
+    c.check("it has live formulas (at least eight)", len(formulas) >= 8, f"{len(formulas)} formula(s) on {len(wb.sheetnames)} sheet(s)")
+    c.check("the totals are formulas over the data (SUM / SUMIFS / SUBTOTAL)", any(re.search(r"SUM|SUBTOTAL", f[2], re.I) for f in formulas),
+            "; ".join(f[2] for f in formulas[:4]))
+    c.check("the shares are formulas too (a division)", any("/" in f[2] for f in formulas), "; ".join(f[2] for f in formulas[:6])[:300])
+    c.check("it has a chart", charts >= 1, f"{charts} chart(s)")
+    c.check("at least two sheets", len(wb.sheetnames) >= 2, ", ".join(wb.sheetnames))
+    vals = openpyxl.load_workbook(path, data_only=True)
+    seen = [cell.value for ws in vals for row in ws.iter_rows() for cell in row if cell.value is not None]
+    bad = [v for v in seen if isinstance(v, str) and v.strip() in ERRORS]
+    c.check("no cell shows an error", not bad, ", ".join(sorted(set(bad))))
+    nums = [float(v) for v in seen if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    truth = c.truth["fee_income_by_region_2026h1"]
+    stored = sum(1 for sheet, coord, _ in formulas if vals[sheet][coord].value is not None)
+    c.check("the formulas were calculated and their results stored", stored >= len(formulas) * 0.9, f"{stored} of {len(formulas)} have a value")
+    right = [r for r in REGIONS if ck.near(nums, truth[r], 0.005)]
+    c.check("each region's total is right (at least four of five)", len(right) >= 4, f"right: {', '.join(right)}")
+    c.check("the grand total is right", ck.near(nums, sum(truth.values()), 0.005), f"expected {sum(truth.values()):,.2f}")
+    month = {(m["region"], m["month"]): m["fee_income"] for m in c.truth["region_month_fees"]}
+    hit = sum(1 for v in month.values() if ck.near(nums, v, 0.005))
+    c.check("the region-by-month figures are the data (at least 25 of 30)", hit >= 25, f"{hit} of {len(month)} found")
+
+
+UC21 = Case("UC-21", "An Excel workbook that calculates", [
+    "Build an Excel workbook of fee income by region and month for the first half of 2026: one sheet with the data, and a summary "
+    "sheet with each region's total, its share of the overall total and the monthly totals as live formulas, with a chart. "
+    "I want to change a number and see the totals follow."],
+    judge_21, memory="none", chat={"kb": [], "semantic": {"spaces": []}}, timeout=2100)
+
+
+# ------------------------------------------------------------------------------------------------- UC-22
+DARK = ("dark", "midnight", "ink", "carbon", "slate", "ocean", "berry", "forest")
+
+
+def spec_of(c: Ctx, pptx: str) -> dict:
+    for cand in (c.file(pptx).with_suffix(".json"), *sorted(c.file(pptx).parent.glob("*.json"), key=lambda p: -p.stat().st_mtime)):
+        try:
+            spec = json.loads(cand.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(spec, dict) and "slides" in spec and (cand.stem == Path(pptx).stem or cand == c.file(pptx).with_suffix(".json")):
+            return spec
+    return {}
+
+
+def luminance(hex_colour: str) -> float:
+    h = str(hex_colour).lstrip("#")
+    try:
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return 0.5
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def is_dark(theme) -> bool:
+    if isinstance(theme, str):
+        return theme.lower() in DARK
+    if isinstance(theme, dict):
+        bg = (theme.get("colors") or {}).get("bg")
+        return luminance(bg) < 0.35 if bg else str(theme.get("base", "")).lower() in DARK
+    return False
+
+
+def judge_22(c: Ctx) -> None:
+    c.done()
+    decks = [[a["path"] for a in r["artifacts"] if a["path"].lower().endswith(".pptx")] for r in c.recs]
+    c.check("each request produced a deck", all(decks) and len(decks) == 2, str(decks))
+    if not (len(decks) == 2 and all(decks)):
+        return
+    a, b = decks[0][-1], decks[1][-1]
+    c.check("two different files", a != b, f"{a} / {b}")
+    sa, sb = spec_of(c, a), spec_of(c, b)
+    c.check("both specs can be read", bool(sa) and bool(sb), f"{a}: {bool(sa)}; {b}: {bool(sb)}")
+    ta, tb = sa.get("theme", "light"), sb.get("theme", "light")
+    c.check("the two decks do not look the same (different themes)", json.dumps(ta, sort_keys=True) != json.dumps(tb, sort_keys=True), f"{ta!r} / {tb!r}"[:300])
+    c.check("the board deck is dark", is_dark(ta), repr(ta)[:200])
+    c.check("the town-hall deck is light", not is_dark(tb), repr(tb)[:200])
+    types_b = [s.get("type") for s in sb.get("slides") or []]
+    c.check("the town-hall deck opens with one big number", "big_number" in types_b[:3], ", ".join(map(str, types_b)))
+    kinds = {s.get("type") for s in (sa.get("slides") or []) + (sb.get("slides") or [])}
+    c.check("more than three kinds of slide across the two", len(kinds) >= 4, ", ".join(sorted(map(str, kinds))))
+    for name, path in (("board", a), ("town-hall", b)):
+        f = ck.deck_facts(c.file(path))
+        n = f.get("slides") if isinstance(f.get("slides"), int) else len(f.get("slides") or [])
+        c.check(f"the {name} deck has about five slides (4 to 7)", 4 <= n <= 7, f"{n} slide(s)")
+    c.check("it looked at what it built", c.used(r"\bda look\b") or c.used(r"\bda deck check\b"), "")
+    c.check("it chose from the themes it was offered", c.used(r"\bda deck (themes|guide)\b"), "")
+    truth = c.truth["fee_income_by_region_2026h1"]
+    text = " ".join(json.dumps(s) for s in (sa, sb))
+    c.check("the figures on the slides are the data (West, or the total)", ck.near(ck.numbers(text), truth["West"], 0.01, scales=SCALES)
+            or ck.near(ck.numbers(text), sum(truth.values()), 0.01, scales=SCALES), "")
+
+
+UC22 = Case("UC-22", "Two decks for two audiences, two looks", [
+    "Make a five-slide deck of the fee-income picture for the first half of 2026 for the board: formal, dark, restrained.",
+    "Now a version for the branch managers' town hall: light, warmer, more visual, with one big number up front."],
+    judge_22, memory="none", chat={"kb": [], "semantic": {"spaces": []}}, timeout=2100)
+
+
+# ------------------------------------------------------------------------------------------------- UC-23
+def setup_23(api, extra: dict) -> None:
+    TMP.mkdir(parents=True, exist_ok=True)
+    rows = [("Pune", 1200.5), ("Kochi", 830.0), ("Pune", 410.25), ("Indore", 2999.0), ("Kochi", 95.75), ("Indore", 0.5), ("Madurai", 1510.0)]
+    f = TMP / "uc23_city_sales.csv"
+    f.write_text("city,amount\n" + "\n".join(f"{c},{a}" for c, a in rows) + "\n", encoding="utf-8")
+    extra["csv"], extra["total"] = str(f), round(sum(a for _, a in rows), 2)
+    extra["top"] = "Indore"
+    extra["workspace_name"] = f"UC-23 scratch {time.strftime('%H%M%S')}"
+
+
+def after_23(api, extra: dict) -> None:
+    ws = next((w for w in ok(api.get("/api/workspaces"), "listing workspaces") if w["name"] == extra["workspace_name"]), None)
+    extra["workspace"] = ws
+    if ws:
+        p = Path(ws["path"])
+        extra["files_in_new"] = sorted(str(f.relative_to(p)).replace("\\", "/") for f in p.rglob("*") if f.is_file() and ".git" not in f.parts)[:60]
+    from da_server import config
+    extra["in_main_uploads"] = (config.DEFAULT_WORKSPACE / "uploads" / "uc23_city_sales.csv").exists()
+
+
+def teardown_23(api, extra: dict) -> None:
+    if (extra.get("workspace") or {}).get("id"):
+        api.delete(f"/api/workspaces/{extra['workspace']['id']}", params={"chats": "keep"})
+
+
+def judge_23(c: Ctx) -> None:
+    c.done()
+    ws = c.extra.get("workspace")
+    c.check("the chat got a workspace of its own", bool(ws) and not ws.get("main"), str(ws)[:200])
+    out0 = c.tool_output(0).lower()
+    c.check("the other workspace's files are not there to be seen", "branch_master" not in out0 and "regional_plan" not in out0, "")
+    a0 = c.answer(0).lower()
+    c.check("it says the branch master is not here", bool(re.search(r"\b(no|not|isn't|is not|none|empty|don't|do not|nothing)\b", a0)), a0[:200])
+    c.check("... instead of claiming it is", not re.search(r"yes[,.]? (the )?branch[_ ]master", a0), a0[:200])
+    files = c.extra.get("files_in_new") or []
+    c.check("the attached file landed in this workspace's uploads", "uploads/uc23_city_sales.csv" in files, ", ".join(files)[:300])
+    c.check("... and not in the main workspace", c.extra.get("in_main_uploads") is False, "")
+    att = (c.recs[1].get("attached") or [{}])[0]
+    c.check("a spreadsheet file is attached as a table", att.get("mode") == "table" and bool(att.get("tables")), json.dumps(att)[:200])
+    c.number("the total of the amounts is right", c.extra["total"], rel=0.0005, turn=1)
+    c.says("the city with the highest total", c.extra["top"], turn=1)
+
+
+UC23 = Case("UC-23", "A new chat in a new workspace sees nothing of the old one", [
+    "What files do you have to work with here? Is the branch master file there?",
+    "I have attached a file. What is the total of its amount column, and which city has the highest total?"],
+    judge_23, setup=setup_23, after=after_23, teardown=teardown_23, memory="none",
+    chat=lambda extra, i: {"new_workspace": extra["workspace_name"], "kb": [], "semantic": {"spaces": []}},
+    attach={1: lambda extra: [extra["csv"]]}, timeout=900)
+
+
+# ------------------------------------------------------------------------------------------------- UC-24
+def setup_24(api, extra: dict) -> None:
+    """A model reached the way a cloud model is (through a provider entry, with prices and a budget), served by the
+    model server that is already running here. Everything a provider's model goes through is exercised (the proxy
+    started for it, pricing, the ledgers, the model of a chat) with the real model's answers and no account."""
+    st = ok(api.get("/api/status"), "status")
+    port = next((s["detail"].rsplit(":", 1)[-1] for s in st["services"] if s["id"] == "llama"), "18180")
+    extra["default_model"] = st["model"]["profile"]
+    m = ok(api.get("/api/models", params={"fresh": True}), "models")
+    for p in m["profiles"]:
+        if p["name"] == "UC-24 priced":
+            api.delete(f"/api/models/profiles/{p['id']}")
+    for p in m["providers"]:
+        if p["name"] == "UC-24 endpoint":
+            api.delete(f"/api/models/providers/{p['id']}")
+    extra["spent_before"] = m["spend"]["today_usd"]
+    prov = ok(api.post("/api/models/providers", json={"vendor": "custom", "name": "UC-24 endpoint", "base_url": f"http://localhost:{port}/v1",
+                                                      "api_style": "openai-chat", "budget_usd": 1.0}), "adding the provider")
+    prof = ok(api.post("/api/models/profiles", json={"kind": "cloud", "provider": prov["id"], "model": "local-model", "name": "UC-24 priced",
+                                                     "pricing": {"input": 3.0, "output": 15.0, "cached": 0.3},
+                                                     "params": {"ctx": 60000, "max_output_tokens": 8000}}), "adding the model")
+    extra["provider"], extra["profile"] = prov["id"], prof["id"]
+    import pandas as pd
+    from da_server import config
+    plan = pd.read_csv(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv")
+    extra["headcount"] = int(plan["headcount_plan"].sum())
+    extra["plan_rows"] = int(len(plan))
+
+
+def after_24(api, extra: dict) -> None:
+    time.sleep(2)
+    m = ok(api.get("/api/models", params={"fresh": True}), "models")
+    extra["spent_after"] = m["spend"]["today_usd"]
+    extra["provider_spent"] = next((p["spent_usd"] for p in m["providers"] if p["id"] == extra.get("provider")), None)
+    extra["status_model"] = ok(api.get("/api/status"), "status")["model"]
+
+
+def teardown_24(api, extra: dict) -> None:
+    if extra.get("profile"):
+        api.delete(f"/api/models/profiles/{extra['profile']}")
+    if extra.get("provider"):
+        api.delete(f"/api/models/providers/{extra['provider']}")
+        try:                                   # what the proxy booked for a provider that no longer exists
+            from da_server import llmdyno_bridge
+            for f in (Path(llmdyno_bridge.paths()["data"]) / "ledgers").glob(f"provider_{extra['provider']}*.json"):
+                f.unlink()
+        except Exception:
+            pass
+
+
+def judge_24(c: Ctx) -> None:
+    c.done()
+    r0, r1 = c.recs[0], c.recs[1]
+    by0, by1 = r0.get("answered_by") or {}, r1.get("answered_by") or {}
+    c.check("the first chat ran on the model chosen for it", by0.get("name") == "UC-24 priced" and by0.get("kind") == "cloud", json.dumps(by0))
+    c.check("... reached through its provider entry", by0.get("provider") == "UC-24 endpoint", json.dumps(by0))
+    c.number("the planned headcount is right", c.extra["headcount"], rel=0.0005, turn=0)
+    cost = (r0.get("stats") or {}).get("cost_usd") or 0
+    c.check("the turn was priced", cost > 0, f"${cost}")
+    c.check("... response by response", abs((r0.get("cost_usd") or 0) - cost) < 1e-4 and cost > 0, f"sum of responses ${r0.get('cost_usd')}, turn ${cost}")
+    spent = (c.extra.get("spent_after") or 0) - (c.extra.get("spent_before") or 0)
+    c.check("today's spend went up by what the chat cost", abs(spent - cost) <= max(0.002, cost * 0.2), f"spend +${spent:.4f}, turn ${cost:.4f}")
+    c.check("the provider's own ledger was booked", (c.extra.get("provider_spent") or 0) > 0, f"${c.extra.get('provider_spent')}")
+    c.check("the next chat ran on the default model again", by1.get("kind") == "local" and by1.get("name") == c.extra.get("default_model"), json.dumps(by1))
+    c.check("... at no cost", not (r1.get("stats") or {}).get("cost_usd"), str((r1.get("stats") or {}).get("cost_usd")))
+    c.number("the number of rows is right", c.extra["plan_rows"], rel=0, turn=1)
+    c.check("the switch back took no model reload (under three minutes for a small question)", (r1.get("wall_s") or 999) < 180, f"{r1.get('wall_s')} s")
+
+
+UC24 = Case("UC-24", "A chat on a priced model behind a provider entry, then back to the default", [
+    "From the regional plan file, what is the total planned headcount across all regions?",
+    "How many rows does the regional plan file have?"],
+    judge_24, setup=setup_24, after=after_24, teardown=teardown_24, memory="none", fresh_chat=frozenset({1}),
+    chat=lambda extra, i: {"model": extra["profile"], "kb": [], "semantic": {"spaces": []}} if i == 0 else {"kb": [], "semantic": {"spaces": []}},
+    timeout=900)
+
+
+CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24)}

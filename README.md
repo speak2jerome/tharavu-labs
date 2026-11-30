@@ -1,18 +1,22 @@
 # Tharavu Labs — a local AI data analyst
 
-Tharavu Labs is a data analyst that runs entirely on this PC (*tharavu* is Tamil for *data*). You chat with it in a
-browser ("the Studio"); it works the way an
-analyst does: looks at the sources, pulls what it needs, joins data across systems, analyses it in Python, builds
-Power BI reports in Power BI Desktop, and writes decks as PowerPoint and PDF. You see everything it does as it
-does it: its thinking, every command, the code, the output, the tables and the charts.
+Tharavu Labs is a data analyst that runs on your own computer (*tharavu* is Tamil for *data*). You chat with it in
+a browser ("the Studio"); it works the way an analyst does: looks at the sources, pulls what it needs, joins data
+across systems, analyses it in Python, uses your own definitions of the numbers, looks things up in your
+documents, and delivers Power BI reports, slide decks, written reports and Excel workbooks. You see everything it
+does as it does it: its thinking, every command, the code, the output, the tables and the charts.
 
-- The model is a local one served by llama.cpp; the model and the agent harness were chosen by benchmarking on
-  this machine with LLMDyno (see [ledger/MODEL_SELECTION.md](ledger/MODEL_SELECTION.md)).
-- The agent runs in an offline Docker sandbox. It never sees a host name, user or password: sources are referred
-  to by name, and credentials stay encrypted on the host.
-- Your data stays on the machine. The one thing that goes out is a web lookup, when the analyst searches for
-  documentation or reads a public page: that runs through a guarded gateway, is logged, and can be switched off
-  (see *Web lookups*).
+- **The model is yours to choose.** A local model served by llama.cpp keeps everything on the machine. A cloud
+  model (Anthropic, OpenAI, Gemini, Bedrock, Azure Foundry, Vertex AI, DeepSeek, Kimi and others) is faster and
+  stronger and is sent the conversation and the data the analyst reads; the Studio says so where you choose it.
+  Models are managed by [LLMDyno](https://github.com/speak2jerome/llmdyno) and set up in the Studio (see *Models*).
+- **The agent runs in an offline Docker sandbox.** It never sees a host name, user, password or API key: sources
+  are referred to by name, and credentials stay encrypted on the host ([SECURITY.md](SECURITY.md)).
+- **With a local model your data stays on the machine.** The one thing that goes out is a web lookup, when the
+  analyst searches for documentation or reads a public page: that runs through a guarded gateway, is logged, and
+  can be switched off (see *Web lookups*).
+- **Windows, macOS and Linux.** Power BI Desktop and Microsoft Office are used where they exist; elsewhere reports
+  are read from their files and LibreOffice does the conversions (see *On macOS and Linux*).
 
 | While it works | The answer |
 |---|---|
@@ -20,40 +24,57 @@ does it: its thinking, every command, the code, the output, the tables and the c
 
 (Screenshots show the Studio's demo mode with scripted data.)
 
-## Start and stop
+## Install
 
-Double-click **`start.cmd`** (or run it from a terminal). It starts Docker Desktop if needed, then the server, and
-opens <http://127.0.0.1:8790>. Run that way, the Studio lives in that window: closing it stops the Studio.
+It needs Python 3.12 or newer, [Docker](https://www.docker.com/) (Docker Desktop, or Docker Engine on Linux) and
+[LLMDyno](https://github.com/speak2jerome/llmdyno), which runs the models and provides the sandbox images.
 
-### Keeping it running
-
-To have it run by itself, without a window, from the moment you sign in to Windows, and come back if it ever
-ends, install the background task once:
-
-```powershell
-.venv\Scripts\python.exe scripts\autostart.py
+```sh
+uv tool install llmdyno && llmdyno setup      # models, llama.cpp, the sandbox and harness images
+uv tool install tharavu-labs                  # or: pip install tharavu-labs
+tharavu doctor                                # what this computer still needs, and how to get it
+tharavu start                                 # starts the Studio and opens it
 ```
 
-It adds a scheduled task called "Tharavu Labs" for your account (no administrator rights). From then on:
+From Node, without installing anything for good: `npx tharavu-labs doctor`, `npx tharavu-labs start`.
+Database drivers that do not install on every system are extras: `pip install "tharavu-labs[mssql]"`,
+`"tharavu-labs[cassandra]"`, or `"tharavu-labs[all]"`.
+
+Installed this way, everything you own lives in `~/TharavuLabs` (or the folder `THARAVU_HOME` names): workspaces,
+the vault, chat history, plugins. `tharavu where` prints the folders. Run from a checkout of this repository
+instead, everything stays in the checkout (see *Rebuilding the environment*).
+
+## Start and stop
 
 | | |
 |---|---|
-| `start.cmd` | starts it in the background if it is stopped, and opens the browser |
-| `stop.cmd` | stops it and keeps it stopped, also after signing in again, until `start.cmd` |
+| `tharavu start` | starts the Studio in the background and opens <http://127.0.0.1:8790>; it keeps running after the terminal is closed |
+| `tharavu stop` | stops it and keeps it stopped, also after signing in again, until `tharavu start` |
+| `tharavu serve` | runs it in this terminal instead (Ctrl+C stops it) |
+| `tharavu status` | is it running, on which model, where its files are |
+| `tharavu doctor` | checks Docker, LLMDyno, the images, the model, the vault, Office and Power BI, and says what to do about each |
 | **Stop runtime** in the Studio | frees the GPU (for a game, say) without stopping the Studio; **Start** loads the model again |
-| `.venv\Scripts\python.exe scripts\autostart.py --status` | what Windows knows about the task |
-| `.venv\Scripts\python.exe scripts\autostart.py --remove` | stops it and takes the task out |
 
-It runs while you are signed in to Windows. After a restart of the PC it starts when you sign in. What the
-keeper did is in `state\logs\keeper.log`; the server's own output is in `state\logs\server.log`.
+In a checkout on Windows, `start.cmd` and `stop.cmd` do the same as `tharavu start` and `tharavu stop`.
 
-The server loads the model and starts the sandbox by itself (about a minute; the status bar at the bottom of the
-Studio shows progress and then the model, speed and context in use). **Stop runtime** in that bar unloads the
-model and frees the GPU; **Start** loads it again. Without the background task, press Ctrl+C in the terminal
-window, or close it, to stop the server; that stops the runtime as well.
+### Keeping it running
 
-The model needs most of the GPU's memory. Close games and other GPU-heavy programs first; if a response slows to
-a crawl, see *Troubleshooting*.
+To have it start by itself when you sign in, and come back if it ever ends:
+
+```sh
+tharavu autostart install      # remove | status
+```
+
+It adds an entry to the system's own scheduler, for your account, with no administrator rights: a scheduled task
+on Windows, a launchd agent on macOS, a systemd user unit on Linux. It runs while you are signed in. What the
+keeper did is in `state/logs/keeper.log`; the server's own output is in `state/logs/server.log`.
+
+The server loads the model and starts the sandbox by itself (about a minute for a local model; the status bar at
+the bottom of the Studio shows progress and then the model, speed and context in use). **Stop runtime** in that
+bar unloads the model and frees the GPU; **Start** loads it again.
+
+A local model needs most of the GPU's memory. Close games and other GPU-heavy programs first; if a response slows
+to a crawl, see *Troubleshooting*.
 
 ## Using it
 
@@ -68,7 +89,12 @@ Type what you want in plain language. Some requests that exercise each part:
 | Analysis in Python | "Is there seasonality in monthly withdrawals? Find anomalous branch-days and chart them." |
 | NoSQL and files | "From the app events in `digital`, compare UPI success rate by app version; anything unusual?" |
 | A Power BI report | "Build a Power BI report on fee income: a card with the total, income by region, a monthly trend, and a region slicer. Verify the numbers against SQL and show me a capture." |
-| A deck | "Turn the findings into a six-slide deck for the regional heads, as PowerPoint and PDF." |
+| A deck | "Turn the findings into a six-slide deck for the regional heads, as PowerPoint and PDF. Pick a design that suits a board meeting." |
+| A written report | "Write a ten-page report on fee income in 2026 H1 as a Word document, with a contents page, the key tables and charts." |
+| A workbook that calculates | "Build an Excel workbook of fee income by region and month, with totals that recalculate, a target column and a chart." |
+| A number with a definition | "What was fee income per transaction by region?" (it uses your definitions under **Metrics** instead of working them out) |
+| Your documents | "What does the fee policy say about waivers for basic savings accounts?" (it searches the **Knowledge** base and says where it read it) |
+| A file you attach | Attach a PDF or a spreadsheet with the paper-clip: "Summarise the attached circular and list what changes for us." |
 | A report you already have | "I have a report open in Power BI. What are its top-line findings?" (it asks your permission, then reads it) |
 | A standard analysis in one step | "What drives loan defaults?" · "Is the difference between app versions real?" · "Forecast fee income for the next quarter." |
 | Look something up | "How does DuckDB's ASOF join work? Check the docs." |
@@ -104,19 +130,139 @@ right panel (Ctrl+Alt+B). Widths are remembered.
 
 Side panels (the icons on the right edge): **Files** (the workspace: upload data, open outputs), **Data** (what
 the analyst knows about your tables, and the local cache), **Sources** (add, edit and test connections),
-**Memory**, **Schedules**, **Settings**, **System** (model, harness, GPU, services).
+**Metrics** (your definitions), **Knowledge** (your documents), **Memory**, **Schedules**, **Models**,
+**Settings**, **System** (model, harness, GPU, services).
+
+## Starting a conversation: workspaces and what it carries over
+
+**New conversation** asks what the chat starts with. Each is a tick, with a choice under it:
+
+| | |
+|---|---|
+| **Workspace** | continue in an existing workspace, or start with a new, empty one (optionally with a copy of another's data files) |
+| **Memory** | saved facts, or facts and recent chats, or nothing; and whether this chat is itself remembered |
+| **Knowledge base** | which collections of documents it may search |
+| **Semantic layer** | your definitions, the analyst's, and which subject areas |
+| **Model** | the default model, or another one for this chat |
+
+A **workspace** is a folder the analyst works in: your data files, what you attached, and everything it makes. In a
+conversation it sees that one folder and nothing of the others (the sandbox mounts only that folder). Sources,
+memory, the knowledge base and definitions are shared, and chosen per conversation. The workspace of the open
+conversation is shown at the top of the window; click it to create, rename, delete, or move a chat to another.
+Everything but the workspace's files can be changed later, under the message box.
+
+## Definitions: the semantic layer
+
+**Metrics** is where your business's own meanings live, so the analyst computes a number the way you defined it
+instead of assuming:
+
+- a **dataset** (a table, and how it joins to others), a **dimension** (something to group or filter by), a
+  **metric** (an aggregate over a dataset such as `SUM(amount)` where the type is a fee, or a formula over other
+  metrics), a **calculation** (a per-row formula it can call in SQL), and a **rule** in words;
+- **two spaces**: yours, and the ones the analyst proposed while working. Yours win where names clash; adopt one of
+  its definitions with one click;
+- **every change is a version**: who, when, why, what changed, and a way back to any earlier one;
+- **try it** on the spot: a metric by a dimension, with the SQL it compiles to;
+- **from Power BI**: import a report's tables, columns and measures. Simple DAX is turned into SQL; the rest is
+  kept as DAX, marked, and never guessed at.
+
+In a chat the analyst calls `da sem query fee_income --by region`; ask it to "save that as a metric" and it does,
+in its own space, or proposes a change to yours for you to approve.
+
+## Knowledge base and attached files
+
+**Knowledge** holds collections of documents (PDF, Word, PowerPoint, Markdown, HTML, text, or a note you write).
+Each document is cut into parts and indexed on your computer (Chroma, with a small local embedding model; nothing
+is sent anywhere). The analyst searches by meaning and by exact words, reads around what it finds, and says which
+document and page a fact came from. Try a search in the panel to see what it would get.
+
+The **paper-clip** in the message box attaches files to a message; they are kept in `uploads/` of the workspace.
+A table becomes a table it can query, a short text is read in full, a picture is looked at, and a long document
+is made searchable instead of being poured into the model's context.
+
+## Documents and workbooks
+
+- **A long document** is written a section at a time from an outline, then assembled into Word, PDF and HTML with
+  a contents page, numbered headings, figures and tables, cross-references and page numbers.
+- **A workbook** is built with live formulas, tables, named cells, formats and charts; the formulas are calculated
+  and checked, and any cell that comes out as an error is reported before you see the file.
+- **Decks** come in many looks: thirteen themes or a palette of your own, several layouts per slide type, and
+  free-form slides. Ask for a style, or let it choose one for the audience.
+
+## Models
+
+**Models** is where you choose what the analyst runs on.
+
+- **On this computer:** search Hugging Face for a model, see whether a file fits your graphics card *before*
+  downloading it, download it, and set how it runs (context size, layers on the card, memory precision, thinking,
+  sampling). The panel checks the fit with the settings in the form.
+- **Cloud models:** add a provider with your own API key, then the models of it you want, each with its context
+  window, longest answer, reasoning effort and prices. Providers: Anthropic, OpenAI, Google Gemini, DeepSeek,
+  Moonshot (Kimi), Z.ai (GLM), Qwen, MiniMax, xAI, Mistral, OpenRouter, Groq and others; Amazon Bedrock, Microsoft
+  Foundry and Google Vertex AI through their OpenAI-compatible endpoints; a LiteLLM proxy or any compatible
+  endpoint; Ollama and LM Studio when they are running here.
+- **Keys** are stored encrypted and never shown again. The analyst never sees one: the key is added to requests
+  by a proxy outside its sandbox.
+- **Spend:** every answer from a priced model is counted. Limits per provider, per day and per request are
+  enforced; at a limit the analyst is told to wrap up, and beyond it requests are refused.
+- **Per conversation:** a chat runs on the default model or one of its own (the chip under the message box).
+
+## Extensions
+
+A plugin adds source types, commands, analysis recipes, guides and deck themes. Put its folder in the plugins
+folder (`tharavu where`) or install its package, then switch it on under **Settings → Extensions**. Nothing runs
+until you do, and a plugin whose code changed is held back until you switch it on again. To write one:
+[docs/plugins.md](docs/plugins.md); `tharavu plugins new <name>` starts one.
+
+## From Python and Node
+
+```python
+from tharavu_labs.client import Studio
+
+studio = Studio()
+chat = studio.new_chat("Fee income", new_workspace="Q2 review")
+answer = studio.ask(chat["id"], "What was fee income by region in June? Chart it.")
+print(answer.text, answer.files, answer.stats.get("cost_usd"))
+```
+
+```ts
+import { Studio } from "tharavu-labs";
+
+const studio = new Studio();
+const chat = await studio.newChat({ title: "Fee income" });
+const answer = await studio.ask(chat.id, "What was fee income by region in June?");
+```
+
+Both talk to the Studio's own API ([docs/api.md](docs/api.md)), which answers on this computer only.
+
+## On macOS and Linux
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| The vault's key | DPAPI | the login Keychain | the Secret Service keyring; without one, a file only you can read (weaker; `tharavu doctor` says which) |
+| Start at sign-in | a scheduled task | a launchd agent | a systemd user unit |
+| Power BI | Power BI Desktop is driven | reports are **read** from `.pbix` / `.pbip` files; measures come in through **Metrics** | the same |
+| PDF of a deck or document, recalculated workbooks | Microsoft Office, else LibreOffice | LibreOffice | LibreOffice |
+
+Where Power BI Desktop is not available the analyst is told so, reads reports from their files, and delivers
+dashboards as workbooks, documents or decks; nothing pretends to be a Power BI report. Without any office program
+the `.docx`, `.pptx` and `.xlsx` files are still written, and the answer says what was not made.
+
+What has been run where: everything on Windows; the test suite from the installed package in a Linux container;
+nothing yet on a Mac, and not the sandbox on Docker Engine for Linux (see *Known gaps*).
 
 ## Adding a data source
 
 **Sources → Add**. Pick the type, fill in the form, **Test**, **Save**. Supported: PostgreSQL, MySQL,
-SQL Server, Oracle, Cassandra, MongoDB, REST APIs (PostgREST and similar), SQLite files, and folders of files.
+SQL Server, Oracle, Cassandra, MongoDB, REST APIs (PostgREST and similar), SQLite files, and folders of files;
+plugins add more (*Extensions*).
 Files you drop into `workspace\data` (CSV, Excel, JSON, Parquet, PDF, Word, text) need no connection.
 
 What happens to the credentials:
 
-- Passwords, tokens and keys are encrypted (AES-256-GCM) with a key that Windows protects for your user account
-  (DPAPI). They are written to `state\vault` and are never shown again, not even to you; to change one, type a
-  new value.
+- Passwords, tokens and keys are encrypted (AES-256-GCM) with a key that the operating system keeps for your
+  user account (DPAPI on Windows, the Keychain on macOS, the keyring on Linux). They are written to `state/vault`
+  and are never shown again, not even to you; to change one, type a new value.
 - The agent only ever gets the connection's *name* and type. Queries run on the host; the sandbox has no route to
   your databases and no access to `state\`.
 - Whatever comes back from a source (results, error messages) is scrubbed of stored secret values before the
@@ -214,17 +360,24 @@ Keeping a turn on track**.
 ## Where things are
 
 ```
-workspace\data      your files (also what the agent sees as files.<name>)
-workspace\outputs   charts, exports, decks, Power BI captures; scheduled\ holds what scheduled runs produced
-workspace\pbi       Power BI projects it created (open them yourself in Power BI Desktop any time); put a .pbix
+workspace/data      your files (also what the agent sees as files.<name>)
+workspace/uploads   what was attached to messages
+workspace/outputs   charts, exports, decks, workbooks, Power BI captures; scheduled/ holds what scheduled runs produced
+workspace/documents long documents in the making: an outline and a file per section
+workspace/pbi       Power BI projects it created (open them yourself in Power BI Desktop any time); put a .pbix
                     or project of your own here for it to read
-workspace\notes     the agent's scripts and notes; notes\README.md is read by the agent at the start of every turn,
+workspace/notes     the agent's scripts and notes; notes/README.md is read by the agent at the start of every turn,
                     so standing instructions go there ("our fiscal year starts in April", "always use INR lakhs")
-workspace\cache     the local cache (SQLite) of pulled data
-state\              vault, settings, chat history, memory, what is known about the sources, schedules,
-                    permissions, logs   (never mounted into the sandbox)
-ledger\             the project's records: requests, plan, decisions, changes, tests, open questions
+workspace/cache     the local cache (SQLite) of pulled data
+workspaces/<name>/  further workspaces, each with the same folders
+plugins/            extensions you installed (never mounted into the sandbox)
+state/              vault, settings, chat history, memory, definitions, the knowledge base, what is known about
+                    the sources, schedules, permissions, logs   (never mounted into the sandbox)
+ledger/             the project's records: requests, plan, decisions, changes, tests, open questions (in a checkout)
 ```
+
+All of it is under the home folder: the checkout when run from source, `~/TharavuLabs` when installed
+(`tharavu where`).
 
 The platform was called *Local DA* while it was built. That name survives in places you do not normally see: the
 project folder, the `localda-` prefix of its Docker containers, `LOCALDA_*` environment variables and the
@@ -232,8 +385,9 @@ project folder, the `localda-` prefix of its Docker containers, `LOCALDA_*` envi
 
 ## Model and harness
 
-The current choice is shown in the Studio under **System** and stored in `state\settings.json`. It comes from an
-LLMDyno benchmark plan run on this machine; to re-run the selection after benchmarking other models:
+The model new chats run on is chosen under **Models** (or with `tharavu use "<model>"`); the agent harness is
+stored in `state/settings.json`. On the machine this was built on, both came from an LLMDyno benchmark plan (see
+[ledger/MODEL_SELECTION.md](ledger/MODEL_SELECTION.md)); to re-run that selection after benchmarking other models:
 
 ```powershell
 .venv\Scripts\python.exe scripts\select_runtime.py --dry
@@ -271,8 +425,12 @@ the Studio is in use. Tests that need something that is not available (the test 
 Desktop, PowerPoint) skip themselves. The Power BI tests open and close Power BI Desktop windows. Results of every
 run are in [ledger/TESTS.md](ledger/TESTS.md).
 
-That suite uses a scripted stand-in for the model. What the real model does is tested by seventeen end-to-end
-cases (UC-1 … UC-17): chats written the way a person would ask, each judged against the known truth of the demo
+`tests/test_models_runtime.py` runs a real harness in the real sandbox against a stand-in for a cloud provider,
+and looks for the provider's key everywhere it must not be. The suite also runs from the installed wheel in a
+Linux container (ledger T-046). The npm package has its own tests: `npm --prefix js test`.
+
+That suite uses a scripted stand-in for the model. What the real model does is tested by end-to-end
+cases (UC-1 … UC-17, and UC-18 onward for the newer parts): chats written the way a person would ask, each judged against the known truth of the demo
 data. They need the Studio running with the runtime started, and take from one to twenty-five minutes each:
 
 ```powershell
@@ -293,7 +451,11 @@ itself created.
 | Responses suddenly 5–20× slower | The GPU ran out of memory and Windows moved part of the model to shared memory. Close GPU-heavy programs (games, video editors, many browser tabs), then Stop runtime → Start. |
 | The agent says a table is too large to copy | Working as intended: it should pull a filtered or aggregated part (`da pull`). Tell it the period or the columns you need. |
 | Power BI asks about "Auto recovery" files when closing | The gateway answers "keep the files" itself. If you see the prompt, choose what you want; nothing is decided for you. |
-| A deck is built but there is no PDF | PDF export uses PowerPoint; it needs Microsoft PowerPoint installed. |
+| A deck or document is built but there is no PDF | PDF export needs Microsoft Office or LibreOffice (`tharavu doctor` shows what was found). |
+| "A spending limit for cloud models has been reached" | Raise the limit under **Models → Spend**, reset the provider's spend, or switch the chat to a local model. |
+| A cloud model answers "401" or "the provider rejected the API key" | Set the key again under **Models → Providers**, then **Test**. A Vertex AI token lasts an hour. |
+| A local model is slow after changing its settings | **Models → the model → Will it fit**: if it spills into system memory, use fewer layers on the card or a smaller context. |
+| "the driver for SQL Server is not installed" | `pip install "tharavu-labs[mssql]"` (or `[cassandra]`), then restart. |
 | A source test fails | The message in **Sources** is the driver's own (with secrets removed). Check host, port and account from this PC. |
 | The Studio shows "runtime error" | The message says which step failed. Logs: `state\logs`. |
 | A turn ended with "The turn is being stopped" | It hit a limit (time, steps, a loop, or nothing happening). The notice says which. Ask again more narrowly, or raise the limit in **Settings**. |
@@ -312,7 +474,7 @@ uv venv --python 3.12 .venv
 ```
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe -e ".[test]"
+uv pip install --python .venv\Scripts\python.exe -e ".[all,test]"
 ```
 
 ```powershell
@@ -323,8 +485,12 @@ npm --prefix ui install
 npm --prefix ui run build
 ```
 
-Also needed on the machine: Docker Desktop, LLMDyno (`uv tool install llmdyno`, then `llmdyno setup`), Power BI
-Desktop with the Power BI Modeling MCP extension for VS Code, and Microsoft PowerPoint for PDF export.
+The Studio's pages are built into `da_server/_assets/studio`, inside the Python package. `uv build` then makes the
+wheel and the source archive; `npm --prefix js run build` the npm package.
+
+Also needed on the machine: Docker, and LLMDyno (`uv tool install llmdyno`, then `llmdyno setup`). Optional:
+Power BI Desktop with the Power BI Modeling MCP extension for VS Code (Windows), and Microsoft Office or
+LibreOffice for PDFs. `python -m tharavu_labs.cli doctor` says what is there.
 
 ## Known gaps
 
@@ -334,6 +500,11 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
   attempts and two changes to the platform before its figures were right. When a measure matters, write its
   definition down once (a note on the table under **Data**, or "remember that …"); the analyst then uses it in
   every chat. Read the *Read as* line and the note under an answer.
+- **macOS is untested, and Linux is tested without the sandbox.** The code paths are there and the test suite
+  passes from the installed package in a Linux container, but nobody has run a turn on a Mac or on Docker Engine
+  for Linux yet. Expect rough edges; `tharavu doctor` is the place to start.
+- **Cloud providers were tested against a stand-in, not with real accounts.** The key handling, pricing and limits
+  are proven that way; whether each provider's endpoint accepts exactly what is sent is not.
 - One chat works at a time; others wait. The waiting list is lost if the runtime is stopped.
 - Connections are read-only; there is no approval flow for write access.
 - Schedules run only while Tharavu Labs is running. E-mail delivery is tested against a local test server, not

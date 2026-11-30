@@ -1,7 +1,7 @@
 """Run the end-to-end use cases against the live Studio (real model, real sources) and judge the results.
 
     .venv\\Scripts\\python.exe scripts\\run_usecases.py UC-1 UC-2        some cases
-    .venv\\Scripts\\python.exe scripts\\run_usecases.py all              all seventeen (several hours)
+    .venv\\Scripts\\python.exe scripts\\run_usecases.py all              every case (several hours)
     .venv\\Scripts\\python.exe scripts\\run_usecases.py --rejudge UC-2   judge a saved run again, without the model
 
 The Studio must be running with the runtime started (start.cmd). Each case is an ordinary chat that stays in the
@@ -25,8 +25,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from run_usecase import NotRunning, run_turn, summary  # noqa: E402
 from tests.usecases.cases import CASES as CASES1, Ctx  # noqa: E402
 from tests.usecases.cases2 import CASES2  # noqa: E402
+from tests.usecases.cases3 import CASES3  # noqa: E402
 
-CASES = {**CASES1, **CASES2}
+CASES = {**CASES1, **CASES2, **CASES3}
 
 OUT = ROOT / "docs" / "evidence" / "usecases"
 
@@ -175,7 +176,7 @@ def report(case, results, recs) -> tuple[int, int]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run and judge the end-to-end use cases.")
-    ap.add_argument("cases", nargs="+", help="UC-1 … UC-10, or all")
+    ap.add_argument("cases", nargs="+", help="UC-1 … UC-24, or all")
     ap.add_argument("--rejudge", action="store_true", help="judge the saved record again; do not call the model")
     ap.add_argument("--quiet", action="store_true", help="do not print the steps while they happen")
     ap.add_argument("--port", type=int, default=8790)
@@ -219,8 +220,11 @@ def main() -> int:
                     if i in case.fresh_chat:
                         sid = None
                     say(f"\n>>> {prompt}\n")
+                    init = (case.chat(extra, i) if callable(case.chat) else case.chat) if sid is None else None
+                    files = case.attach.get(i)
+                    files = files(extra) if callable(files) else files
                     rec = run_turn(prompt, session=sid, title=f"{case.id} · {case.title}", timeout=case.timeout,
-                                   port=a.port, say=say, memory=case.memory)
+                                   port=a.port, say=say, memory=case.memory, init=init, files=files)
                     sid = rec["session"]
                     if sid not in sids:
                         sids.append(sid)

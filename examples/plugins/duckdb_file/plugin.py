@@ -1,6 +1,6 @@
 """A connector plugin in one file: a DuckDB database file as a data source.
 
-Install it by copying this folder into the plugins directory (`tharavu plugins dir` prints where that is), then
+Install it by copying this folder into the plugins directory (`tharavu where` prints where that is), then
 enable it in the Studio under Settings → Extensions. "DuckDB database file" then appears among the source types.
 
 It is also the worked example of the Connector SDK (docs/plugins.md): every method a connector has, the read-only

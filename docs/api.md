@@ -4,8 +4,14 @@ The backend is FastAPI. Two apps, both bound to 127.0.0.1:
 
 | App | Port | Used by | Notes |
 |---|---|---|---|
-| UI API | 8790 | the Studio UI (browser) | also serves the built UI at `/` |
+| UI API | 8790 | the Studio UI (browser), `tharavu_labs.client`, the npm client | also serves the built UI at `/` |
 | Agent API | 8791 | the sandboxed agent, through the edge proxy | never returns a secret; not described here |
+
+(With Docker Engine on Linux the agent API listens on the Docker bridge's gateway instead of the loopback, so
+that the sandbox's proxy can reach it and the network cannot: `hostos.sandbox_host`.)
+
+Two typed clients wrap this API: `tharavu_labs.client.Studio` (Python) and `Studio` from the npm package
+`tharavu-labs` (TypeScript). Both expose `call(method, path, …)` for anything they do not name.
 
 **Who is answered.** A request must name the server as `localhost` or `127.0.0.1` (with the port), and a
 request that carries an `Origin` must carry the server's own: anything else gets `403` with the reason in
@@ -16,6 +22,11 @@ same rule (it closes with code 4403). The agent API is never forwarded.
 
 All UI API routes are under `/api`. JSON in, JSON out. Errors: HTTP 4xx/5xx with `{"detail": "<message>"}`.
 Times are Unix seconds (float). Paths are workspace-relative with forward slashes (`outputs/chart.png`).
+
+**Which workspace.** File, data and attachment routes (§5, §6, §14) act on one workspace: the one named by the
+header `X-Workspace: <id>`, or by `?ws=<id>` on a plain link (an image, a download), else `main`. `404` when
+there is no such workspace. Routes about one chat (`/api/sessions/<id>/…`) need neither: a chat knows its
+workspace.
 
 ---
 
@@ -74,14 +85,28 @@ A session also carries what it remembers: `memory` (`"none" | "facts" | "recent"
 the settings), `save_memory` (whether this chat is itself remembered), `continue_from` (an earlier session id or
 `null`) and `origin` (`"schedule:<id>"` for a scheduled run, else `null`).
 
-### `POST /api/sessions` — body `{"title"?, "memory"?, "save_memory"?, "continue_from"?}` → the session object.
-### `PATCH /api/sessions/{id}` — any of the same fields → the session object. Memory changes apply from the next message; `"continue_from": ""` clears it.
+And what it works with, chosen when it starts and changeable later (from the next message):
+
+| Field | Meaning |
+|---|---|
+| `workspace` | the id of the workspace its files live in (`"main"` unless chosen) |
+| `kb` | knowledge-base collections it may search: a list of ids, `[]` for none, `null` for those ticked by default |
+| `semantic` | `{"spaces": ["user", "model"], "domains": ["finance"] | null}`: whose definitions it sees; `null` for all |
+| `model` | the model it runs on (a profile's id), `null` for the default model |
+| `cost_usd` | what it has cost on cloud models so far |
+
+### `POST /api/sessions` — body `{"title"?, "memory"?, "save_memory"?, "continue_from"?, "workspace"?, "new_workspace"?, "workspace_description"?, "copy_data_from"?, "kb"?, "semantic"?, "model"?}` → the session object.
+`new_workspace` is the name of a workspace to create for this chat (with `copy_data_from`: starting with a copy
+of that workspace's `data/` files); otherwise `workspace` names an existing one. `model` is a profile's id or
+name. `400` for an unknown model or an invalid workspace name, `404` for an unknown workspace.
+### `PATCH /api/sessions/{id}` — any of `title`, `memory`, `save_memory`, `continue_from`, `workspace`, `kb`, `semantic`, `model` → the session object. Changes apply from the next message; `"continue_from": ""` clears it; `"model": null` puts the chat back on the default model. Moving a chat to another workspace (`409` while its turn runs) leaves the files it made where they are.
 ### `DELETE /api/sessions/{id}` → `{"ok": true}` — also removes what was remembered of it.
 ### `GET /api/sessions/{id}` → `{"session": {…}, "events": [ …every event so far, in order… ], "plan": {…} | null}`
 ### `GET /api/sessions/{id}/plan` → `{"goal": "…", "steps": [{"text": "…", "status": "pending" | "in_progress" | "completed" | "dropped", "note"?}]}`
 
-### `POST /api/sessions/{id}/messages` — body `{"text": "…"}`
-Starts a turn → `{"ok": true, "turn": 4}`. If a turn is already running, in this chat or another, the message
+### `POST /api/sessions/{id}/messages` — body `{"text": "…", "attachments"?: ["uploads/report.pdf", …]}`
+`attachments` are files attached to this chat's workspace beforehand (§14); the analyst is told what each is and
+how to read it. A message may be attachments alone. Starts a turn → `{"ok": true, "turn": 4}`. If a turn is already running, in this chat or another, the message
 is queued instead → `{"ok": true, "queued": "q_1a2b3c4d", "position": 2}` and starts by itself when its turn
 comes (first come, first served). There is no event for a waiting message: read it from `queue` in
 `GET /api/status`; its `turn_start` arrives on the session's stream when it starts. `409` when 20 messages are
@@ -153,6 +178,12 @@ Example (abridged)
 {"seq":13,"t":5.0,"type":"artifact","turn":1,"path":"outputs/fee_by_region.png","kind":"image","bytes":48211}
 {"seq":14,"t":5.0,"type":"turn_end","turn":1,"status":"done","wall_s":4.0,"stats":{"requests":2,"tool_calls":1,"output_tokens":128,"context_tokens":9480,"context_limit":65536}}
 ```
+
+**Since 0.4.** `turn_start` may carry `attachments`: `[{"path", "name", "kind", "mode", "detail"}]`, the files that
+went with the message. A `model` event follows it: `{"type": "model", "turn", "name", "kind": "local" | "cloud",
+"provider": "Anthropic" | null}`, the model that answers this turn. `message_end` carries `cost_usd` when the
+response was priced (a cloud model with prices set); `turn_end.stats` carries `cost_usd`, the sum for the turn.
+A client must skip event types it does not know.
 
 ---
 
@@ -300,3 +331,165 @@ Where the Studio can be opened from another device. `urls` is empty unless `remo
 ### `GET /api/decisions` → `[{"name", "mode": "record" | "shadow" | "live", "question", "answers": […], "teacher", "recorded", "counts", "model": {"candidate", "threshold", "coverage", "trained_at", "examples"} | null, "shadow_agreement", "blockers": […], "ready", "gates"}]`
 ### `GET /api/decisions/{name}/report` → `{"markdown": "…"}` — the audit report of the last training.
 ### `POST /api/decisions/{name}/{train | live | shadow | record}` → `{"ok": true, …}`. `live` is refused (`400`) until the gates are met.
+
+---
+
+## 13. Workspaces
+
+A workspace is a folder the analyst works in. A chat belongs to one.
+
+### `GET /api/workspaces[?usage=true]`
+```json
+[{"id": "main", "name": "Main", "description": "", "created_at": null, "main": true, "exists": true,
+  "path": "…/workspace", "chats": 12, "last_used": 1796040000.0, "mounted": true,
+  "usage": {"files": 42, "bytes": 18400000, "more": false}}]
+```
+`mounted`: the sandbox is running on it now. `usage` only with `?usage=true` (it walks the folder).
+
+### `POST /api/workspaces` — body `{"name", "description"?, "copy_data_from"?}` → the workspace. `400` for an empty or taken name.
+### `PUT /api/workspaces/{id}` — body `{"name"?, "description"?}` → the workspace.
+### `DELETE /api/workspaces/{id}?chats=keep|delete` → `{"ok": true}`
+Deletes the folder and every file in it. `keep` (the default) leaves its conversations readable until they are
+moved to another workspace; `delete` removes them too. `400` for the main workspace; `409` while a turn runs in it.
+
+---
+
+## 14. Attachments
+
+Files attached to a chat land in `uploads/` of its workspace and are examined at once.
+
+### `POST /api/uploads` — multipart `file` (repeatable), optional `session` (a chat's id; without it, the workspace of the request)
+```json
+{"ok": true, "workspace": "main", "errors": [],
+ "attached": [{"path": "uploads/policy.pdf", "name": "policy.pdf", "bytes": 412000, "kind": "document",
+               "mode": "indexed", "detail": "PDF, 14 pages", "pages": 14, "parts": 39, "chars": 31200, "tables": []}]}
+```
+`mode` says how the analyst gets it: `table` (queryable as `tables[0]`, e.g. `files.sales`), `inline` (a short
+text, given in full with the message), `indexed` (a long document, cut into `parts` and made searchable), `image`
+(looked at), `file` (anything else). A long document is indexed before the call returns. Pass the `path`s in
+`attachments` of the message they belong to.
+
+### `GET /api/uploads` → the attachments of the request's workspace, newest first (the same objects, with `at`).
+### `DELETE /api/uploads?path=uploads/policy.pdf[&session=<id>]` → `{"ok": true}` — removes the file and its index.
+
+---
+
+## 15. The knowledge base
+
+Collections of documents the analyst can search (`da kb search`). Which collections a chat may search is the
+chat's `kb` field.
+
+### `GET /api/kb`
+```json
+{"collections": [{"id": "kb_d403eae4", "name": "Policies", "description": "HR and credit policies", "kind": "kb",
+                  "default_on": true, "embedder": "minilm-l6-v2", "store": "chroma", "created_at": …, "updated_at": …,
+                  "documents": 2, "parts": 61, "chars": 48200}],
+ "engine": {"store": "chroma", "embedder": {"name": "minilm-l6-v2", "dim": 384}, "minilm_problem": null}}
+```
+### `POST /api/kb` — body `{"name", "description"?, "default_on"?}` → the collection · `PUT /api/kb/{id}` — any of those · `DELETE /api/kb/{id}`
+### `GET /api/kb/{id}/documents` → `[{"id", "collection", "name", "title", "kind", "bytes", "chars", "pages", "parts", "status": "ready" | "error", "error", "added_at", "added_by"}]`
+### `POST /api/kb/{id}/documents` — multipart `file` (repeatable) → `{"ok", "added": [document…], "errors": [{"name", "error"}]}`. PDF, Word, PowerPoint, Markdown, HTML, text; each is read, cut into parts and indexed before the call returns.
+### `POST /api/kb/{id}/notes` — body `{"name", "text"}` → the document (a note written in the Studio).
+### `DELETE /api/kb/documents/{doc}` → `{"ok": true}`
+### `GET /api/kb/documents/{doc}/text?part=0&around=2` → `{"text", "parts": [0, 1, 2], "of": 39, "document": {…}}` — the text as it was indexed.
+### `GET /api/kb/search?q=…[&collections=id,id][&k=8]`
+```json
+{"hits": [{"doc": "d_bb23de32b2", "name": "Leave policy.md", "collection": "kb_d403eae4", "collection_name": "Policies",
+           "n": 4, "page": null, "heading": "Leave", "text": "…the passage…", "score": 0.0328, "similarity": 0.71,
+           "by": "both"}]}
+```
+`by`: found by meaning (`vector`), by exact words (`words`), or `both`.
+### `POST /api/kb/{id}/reindex` → `{"ok": true, …}` — reads every document again (after changing the embedder).
+
+---
+
+## 16. The semantic layer
+
+Definitions of the business's numbers, in two spaces: `user` and `model` (what the analyst proposed). The user's
+wins where the names are the same.
+
+### `GET /api/semantic`
+```json
+{"definitions": [{"space": "user", "name": "fee_income", "kind": "metric", "domain": "finance", "version": 3,
+                  "status": "active", "label": "Fee income", "description": "Fees earned",
+                  "body": {"dataset": "txns", "expr": "SUM(amount)", "filter": "txn_type = 'fee'", "format": "currency"},
+                  "updated_at": …, "updated_by": "user", "shadowed": false}],
+ "domains": [{"domain": "finance", "user": 5, "model": 2}], "kinds": ["metric", "dimension", "dataset", "calc", "rule"],
+ "spaces": ["user", "model"], "fields": {"metric": ["dataset", "expr", "filter", "formula", "format", …], …},
+ "formats": ["number", "currency", "percent", "ratio", "count"]}
+```
+`shadowed`: a model's definition that a user's definition of the same name overrides.
+
+A definition's `body` by kind: **metric** `{"dataset", "expr", "filter"?}` (an aggregate) or `{"formula":
+"{a} / {b}"}` (over other metrics), plus `format`, `unit`, `decimals`; **dimension** `{"dataset", "expr"}`;
+**dataset** `{"source": "conn.schema.table"}` or `{"sql": "SELECT …"}`, plus `time`, `key`, `filter`, `joins:
+[{"to": "<dataset>", "on": "{this}.k = {to}.k"}]`; **calc** `{"params": [..], "expr"}`; **rule** `{"text",
+"applies_to"?, "sql"?}`. All take `label`, `description`, `synonyms`.
+
+### `GET /api/semantic/{space}/{name}` → `{"definition", "history": [{"version", "body", "at", "by", "note", "changes": ["filter: … → …"]}], "sql": "…" | null, "problems": […]}`
+### `PUT /api/semantic/{space}/{name}` — body `{"kind", "body", "domain"?, "note"?, "status"?}` → `{"ok", "definition", "created", "changed", "problems"}`. Every change is a new version. `400` says what to fix.
+### `DELETE /api/semantic/{space}/{name}` → `{"ok": true}` (the history is kept)
+### `POST /api/semantic/{space}/{name}/revert` — body `{"version": 2}` → the definition, as a new version equal to that one.
+### `POST /api/semantic/model/{name}/promote` → the definition, now in the user's space.
+### `POST /api/semantic/query` — body `{"metrics": ["fee_income"], "by"?: ["region"], "where"?, "grain"?, "from"?, "to"?, "order"?, "limit"?, "spaces"?, "domains"?}`
+→ `{"columns", "rows", "total_rows", "sql", "dax", "notes", "by": "sql" | "dax"}`: the rows and the query that produced them.
+### `POST /api/semantic/import-pbi` — body `{"path"?: "pbi/Report.pbix", "space"?, "domain"?}` → `{"ok", "domain", "dataset", "dimension", "metric", "untranslated": […]}`. Without `path`: the report open in Power BI Desktop.
+### `GET /api/semantic/export[?space=user]` → every definition, as one JSON document · `POST /api/semantic/import` — body `{"data": <that document>, "space"?}`
+
+---
+
+## 17. Extensions (plugins)
+
+### `GET /api/plugins` → `{"folder": "…/plugins", "plugins": [{"id", "name", "version", "description", "author", "source": "folder" | "package", "path", "enabled", "changed", "loaded", "error", "provides": {"connectors": […], "commands": […], "skills": […], "guides": […], "themes": […], "hooks": […]}}]}`
+`changed`: the code is not what was enabled, so it is held back until enabled again.
+### `POST /api/plugins/{id}/enable` · `POST /api/plugins/{id}/disable` → `{"ok", "plugin"?}` — enabling runs the plugin's code in the gateway: the user's decision.
+### `POST /api/plugins/reload` → `{"ok", "plugins"}` — looks for plugins again.
+
+---
+
+## 18. Models
+
+Models are profiles kept by LLMDyno: a model file on this computer with its launch settings (`local`), or a
+model at a provider (`cloud`). **A provider's API key is accepted by these routes and never returned by any.**
+
+### `GET /api/models[?fresh=true]`
+```json
+{"ok": true, "llmdyno": "0.6.3", "active": "Qwen3.8-27B · 64k", "in_use": "prof_38ed5ac4e8", "harness": "pi",
+ "profiles": [{"id", "name", "kind": "local" | "cloud", "params": {…}, "ctx", "max_output_tokens", "pricing": {"input", "output", "cached"},
+               "active", "on_this_computer", "model",
+               "provider", "provider_name", "vendor",                                    // cloud
+               "quant", "size_bytes", "model_id", "model_status", "repo", "smoke"}],     // local
+ "providers": [{"id", "name", "vendor", "base_url", "api_style", "budget_usd", "spent_usd", "has_key", "models": […], "last_test", "on_this_computer", "preset"}],
+ "vendors": [{"id": "anthropic", "name", "base_url", "api_style", "keys_url", "notes", "key_optional"}],
+ "presets": [{"id": "azure" | "bedrock" | "vertex" | "ollama" | "lmstudio", "name", "base_url", "fields": [{"key", "label", "help"}], "notes", "key_optional"?, "local"?}],
+ "models": [{"id", "name", "repo", "quant", "status", "size_bytes", "progress", "error"}],
+ "downloads": [{"key", "repo", "quant", "started", "state": "running" | "done" | "failed"}],
+ "limits": {"turn_max_cost_usd": 2.0, "daily_max_cost_usd": 20.0, "turn_max_tokens": 0},
+ "spend": {"today_usd": 1.27, "daily_limit_usd": 20.0, "providers": [{"id", "name", "spent_usd", "budget_usd"}]}}
+```
+`{"ok": false, "error": …}` when LLMDyno is not installed. The three limits are settings (`PUT /api/settings`).
+
+### `GET /api/models/choices` → `[{"id", "name", "kind", "local", "ctx", "model", "provider", "default", "price"}]` — for a model drop-down.
+### `GET /api/models/machine` → `{"cpu", "threads", "ram_gb", "gpus": [{"name", "vram_gb"}]}`
+
+**Providers**
+### `POST /api/models/providers` — body `{"vendor": "anthropic", "api_key", "name"?, "budget_usd"?}`, or `{"preset": "azure", "values": {"resource": "contoso"}, "api_key", …}`, or `{"vendor": "custom", "base_url", "api_style", "api_key"?, …}` → the provider.
+### `PUT /api/models/providers/{id}` — any of `name`, `budget_usd`, `base_url`, `api_style`; `api_key` replaces the key (`""` removes it) → the provider.
+### `DELETE /api/models/providers/{id}` · `POST /api/models/providers/{id}/test` → `{"ok", "error", "latency_ms", "models": […]}` · `POST /api/models/providers/{id}/reset-spend`
+### `GET /api/models/price?vendor=openai&model=gpt-4o` → `{"match": {"input", "output", "cached", "context", "name"} | null}` (per million tokens, from a public catalogue)
+### `GET /api/models/local-servers` → model servers already answering on this computer (Ollama, LM Studio, …).
+
+**Models**
+### `POST /api/models/profiles` — body `{"kind": "cloud", "provider", "model", "name"?, "pricing"?: {"input", "output", "cached"} | null, "params"?: {"ctx", "max_output_tokens", "reasoning_effort", "temperature", "top_p"}}`
+or `{"kind": "local", "model_id" | ("repo", "quant") | "path", "name"?, "params"?: {"ctx", "gpu_layers", "cache_k", "cache_v", "thinking", "reasoning_budget", "max_output_tokens", "temperature", "top_p", "top_k", "n_cpu_moe", …}}` → the profile. `"pricing": null` looks the price up.
+### `PUT /api/models/profiles/{id}` — `name`, `model`, `pricing`, `params`, `notes` → the profile · `DELETE /api/models/profiles/{id}` (chats that ran on it go back to the default model; `400` for the default itself)
+### `POST /api/models/profiles/{id}/use` → `{"ok", "profile"}` — new chats run on it; an idle runtime switches now.
+### `POST /api/models/profiles/check` — body `{"model_id", "params"}` → `{"verdict": "fits" | "tight" | "spill" | …, "memory": {"gpu_total", "cpu_total", "gpu_layers", "n_layer"}, "gpu": {"name", "total_mib", "free_mib"}, "headroom_mib", "decode_tps_estimate", "warnings": [{"level", "code", "text", "fix"?: {"label", "params"}}], "contexts": [{"ctx", "gpu_total"}]}` — will a local model fit with these settings (megabytes).
+### `GET /api/models/defaults?kind=local|cloud[&model_id=…]` → the default parameters.
+
+**Models for this computer**
+### `GET /api/models/hub/search?q=qwen` → `[{"repo", "downloads", "likes", "updated", "gated"}]` · `GET /api/models/hub/recommended` → `[{"repo", "family", "kind", "why", "downloaded"}]`
+### `GET /api/models/hub/repo?repo=unsloth/Qwen3.8-27B-GGUF` → `{"repo", "variants": [{"id", "quant", "size_bytes", "mmproj", "fits_hint"}]}`
+### `POST /api/models/hub/estimate` — body `{"repo", "quant", "params"?}` → as `check`, before anything is downloaded.
+### `POST /api/models/hub/download` — body `{"repo", "quant"}` → `{"ok", "key"}` — in the background; resumes when interrupted.
+### `GET /api/models/files` → `{"models": […], "downloads": […]}` (poll it for progress) · `DELETE /api/models/files/{id}[?files=true]`

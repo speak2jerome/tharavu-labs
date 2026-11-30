@@ -113,6 +113,9 @@ class Case:
     fresh_chat: frozenset = frozenset()               # turn indexes that start a new chat instead of continuing
     approve: bool = False                             # answer the analyst's requests for permission with Allow, as the user would
     memory: str | None = None                         # what the case's chats start with (None: the user's own default)
+    # --- for the cases of the fourth round (cases3.py)
+    chat: Callable | dict | None = None               # what a new chat starts with: a dict, or a function (extra, turn index) -> dict
+    attach: dict[int, Callable | list] = field(default_factory=dict)   # files attached to turn i: a list of paths, or a function (extra) -> list
 
 
 def docker(*args: str) -> None:

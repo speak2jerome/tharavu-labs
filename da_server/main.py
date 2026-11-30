@@ -31,7 +31,7 @@ async def serve(open_browser: bool) -> None:
         if s.get("auto_start_runtime"):
             runtime().start_async()
     else:
-        print("model / harness   not chosen yet: open the Studio, Models (or run `tharavu setup`)", flush=True)
+        print("model / harness   not chosen yet: open the Studio, Models (or: tharavu use "<model>")", flush=True)
     from . import plugins, schedules
     plugins.load()                                           # what the user enabled: connectors, commands, skills
     STARTERS.append(schedules.start)                         # the clock for scheduled runs
