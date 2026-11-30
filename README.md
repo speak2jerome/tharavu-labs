@@ -207,6 +207,24 @@ is made searchable instead of being poured into the model's context.
   enforced; at a limit the analyst is told to wrap up, and beyond it requests are refused.
 - **Per conversation:** a chat runs on the default model or one of its own (the chip under the message box).
 
+The same from a terminal, with the key taken from a file or an environment variable so that it is never typed,
+pasted or left in the shell's history:
+
+```
+tharavu provider add openai --key-file keys.ini --key-name OPENAI_API_KEY --budget 5
+tharavu provider test OpenAI                     # does it answer, and how many models does it list
+tharavu provider models OpenAI --like luna       # the ids it serves
+tharavu model add OpenAI gpt-6-luna --name "GPT-6 Luna" --ctx 200000 --max-output 16000 --price-in 0.10 --price-out 0.50 --price-cached 0.01
+tharavu provider                                 # every provider: key stored or not, spent, budget
+tharavu provider budget OpenAI --budget 10       # requests are refused once this much has been spent
+tharavu provider key OpenAI --key-env OPENAI_API_KEY   # replace the key
+tharavu model                                    # every model, its provider and prices
+```
+
+The key file is read once and the key goes into the encrypted store; the file is yours to delete afterwards. A model
+with no price is not counted and no limit applies to it, so give one (per million tokens) when you add a model the
+catalogue does not know.
+
 ## Extensions
 
 A plugin adds source types, commands, analysis recipes, guides and deck themes. Put its folder in the plugins
@@ -442,6 +460,14 @@ The judged records are in `docs\evidence\usecases\`. Some cases open Power BI De
 permissions answer the analyst's requests with Allow, standing in for you, for reports and schedules the case
 itself created.
 
+Two cases call a real cloud model and cost money (about a cent together on an inexpensive model): UC-26 (an
+analysis, a chart, a picture, and back to the local model) and UC-27 (the limits). They use a model you have set
+up yourself and never touch a key; name it with `THARAVU_CLOUD_MODEL` (default "GPT-6 Luna"):
+
+```powershell
+$env:THARAVU_CLOUD_MODEL = "GPT-6 Luna"; .venv\Scripts\python.exe scripts\run_usecases.py UC-26 UC-27
+```
+
 ## Troubleshooting
 
 | Symptom | What to do |
@@ -503,8 +529,15 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
 - **macOS is untested, and Linux is tested without the sandbox.** The code paths are there and the test suite
   passes from the installed package in a Linux container, but nobody has run a turn on a Mac or on Docker Engine
   for Linux yet. Expect rough edges; `tharavu doctor` is the place to start.
-- **Cloud providers were tested against a stand-in, not with real accounts.** The key handling, pricing and limits
-  are proven that way; whether each provider's endpoint accepts exactly what is sent is not.
+- **One cloud provider was tested with a real account: OpenAI (GPT-6 Luna)**, end to end: an analysis with a chart,
+  a picture, the limit of one request, the provider's budget, and back to the local model. The others (Anthropic,
+  Gemini, Bedrock, Foundry, Vertex, DeepSeek, Kimi …) were tested against a stand-in: the key handling, pricing and
+  limits are the same code, but whether each provider's endpoint accepts exactly what is sent is not proven. Give
+  a new provider a small budget and run one chat before relying on it. What a chat cost is worked out here from
+  the tokens the provider reports and the prices you entered; the provider's own usage page is the authority.
+- **A table that lists the same thing twice can double a total.** The data map now warns when a key repeats ("keep
+  one row per key before anything joins to it"), and both models tested then chose the latest row. Which row is
+  the right one is still a judgement: write it down once as a dataset under **Metrics**.
 - One chat works at a time; others wait. The waiting list is lost if the runtime is stopped.
 - Connections are read-only; there is no approval flow for write access.
 - Schedules run only while Tharavu Labs is running. E-mail delivery is tested against a local test server, not

@@ -43,6 +43,9 @@ def extra_truth(truth: dict) -> dict:
         cur.execute("SELECT channel, SUM(amount) FROM core.transactions WHERE status = 'posted' AND txn_type = 'deposit' "
                     "AND txn_ts >= '2026-06-01' AND txn_ts < '2026-07-01' GROUP BY channel")
         truth["_deposits_by_channel_2026_06"] = {r[0]: float(r[1]) for r in cur.fetchall()}
+        cur.execute("SELECT SUM(amount) FROM core.transactions WHERE status = 'posted' AND txn_type = 'fee' "
+                    "AND txn_ts >= '2026-01-01' AND txn_ts < '2026-07-01'")
+        truth["_fee_income_all_2026h1"] = float(cur.fetchone()[0])        # with the three branches that are in no region
         con.close()
     except Exception as e:  # the check that needs it then fails with a clear reason
         print(f"(could not read the expected deposits from erp: {type(e).__name__})")
@@ -176,7 +179,7 @@ def report(case, results, recs) -> tuple[int, int]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run and judge the end-to-end use cases.")
-    ap.add_argument("cases", nargs="+", help="UC-1 … UC-24, or all")
+    ap.add_argument("cases", nargs="+", help="UC-1 … UC-25, or all")
     ap.add_argument("--rejudge", action="store_true", help="judge the saved record again; do not call the model")
     ap.add_argument("--quiet", action="store_true", help="do not print the steps while they happen")
     ap.add_argument("--port", type=int, default=8790)
@@ -230,7 +233,7 @@ def main() -> int:
                         sids.append(sid)
                     recs.append(rec)
                     say("\n" + summary(rec))
-                    if rec["status"] == "error":
+                    if rec["status"] == "error" and not case.carry_on:
                         break
                 if case.after:
                     say("(looking at what was left behind)")

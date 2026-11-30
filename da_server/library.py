@@ -410,16 +410,16 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
             by_meaning += vectors.store(c.get("store")).query(cid, vec, wide, {"doc": doc} if doc else None)
         except Exception as e:
             notes.append(f"'{c['name']}' was searched by wording only ({type(e).__name__})")
-    by_meaning.sort(key=lambda x: -x[1])
+    by_meaning.sort(key=lambda x: (-x[1], x[0]))
     for rank, (pid, sim) in enumerate(by_meaning[:wide]):
         d, _, n = pid.rpartition(":")
-        ranks[(d, int(n))] = {"score": 1.0 / (RRF_K + rank + 1), "similarity": round(sim, 3), "by": "meaning"}
+        ranks[(d, int(n))] = {"score": 1.0 / (RRF_K + rank + 1), "similarity": round(sim, 3), "by": "meaning", "words": 10 ** 6}
 
     fq = _fts_query(query)
     if fq:
         marks = ",".join("?" * len(cids))
         sql = (f"SELECT doc, n FROM parts_fts WHERE parts_fts MATCH ? AND collection IN ({marks})"
-               + (" AND doc = ?" if doc else "") + " ORDER BY bm25(parts_fts, 1.0, 2.0) LIMIT ?")
+               + (" AND doc = ?" if doc else "") + " ORDER BY bm25(parts_fts, 1.0, 2.0), rowid LIMIT ?")
         try:
             with _lock:
                 rows = db().execute(sql, [fq, *cids, *([doc] if doc else []), wide]).fetchall()
@@ -431,10 +431,14 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
             if key in ranks:
                 ranks[key]["score"] += add_
                 ranks[key]["by"] = "both"
+                ranks[key]["words"] = rank
             else:
-                ranks[key] = {"score": add_, "similarity": None, "by": "words"}
+                ranks[key] = {"score": add_, "similarity": None, "by": "words", "words": rank}
 
-    best = sorted(ranks.items(), key=lambda kv: -kv[1]["score"])[:k]
+    # Best first. Two parts with the same score (first by meaning and second by wording, and the other way round)
+    # are a tie that must not fall either way by chance: the one whose words match better goes first, since a
+    # question that names something (a clause, a code, a term) is after that text.
+    best = sorted(ranks.items(), key=lambda kv: (-round(kv[1]["score"], 9), kv[1]["words"], -(kv[1]["similarity"] or 0), kv[0]))[:k]
     hits = []
     names = {c["id"]: c["name"] for c in collections(kind=None, counts=False)}
     for (d, n), r in best:

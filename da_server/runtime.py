@@ -744,6 +744,8 @@ class Runtime:
                 status, error = "error", self._failure_text(out_path, err_path, code)
             if turn.stats["requests"]:
                 (config.SANDBOX_HOME / sid / ".turn" / "started").write_text(str(time.time()), encoding="utf-8")
+        except RuntimeNotReady as e:                           # it may not start: a limit reached, no model chosen
+            status, error = "error", str(e)[:1].upper() + str(e)[1:]
         except Exception as e:
             status, error = "error", f"{type(e).__name__}: {e}"
         finally:

@@ -150,6 +150,9 @@ def render(r: dict) -> str:
     attention = [f"attention: {a}" for a in r.get("attention") or []]
     if not r.get("ok"):
         out = [f"error: {r.get('error', 'unknown error')}"]
+        if r.get("text"):                   # what exactly is wrong (a check's list of things to fix): without it
+            out.append(r["text"].rstrip())  # "3 things to fix" leaves the analyst guessing which three
+        out += [f"note: {n}" for n in r.get("notes") or []]
         if r.get("hint"):
             out.append(f"hint: {r['hint']}")
         return "\n".join(out + attention)

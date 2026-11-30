@@ -73,20 +73,25 @@ def _pdf(path: Path) -> tuple[list[Block], dict]:
     pages = 0
     try:
         import pypdfium2 as pdfium
-        pdf = pdfium.PdfDocument(str(path))
-        try:
-            pages = len(pdf)
-            for i in range(pages):
-                page = pdf[i]
-                tp = page.get_textpage()
-                try:
-                    text = tp.get_text_bounded()
-                finally:
-                    tp.close()
-                    page.close()
-                blocks += _paragraphs(text, page=i + 1)
-        finally:
-            pdf.close()
+
+        from . import hostos
+        texts: list[str] = []
+        with hostos.PDFIUM:                          # PDFium is one thread at a time (a look at a page may be running)
+            pdf = pdfium.PdfDocument(str(path))
+            try:
+                pages = len(pdf)
+                for i in range(pages):
+                    page = pdf[i]
+                    tp = page.get_textpage()
+                    try:
+                        texts.append(tp.get_text_bounded())
+                    finally:
+                        tp.close()
+                        page.close()
+            finally:
+                pdf.close()
+        for i, text in enumerate(texts):
+            blocks += _paragraphs(text, page=i + 1)
     except ImportError:
         from pypdf import PdfReader
         reader = PdfReader(str(path))

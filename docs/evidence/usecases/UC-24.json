@@ -1,0 +1,981 @@
+{
+ "id": "UC-24",
+ "title": "A chat on a priced model behind a provider entry, then back to the default",
+ "session": "s_3d508fe8",
+ "sessions": [
+  "s_840a6401",
+  "s_3d508fe8"
+ ],
+ "at": "2026-11-30 22:33:03",
+ "wall_s": 28.9,
+ "turns": [
+  {
+   "session": "s_840a6401",
+   "prompt": "From the regional plan file, what is the total planned headcount across all regions?",
+   "model": {
+    "name": "Qwen3.8-27B-UD-IQ3_XXS",
+    "profile": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "profile_id": "prof_38ed5ac4e8",
+    "kind": "local",
+    "provider": null,
+    "ctx": 65536,
+    "loaded": true,
+    "decode_tps": null
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "thinking": "Quick fact question: sum headcount_plan from files.regional_plan. One query."
+    },
+    {
+     "tool": "bash",
+     "command": "da sql \"SELECT SUM(headcount_plan) AS total, COUNT(*) AS regions FROM files.regional_plan\"",
+     "result": "ok: 1 row(s) × 2 column(s) · 19 ms\ntotal | regions\n1455 | 5\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Total 1455. If necessary, break it down by region. The question is the total. Answer concisely."
+    },
+    {
+     "text": "**Total planned headcount: 1,455** across the 5 regions in `regional_plan`."
+    }
+   ],
+   "artifacts": [],
+   "final_text": "**Total planned headcount: 1,455** across the 5 regions in `regional_plan`.",
+   "status": "done",
+   "wall_s": 12.3,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 122,
+    "context_tokens": 5080,
+    "context_limit": 60000,
+    "cost_usd": 0.021534
+   },
+   "error": null,
+   "notices": [
+    "This chat runs on UC-24 priced, served by UC-24 endpoint on this computer."
+   ],
+   "peak_context": 5080,
+   "decode_tps": [
+    63.4,
+    63.0
+   ],
+   "attached": [],
+   "answered_by": {
+    "name": "UC-24 priced",
+    "kind": "cloud",
+    "provider": "UC-24 endpoint"
+   },
+   "cost_usd": 0.021534
+  },
+  {
+   "session": "s_3d508fe8",
+   "prompt": "How many rows does the regional plan file have?",
+   "model": {
+    "name": "local-model",
+    "profile": "UC-24 priced",
+    "profile_id": "prof_7083dd2f60",
+    "kind": "cloud",
+    "provider": "UC-24 endpoint",
+    "ctx": 60000,
+    "loaded": true,
+    "decode_tps": 63.0
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "thinking": "The user is asking about the row count of the regional plan file. According to the data map, `files.regional_plan` is listed, but no row count is given. I need to execute a query. This is a simple fact-checking task (1-2 tool calls).\n\nLet's query the row count with da sql."
+    },
+    {
+     "tool": "bash",
+     "command": "da sql \"SELECT COUNT(*) AS rows FROM files.regional_plan\"",
+     "result": "ok: 1 row(s) × 1 column(s) · 5 ms\nrows\n5\n",
+     "is_error": false
+    },
+    {
+     "thinking": "5 rows. A simple fact, so I'll answer in 1-2 sentences."
+    },
+    {
+     "text": "The regional plan file has **5 rows** (one per region: Central, East, North, South, West)."
+    }
+   ],
+   "artifacts": [],
+   "final_text": "The regional plan file has **5 rows** (one per region: Central, East, North, South, West).",
+   "status": "done",
+   "wall_s": 9.7,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 157,
+    "context_tokens": 5137,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   },
+   "error": null,
+   "notices": [],
+   "peak_context": 5137,
+   "decode_tps": [
+    63.6,
+    62.7
+   ],
+   "attached": [],
+   "answered_by": {
+    "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "kind": "local",
+    "provider": null
+   },
+   "cost_usd": 0.0
+  }
+ ],
+ "events": [
+  {
+   "seq": 1,
+   "t": 1796058157.108752,
+   "type": "turn_start",
+   "turn": 1,
+   "text": "From the regional plan file, what is the total planned headcount across all regions?"
+  },
+  {
+   "seq": 2,
+   "t": 1796058157.6279,
+   "type": "notice",
+   "turn": 1,
+   "level": "info",
+   "text": "This chat runs on UC-24 priced, served by UC-24 endpoint on this computer."
+  },
+  {
+   "seq": 3,
+   "t": 1796058158.6910305,
+   "type": "model",
+   "turn": 1,
+   "name": "UC-24 priced",
+   "kind": "cloud",
+   "provider": "UC-24 endpoint"
+  },
+  {
+   "seq": 4,
+   "t": 1796058158.7651799,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m1",
+   "conv": "1dc7c11a7dda",
+   "aux": true,
+   "main": false
+  },
+  {
+   "seq": 5,
+   "t": 1796058162.0644343,
+   "type": "sized",
+   "turn": 1,
+   "size": "quick",
+   "confidence": 1.0,
+   "by": "teacher"
+  },
+  {
+   "seq": 6,
+   "t": 1796058162.0869393,
+   "type": "block_start",
+   "msg": "t1m1",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 7,
+   "t": 1796058162.0874443,
+   "type": "block_start",
+   "msg": "t1m1",
+   "index": "text",
+   "kind": "text"
+  },
+  {
+   "seq": 8,
+   "t": 1796058162.0879438,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": "The user wants to classify the work required for the request \"From the regional plan file, what is the total planned headcount across all regions?\"\nOptions:\nA. quick: a question that needs no data or one or two lookups\nB. analysis: needs several queries, comparison, explanation or a model\nC. build: asks for something to be made: a dashboard, a report, a deck, a schedule\n\nThe request asks for a single total value (\"total planned headcount across all regions\") from a specific file (\"regional plan file\"). This requires looking up the data and summing it up, which is a simple lookup/calculation.\nTherefore, it falls under \"quick\".\nLet's double check. \"one or two lookups\" - finding the file and summing the headcount is a quick task.\nSo A is the correct answer."
+  },
+  {
+   "seq": 9,
+   "t": 1796058162.0884478,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "text",
+   "text": "A"
+  },
+  {
+   "seq": 10,
+   "t": 1796058162.1294453,
+   "type": "message_end",
+   "msg": "t1m1",
+   "finish": "stop",
+   "speed": {
+    "decode_tps": 65.3,
+    "prompt_tps": 368.9,
+    "ttft_s": 3.338,
+    "wall_s": 3.345
+   },
+   "usage": {
+    "input": 181,
+    "cached": 0,
+    "output": 186
+   },
+   "cost_usd": 0.003333
+  },
+  {
+   "seq": 11,
+   "t": 1796058164.1974778,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m2",
+   "conv": "fc53915609ae",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 12,
+   "t": 1796058166.5246267,
+   "type": "block_start",
+   "msg": "t1m2",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 13,
+   "t": 1796058166.5251272,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": "Quick"
+  },
+  {
+   "seq": 14,
+   "t": 1796058166.6066267,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": " fact question: sum headcount"
+  },
+  {
+   "seq": 15,
+   "t": 1796058166.68864,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": "_plan from files.regional_plan"
+  },
+  {
+   "seq": 16,
+   "t": 1796058166.9320264,
+   "type": "block_start",
+   "msg": "t1m2",
+   "index": "tool0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "1cIvfhpBeXrzEdUQwdyCeYXiZjURFM9N"
+  },
+  {
+   "seq": 17,
+   "t": 1796058166.9325333,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": ". One query."
+  },
+  {
+   "seq": 18,
+   "t": 1796058166.9330332,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": "{"
+  },
+  {
+   "seq": 19,
+   "t": 1796058167.0170856,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": "\"command\":\""
+  },
+  {
+   "seq": 20,
+   "t": 1796058167.1387596,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": "da sql \\\"SELECT SUM(head"
+  },
+  {
+   "seq": 21,
+   "t": 1796058167.2202735,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": "count_plan) AS total,"
+  },
+  {
+   "seq": 22,
+   "t": 1796058167.301802,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": " COUNT(*) AS regions FROM files"
+  },
+  {
+   "seq": 23,
+   "t": 1796058167.464417,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": ".regional_plan\\\"\""
+  },
+  {
+   "seq": 24,
+   "t": 1796058167.5459976,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "tool0",
+   "text": "}"
+  },
+  {
+   "seq": 25,
+   "t": 1796058167.5515113,
+   "type": "message_end",
+   "msg": "t1m2",
+   "finish": "tool_calls",
+   "speed": {
+    "decode_tps": 63.4,
+    "prompt_tps": 2176.3,
+    "ttft_s": 2.302,
+    "wall_s": 3.343
+   },
+   "usage": {
+    "input": 4913,
+    "cached": 0,
+    "output": 67
+   },
+   "cost_usd": 0.015744
+  },
+  {
+   "seq": 26,
+   "t": 1796058167.7146783,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "1cIvfhpBeXrzEdUQwdyCeYXiZjURFM9N",
+   "name": "bash",
+   "text": "ok: 1 row(s) × 2 column(s) · 19 ms\ntotal | regions\n1455 | 5\n",
+   "is_error": false
+  },
+  {
+   "seq": 27,
+   "t": 1796058167.7151778,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m3",
+   "conv": "fc53915609ae",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 28,
+   "t": 1796058167.8778455,
+   "type": "block_start",
+   "msg": "t1m3",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 29,
+   "t": 1796058167.8783524,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": "Total"
+  },
+  {
+   "seq": 30,
+   "t": 1796058168.0004122,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": " 1455."
+  },
+  {
+   "seq": 31,
+   "t": 1796058168.0819318,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": " If necessary, break it down"
+  },
+  {
+   "seq": 32,
+   "t": 1796058168.163467,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": " by region. The question is"
+  },
+  {
+   "seq": 33,
+   "t": 1796058168.286044,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": " the total. Answer concis"
+  },
+  {
+   "seq": 34,
+   "t": 1796058168.3674474,
+   "type": "block_start",
+   "msg": "t1m3",
+   "index": "text",
+   "kind": "text"
+  },
+  {
+   "seq": 35,
+   "t": 1796058168.367947,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "think",
+   "text": "ely."
+  },
+  {
+   "seq": 36,
+   "t": 1796058168.3684475,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "text",
+   "text": "**"
+  },
+  {
+   "seq": 37,
+   "t": 1796058168.449474,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "text",
+   "text": "Total planned headcount: "
+  },
+  {
+   "seq": 38,
+   "t": 1796058168.5340154,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "text",
+   "text": "1,455**"
+  },
+  {
+   "seq": 39,
+   "t": 1796058168.6564562,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "text",
+   "text": " across the 5 regions in"
+  },
+  {
+   "seq": 40,
+   "t": 1796058168.7405176,
+   "type": "block_delta",
+   "msg": "t1m3",
+   "index": "text",
+   "text": " `regional_plan`."
+  },
+  {
+   "seq": 41,
+   "t": 1796058168.7410178,
+   "type": "message_end",
+   "msg": "t1m3",
+   "finish": "stop",
+   "speed": {
+    "decode_tps": 63.0,
+    "prompt_tps": 332.1,
+    "ttft_s": 0.157,
+    "wall_s": 1.012
+   },
+   "usage": {
+    "input": 5025,
+    "cached": 4979,
+    "output": 55
+   },
+   "cost_usd": 0.002457
+  },
+  {
+   "seq": 42,
+   "t": 1796058169.4334033,
+   "type": "turn_end",
+   "turn": 1,
+   "status": "done",
+   "wall_s": 12.3,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 122,
+    "context_tokens": 5080,
+    "context_limit": 60000,
+    "cost_usd": 0.021534
+   }
+  },
+  {
+   "seq": 1,
+   "t": 1796058169.6044116,
+   "type": "turn_start",
+   "turn": 1,
+   "text": "How many rows does the regional plan file have?"
+  },
+  {
+   "seq": 2,
+   "t": 1796058171.3479629,
+   "type": "model",
+   "turn": 1,
+   "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+   "kind": "local",
+   "provider": null
+  },
+  {
+   "seq": 3,
+   "t": 1796058171.5649903,
+   "type": "sized",
+   "turn": 1,
+   "size": "quick",
+   "confidence": 0.9416,
+   "by": "teacher"
+  },
+  {
+   "seq": 4,
+   "t": 1796058173.6403916,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m1",
+   "conv": "1756b2ef3f73",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 5,
+   "t": 1796058175.9511843,
+   "type": "block_start",
+   "msg": "t1m1",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 6,
+   "t": 1796058175.9571846,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": "The"
+  },
+  {
+   "seq": 7,
+   "t": 1796058176.080138,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " user is asking about the row"
+  },
+  {
+   "seq": 8,
+   "t": 1796058176.1621363,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " count of the regional plan file"
+  },
+  {
+   "seq": 9,
+   "t": 1796058176.2437127,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": ". According to the data map"
+  },
+  {
+   "seq": 10,
+   "t": 1796058176.365739,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": ", `files.regional_plan"
+  },
+  {
+   "seq": 11,
+   "t": 1796058176.4471729,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": "` is listed, but no"
+  },
+  {
+   "seq": 12,
+   "t": 1796058176.5286942,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " row count is given. I"
+  },
+  {
+   "seq": 13,
+   "t": 1796058176.6140976,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " need to execute a query."
+  },
+  {
+   "seq": 14,
+   "t": 1796058176.7366357,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " This is a simple fact-check"
+  },
+  {
+   "seq": 15,
+   "t": 1796058176.818156,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": "ing task (1-2"
+  },
+  {
+   "seq": 16,
+   "t": 1796058176.9002826,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " tool calls).\n\nLet's"
+  },
+  {
+   "seq": 17,
+   "t": 1796058177.0222993,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " query the row count with da"
+  },
+  {
+   "seq": 18,
+   "t": 1796058177.1868277,
+   "type": "block_start",
+   "msg": "t1m1",
+   "index": "tool0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "d3HvgmHKOuGB8130Yo0ff27WUKDZNUqH"
+  },
+  {
+   "seq": 19,
+   "t": 1796058177.1873236,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "think",
+   "text": " sql."
+  },
+  {
+   "seq": 20,
+   "t": 1796058177.1878283,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": "{"
+  },
+  {
+   "seq": 21,
+   "t": 1796058177.3099847,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": "\"command\":\""
+  },
+  {
+   "seq": 22,
+   "t": 1796058177.3914933,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": "da sql \\\"SELECT COUNT(*)"
+  },
+  {
+   "seq": 23,
+   "t": 1796058177.4744923,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": " AS rows FROM files.regional"
+  },
+  {
+   "seq": 24,
+   "t": 1796058177.596622,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": "_plan\\\"\""
+  },
+  {
+   "seq": 25,
+   "t": 1796058177.6782408,
+   "type": "block_delta",
+   "msg": "t1m1",
+   "index": "tool0",
+   "text": "}"
+  },
+  {
+   "seq": 26,
+   "t": 1796058177.7583256,
+   "type": "message_end",
+   "msg": "t1m1",
+   "finish": "tool_calls",
+   "speed": {
+    "decode_tps": 63.6,
+    "prompt_tps": 2154.3,
+    "ttft_s": 2.334,
+    "wall_s": 4.062
+   },
+   "usage": {
+    "input": 4944,
+    "cached": 0,
+    "output": 111
+   }
+  },
+  {
+   "seq": 27,
+   "t": 1796058177.859355,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "d3HvgmHKOuGB8130Yo0ff27WUKDZNUqH",
+   "name": "bash",
+   "text": "ok: 1 row(s) × 1 column(s) · 5 ms\nrows\n5\n",
+   "is_error": false
+  },
+  {
+   "seq": 28,
+   "t": 1796058177.8598547,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m2",
+   "conv": "1756b2ef3f73",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 29,
+   "t": 1796058178.023341,
+   "type": "block_start",
+   "msg": "t1m2",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 30,
+   "t": 1796058178.0848405,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": "5"
+  },
+  {
+   "seq": 31,
+   "t": 1796058178.1698425,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": " rows. A simple fact, so I'll answer"
+  },
+  {
+   "seq": 32,
+   "t": 1796058178.2624028,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": " in 1-2 sentences"
+  },
+  {
+   "seq": 33,
+   "t": 1796058178.3404317,
+   "type": "block_start",
+   "msg": "t1m2",
+   "index": "text",
+   "kind": "text"
+  },
+  {
+   "seq": 34,
+   "t": 1796058178.401945,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "think",
+   "text": "."
+  },
+  {
+   "seq": 35,
+   "t": 1796058178.4649372,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "text",
+   "text": "The regional"
+  },
+  {
+   "seq": 36,
+   "t": 1796058178.5521564,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "text",
+   "text": " plan file has **5 rows** (one per region:"
+  },
+  {
+   "seq": 37,
+   "t": 1796058178.6466837,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "text",
+   "text": " Central, East, North,"
+  },
+  {
+   "seq": 38,
+   "t": 1796058178.7247646,
+   "type": "block_delta",
+   "msg": "t1m2",
+   "index": "text",
+   "text": " South, West)."
+  },
+  {
+   "seq": 39,
+   "t": 1796058178.7848191,
+   "type": "message_end",
+   "msg": "t1m2",
+   "finish": "stop",
+   "speed": {
+    "decode_tps": 62.7,
+    "prompt_tps": 272.3,
+    "ttft_s": 0.148,
+    "wall_s": 0.865
+   },
+   "usage": {
+    "input": 5091,
+    "cached": 5054,
+    "output": 46
+   }
+  },
+  {
+   "seq": 40,
+   "t": 1796058179.3252747,
+   "type": "turn_end",
+   "turn": 1,
+   "status": "done",
+   "wall_s": 9.7,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 157,
+    "context_tokens": 5137,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   }
+  }
+ ],
+ "extra": {
+  "approved": [],
+  "default_model": "DA Qwen3.8-27B IQ3_XXS 64k",
+  "spent_before": 0.025,
+  "provider": "prov_245413ec56",
+  "profile": "prof_7083dd2f60",
+  "headcount": 1455,
+  "plan_rows": 5,
+  "spent_after": 0.0465,
+  "provider_spent": 0.021534,
+  "status_model": {
+   "name": "Qwen3.8-27B-UD-IQ3_XXS",
+   "profile": "DA Qwen3.8-27B IQ3_XXS 64k",
+   "profile_id": "prof_38ed5ac4e8",
+   "kind": "local",
+   "provider": null,
+   "ctx": 65536,
+   "loaded": true,
+   "decode_tps": 62.7
+  },
+  "gpu": {
+   "peak_mib": 14607,
+   "peak_with_power_bi_open_mib": null,
+   "total_mib": 16303,
+   "samples": 5,
+   "samples_with_power_bi_open": 0
+  }
+ },
+ "checks": [
+  {
+   "name": "turn 1 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "turn 2 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "the first chat ran on the model chosen for it",
+   "ok": true,
+   "detail": "{\"name\": \"UC-24 priced\", \"kind\": \"cloud\", \"provider\": \"UC-24 endpoint\"}"
+  },
+  {
+   "name": "... reached through its provider entry",
+   "ok": true,
+   "detail": "{\"name\": \"UC-24 priced\", \"kind\": \"cloud\", \"provider\": \"UC-24 endpoint\"}"
+  },
+  {
+   "name": "the planned headcount is right",
+   "ok": true,
+   "detail": "expected 1,455"
+  },
+  {
+   "name": "the turn was priced",
+   "ok": true,
+   "detail": "$0.021534"
+  },
+  {
+   "name": "... response by response",
+   "ok": true,
+   "detail": "sum of responses $0.021534, turn $0.021534"
+  },
+  {
+   "name": "today's spend went up by what the chat cost",
+   "ok": true,
+   "detail": "spend +$0.0215, turn $0.0215"
+  },
+  {
+   "name": "the provider's own ledger was booked",
+   "ok": true,
+   "detail": "$0.021534"
+  },
+  {
+   "name": "the next chat ran on the default model again",
+   "ok": true,
+   "detail": "{\"name\": \"DA Qwen3.8-27B IQ3_XXS 64k\", \"kind\": \"local\", \"provider\": null}"
+  },
+  {
+   "name": "... at no cost",
+   "ok": true,
+   "detail": "0.0"
+  },
+  {
+   "name": "the number of rows is right",
+   "ok": true,
+   "detail": "expected 5"
+  },
+  {
+   "name": "the switch back took no model reload (under three minutes for a small question)",
+   "ok": true,
+   "detail": "9.7 s"
+  }
+ ]
+}

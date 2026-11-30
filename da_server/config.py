@@ -264,3 +264,12 @@ def in_workspace(rel: str | os.PathLike, must_exist: bool = False, base: Path | 
 def rel(path: Path, base: Path | None = None) -> str:
     """Workspace-relative path with forward slashes."""
     return Path(path).resolve().relative_to(Path(base) if base is not None else workspace()).as_posix()
+
+
+def usd(amount: float | None) -> str:
+    """Dollars as text: cents for ordinary amounts, and the places it takes for the fractions of a cent that a cheap
+    model costs ($0.002, not $0.00)."""
+    x = float(amount or 0)
+    if x == 0 or abs(x) >= 0.1:
+        return f"${x:,.2f}"
+    return "$" + f"{x:.{4 if abs(x) >= 0.001 else 6}f}".rstrip("0").rstrip(".")

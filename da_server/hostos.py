@@ -19,7 +19,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 from pathlib import Path
+
+# PDFium (pypdfium2) is not thread-safe: the library says so, and two pages drawn at the same moment end in an access
+# violation that leaves it unusable for the rest of the process. Everything that opens a PDF with it holds this lock,
+# from opening the document to closing it.
+PDFIUM = threading.RLock()
 
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"

@@ -475,7 +475,8 @@ model at a provider (`cloud`). **A provider's API key is accepted by these route
 **Providers**
 ### `POST /api/models/providers` — body `{"vendor": "anthropic", "api_key", "name"?, "budget_usd"?}`, or `{"preset": "azure", "values": {"resource": "contoso"}, "api_key", …}`, or `{"vendor": "custom", "base_url", "api_style", "api_key"?, …}` → the provider.
 ### `PUT /api/models/providers/{id}` — any of `name`, `budget_usd`, `base_url`, `api_style`; `api_key` replaces the key (`""` removes it) → the provider.
-### `DELETE /api/models/providers/{id}` · `POST /api/models/providers/{id}/test` → `{"ok", "error", "latency_ms", "models": […]}` · `POST /api/models/providers/{id}/reset-spend`
+### `DELETE /api/models/providers/{id}` → `{"ok", "models_removed": 2}`: the provider, its key and its models go; chats that ran on one of them return to the default model. Refused (400) while one of its models is the default.
+### `POST /api/models/providers/{id}/test` → `{"ok", "error", "latency_ms", "models": […]}` · `POST /api/models/providers/{id}/reset-spend`
 ### `GET /api/models/price?vendor=openai&model=gpt-4o` → `{"match": {"input", "output", "cached", "context", "name"} | null}` (per million tokens, from a public catalogue)
 ### `GET /api/models/local-servers` → model servers already answering on this computer (Ollama, LM Studio, …).
 

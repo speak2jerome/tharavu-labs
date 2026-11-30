@@ -122,6 +122,50 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-055 · A column is a key only if it is still unique once cleaned; profiles carry a version — accepted
+2026-11-30 · from the first run of UC-21 (T-050)
+
+The branch master lists nine branches twice, an old row beside the new one, each time spelled differently
+(`BR014`, ` br014 `). Measured as written, `branch_code` had 66 different values in 66 rows, so the profile called it
+"unique, never null (a possible key)", and separately "untidy: stray spaces, case variants". The analyst did what the
+page said: cleaned the key, joined, and counted those nine branches' fees twice. Every regional figure in the
+workbook was wrong and nothing in the result said so.
+
+* **Choice:** for a text column, "unique" is measured on the cleaned value (trimmed, case-folded). A column whose
+  values are all different as written but not once cleaned is flagged "N row(s) repeat a key that another row has",
+  and the data map says "the same key on more than one row … keep one row per key before anything joins to it (or
+  the other table's rows are counted twice)". The same flag is raised for a table with no key at all whose first
+  column named like one (`…_code`, `…_id`) is nearly unique.
+* **Not flagged:** a foreign key in a table of facts (it repeats by nature; the table has its own key) and
+  categories. A false warning there would have the analyst remove rows that belong.
+* **Profiles carry a version** (`PROFILE_VERSION`, now 2). A stored profile from before is made again the next time
+  it is needed or by the background pass after start, so an existing installation learns this without anyone
+  refreshing anything. **Rejected:** deleting all profiles on upgrade (remote tables would all be read again at once).
+* **What it does not solve:** which of the repeated rows is the right one. The map says there is a choice to make;
+  the analyst makes it (both models that met it chose the latest `updated_on`) and says so in its answer. Writing the
+  rule down once as a dataset in the semantic layer (as UC-18 does) is the lasting answer.
+
+## D-054 · A provider's key comes from a file or the environment, never through a conversation — accepted
+2026-11-30 · from R-013
+
+The user put an OpenAI key in a file in the project folder and asked for cloud models to be tested with it. An
+assistant that opens that file has the key in its conversation, its logs and whatever it writes next.
+
+* **Choice:** `tharavu provider add <vendor> --key-file <file> [--key-name NAME]` (or `--key-env NAME`): the program
+  reads the file (`NAME = value` lines, an `.env` or `.ini`, or a file holding only the key), hands the key to the
+  running Studio over the loopback (or to LLMDyno's store when the Studio is not running) and prints the provider's
+  name and budget. With it `provider test / models / key / budget` and `model add / list`, so the whole set-up can be
+  done without the Studio's form. Nothing prints a key; `tharavu provider` shows "key stored".
+* `Keys/`, `.env*` and `*.pem` are git-ignored. The file was never tracked.
+* **The $3:** it is the provider's budget, enforced by the proxy that holds the ledger (requests are refused beyond
+  it), not a promise to be careful. The tests themselves cost about a cent.
+* **Prices** were taken from OpenAI's pricing page on the day and typed in with the model, because a model that has no
+  price is not counted and no limit applies to it. The command says so loudly when a model is added without one.
+* **Rejected:** reading the key in a script of mine and posting it (the key would have been in a command line or a
+  scratch file); asking the user to paste it into the Studio (they had already said where it is).
+* **Left as it is:** the provider stays configured with its $3 budget and GPT-6 Luna stays in the model list; the
+  default model is still the local one. The key file is no longer needed by anything (L-7).
+
 ## D-053 · The standing instructions may be 7,800 characters, up from 7,400 — accepted
 2026-11-30 · from R-011.9, R-011.10
 

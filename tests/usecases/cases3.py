@@ -1,4 +1,4 @@
-"""End-to-end cases for the fourth round (R-011, R-012): UC-18 … UC-24.
+"""End-to-end cases for the fourth round (R-011, R-012): UC-18 … UC-27.
 
 As before: chats written the way a person would ask, run through the Studio with the real model, judged against
 facts. Each case sets its scene on the host through the Studio's own API (definitions, a collection of documents,
@@ -7,6 +7,7 @@ a provider), says what its chat starts with, and tidies up after itself.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -229,6 +230,12 @@ UC19 = Case("UC-19", "The knowledge base, and a long attached document", [
 
 
 # ------------------------------------------------------------------------------------------------- UC-20
+def fee_totals(truth: dict) -> list[float]:
+    """What a grand total of fee income may rightly be: the five regions together, or every posted fee when the
+    branches that the master does not know are shown as a line of their own."""
+    return [sum(truth["fee_income_by_region_2026h1"].values())] + ([truth["_fee_income_all_2026h1"]] if truth.get("_fee_income_all_2026h1") else [])
+
+
 def docx_facts(path: Path) -> dict:
     import docx
     d = docx.Document(str(path))
@@ -262,8 +269,8 @@ def judge_20(c: Ctx) -> None:
         truth = c.truth["fee_income_by_region_2026h1"]
         right = [r for r in REGIONS if ck.near(nums, truth[r], 0.005, scales=SCALES)]
         c.check("the regional fee income in it is right (at least four of five regions)", len(right) >= 4, f"right: {', '.join(right)}")
-        total = sum(truth.values())
-        c.check("the total is right", ck.near(nums, total, 0.005, scales=SCALES), f"expected {total:,.2f}")
+        c.check("the total is right (of the five regions, or of all posted fees)", any(ck.near(nums, t, 0.005, scales=SCALES) for t in fee_totals(c.truth)),
+                "expected " + " or ".join(f"{t:,.2f}" for t in fee_totals(c.truth)))
         c.check("no unresolved references or placeholders", not re.search(r"@(fig|tbl|sec):|\{\{|\?\?", f["text"]), "")
     pdfs = [p for p in made if p.lower().endswith(".pdf")]
     c.check("a PDF was delivered", bool(pdfs), ", ".join(made)[:300])
@@ -313,7 +320,8 @@ def judge_21(c: Ctx) -> None:
     c.check("the formulas were calculated and their results stored", stored >= len(formulas) * 0.9, f"{stored} of {len(formulas)} have a value")
     right = [r for r in REGIONS if ck.near(nums, truth[r], 0.005)]
     c.check("each region's total is right (at least four of five)", len(right) >= 4, f"right: {', '.join(right)}")
-    c.check("the grand total is right", ck.near(nums, sum(truth.values()), 0.005), f"expected {sum(truth.values()):,.2f}")
+    c.check("the grand total is right (of the five regions, or of all posted fees)", any(ck.near(nums, t, 0.005) for t in fee_totals(c.truth)),
+            "expected " + " or ".join(f"{t:,.2f}" for t in fee_totals(c.truth)))
     month = {(m["region"], m["month"]): m["fee_income"] for m in c.truth["region_month_fees"]}
     hit = sum(1 for v in month.values() if ck.near(nums, v, 0.005))
     c.check("the region-by-month figures are the data (at least 25 of 30)", hit >= 25, f"{hit} of {len(month)} found")
@@ -330,13 +338,23 @@ UC21 = Case("UC-21", "An Excel workbook that calculates", [
 DARK = ("dark", "midnight", "ink", "carbon", "slate", "ocean", "berry", "forest")
 
 
-def spec_of(c: Ctx, pptx: str) -> dict:
+def spec_of(c: Ctx, pptx: str, turn: int | None = None) -> dict:
+    """The spec a deck was built from: the JSON beside it, or (the analyst may write the spec in notes/ and copy the
+    finished deck to outputs/ under another name) the deck spec that the same turn wrote."""
     for cand in (c.file(pptx).with_suffix(".json"), *sorted(c.file(pptx).parent.glob("*.json"), key=lambda p: -p.stat().st_mtime)):
         try:
             spec = json.loads(cand.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if isinstance(spec, dict) and "slides" in spec and (cand.stem == Path(pptx).stem or cand == c.file(pptx).with_suffix(".json")):
+            return spec
+    written = [a["path"] for a in c.recs[turn]["artifacts"] if a["path"].lower().endswith(".json")] if turn is not None else []
+    for rel in reversed(written):
+        try:
+            spec = json.loads(c.file(rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(spec, dict) and "slides" in spec:
             return spec
     return {}
 
@@ -367,7 +385,7 @@ def judge_22(c: Ctx) -> None:
         return
     a, b = decks[0][-1], decks[1][-1]
     c.check("two different files", a != b, f"{a} / {b}")
-    sa, sb = spec_of(c, a), spec_of(c, b)
+    sa, sb = spec_of(c, a, 0), spec_of(c, b, 1)
     c.check("both specs can be read", bool(sa) and bool(sb), f"{a}: {bool(sa)}; {b}: {bool(sb)}")
     ta, tb = sa.get("theme", "light"), sb.get("theme", "light")
     c.check("the two decks do not look the same (different themes)", json.dumps(ta, sort_keys=True) != json.dumps(tb, sort_keys=True), f"{ta!r} / {tb!r}"[:300])
@@ -524,4 +542,237 @@ UC24 = Case("UC-24", "A chat on a priced model behind a provider entry, then bac
     timeout=900)
 
 
-CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24)}
+# ------------------------------------------------------------------------------------------------- UC-25
+def setup_25(api, extra: dict) -> None:
+    """Another model that is already on this computer: the chat that asks for it gets it loaded, the next chat gets
+    the default one back. Nothing is done by hand."""
+    choices = ok(api.get("/api/models/choices"), "the models")
+    default = next((m for m in choices if m["default"]), None)
+    others = [m for m in choices if m["kind"] == "local" and not m["default"]]
+    if default is None or not others:
+        raise RuntimeError("this needs a default model and one more local model that is on disk")
+    other = next((m for m in others if "27b" in (m["model"] or "").lower()), others[0])     # the smaller sibling loads fastest
+    extra["default"], extra["other"] = {"id": default["id"], "name": default["name"]}, {"id": other["id"], "name": other["name"]}
+    import pandas as pd
+    from da_server import config
+    plan = pd.read_csv(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv")
+    extra["plan_rows"], extra["regions"] = int(len(plan)), int(plan["region"].nunique())
+
+
+def after_25(api, extra: dict) -> None:
+    st = ok(api.get("/api/status"), "status")
+    extra["status_model"] = st["model"]
+    extra["llama"] = next((s["state"] for s in st["services"] if s["id"] == "llama"), None)
+
+
+def judge_25(c: Ctx) -> None:
+    c.done()
+    r0, r1 = c.recs[0], c.recs[1]
+    by0, by1 = r0.get("answered_by") or {}, r1.get("answered_by") or {}
+    c.check("the first chat ran on the model chosen for it", by0.get("name") == c.extra["other"]["name"] and by0.get("kind") == "local", json.dumps(by0))
+    c.check("... which was loaded for it, and said so", any("Loading" in (n or "") and c.extra["other"]["name"] in (n or "") for n in r0.get("notices") or []),
+            " | ".join(str(n)[:80] for n in r0.get("notices") or []))
+    c.number("its answer is right (rows of the regional plan)", c.extra["plan_rows"], rel=0, turn=0)
+    c.check("the next chat ran on the default model", by1.get("name") == c.extra["default"]["name"], json.dumps(by1))
+    c.check("... loaded again, and said so", any("Loading" in (n or "") for n in r1.get("notices") or []), " | ".join(str(n)[:80] for n in r1.get("notices") or []))
+    c.number("its answer is right (distinct regions)", c.extra["regions"], rel=0, turn=1)
+    c.check("the default model is the one loaded afterwards", (c.extra.get("status_model") or {}).get("profile") == c.extra["default"]["name"]
+            and c.extra.get("llama") == "up", json.dumps(c.extra.get("status_model")))
+    c.check("each switch took under three minutes, question included", max(r0.get("wall_s") or 999, r1.get("wall_s") or 999) < 180,
+            f"{r0.get('wall_s')} s, {r1.get('wall_s')} s")
+
+
+UC25 = Case("UC-25", "Another local model for one chat, the default for the next", [
+    "How many rows does the regional plan file have?",
+    "How many distinct regions are there in the regional plan file?"],
+    judge_25, setup=setup_25, after=after_25, memory="none", fresh_chat=frozenset({1}),
+    chat=lambda extra, i: {"model": extra["other"]["id"], "kb": [], "semantic": {"spaces": []}} if i == 0 else {"kb": [], "semantic": {"spaces": []}},
+    timeout=900)
+
+
+# ------------------------------------------------------------------------------------------------- UC-26
+KEY_SHAPED = re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}")
+QUARTERS = {"Q1": 412, "Q2": 388, "Q3": 451, "Q4": 397}
+
+
+def cloud_model(api, extra: dict) -> None:
+    """The cloud model these cases run on: one the user has set up (a provider with a key and a budget, and a model
+    with its prices). Nothing is created here and no key is handled: THARAVU_CLOUD_MODEL names it."""
+    want = os.environ.get("THARAVU_CLOUD_MODEL", "GPT-6 Luna").strip().lower()
+    m = ok(api.get("/api/models", params={"fresh": True}), "models")
+    prof = next((p for p in m["profiles"] if p["kind"] == "cloud" and want in (p["name"].lower(), str(p.get("model") or "").lower())), None)
+    if prof is None:
+        raise RuntimeError(f"no cloud model called '{want}' is set up: tharavu provider add …, then tharavu model add …")
+    prov = next(p for p in m["providers"] if p["id"] == prof["provider"])
+    extra["model"] = {"id": prof["id"], "name": prof["name"], "served_as": prof.get("model")}
+    extra["provider"] = {"id": prov["id"], "name": prov["name"], "budget_usd": float(prov.get("budget_usd") or 0)}
+    extra["spent_before"] = float(prov.get("spent_usd") or 0)
+    extra["today_before"] = m["spend"]["today_usd"]
+    extra["default_model"] = ok(api.get("/api/status"), "status")["model"]["profile"]
+
+
+def provider_now(api, extra: dict) -> dict:
+    m = ok(api.get("/api/models", params={"fresh": True}), "models")
+    return next(p for p in m["providers"] if p["id"] == extra["provider"]["id"])
+
+
+def setup_26(api, extra: dict) -> None:
+    cloud_model(api, extra)
+    import pandas as pd
+    from da_server import config
+    plan = pd.read_csv(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv")
+    extra["headcount"], extra["plan_rows"] = int(plan["headcount_plan"].sum()), int(len(plan))
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    TMP.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(6.4, 4), dpi=110)
+    bars = ax.bar(list(QUARTERS), list(QUARTERS.values()), color="#3b6ea5")
+    ax.bar_label(bars, padding=3)
+    ax.set_title("Complaints received by quarter, 2025")
+    ax.set_ylabel("Complaints")
+    ax.set_ylim(0, 520)
+    fig.tight_layout()
+    path = TMP / "complaints_by_quarter.png"
+    fig.savefig(path)
+    plt.close(fig)
+    extra["picture"] = str(path)
+
+
+def after_26(api, extra: dict) -> None:
+    time.sleep(3)                                     # the proxy books a response just after it has passed it on
+    extra["spent_after"] = float(provider_now(api, extra).get("spent_usd") or 0)
+    extra["status_model"] = ok(api.get("/api/status"), "status")["model"]
+
+
+def judge_26(c: Ctx) -> None:
+    c.done()
+    if len(c.recs) < 4:
+        c.check("all four turns were run", False, f"{len(c.recs)} turn(s)")
+        return
+    r, model, prov = c.recs, c.extra["model"], c.extra["provider"]
+    by = [x.get("answered_by") or {} for x in r]
+    c.check("the chat ran on the cloud model chosen for it", all(b.get("name") == model["name"] and b.get("kind") == "cloud" for b in by[:3]), json.dumps(by[:3]))
+    c.check("... reached through its provider", all(b.get("provider") == prov["name"] for b in by[:3]), json.dumps(by[0]))
+    c.number("the planned headcount is right", c.extra["headcount"], rel=0.0005, turn=0)
+    truth = c.truth["fee_income_by_region_2026h1"]
+    nums = ck.numbers(c.answer(1))
+    right = [reg for reg in REGIONS if ck.near(nums, truth[reg], 0.005, scales=SCALES)]
+    c.check("fee income by region is right in the answer (at least four of five regions)", len(right) >= 4, f"right: {', '.join(right)}")
+    top = max(truth, key=truth.get)
+    lines = [ln for ln in re.split(r"(?<=[.!?])\s+|\n", c.answer(1)) if re.search(r"\b(most|highest|top|largest|leads?|led|first)\b", ln, re.I)]
+    c.check(f"the region that earned the most is named ({top})", any(top.lower() in ln.lower() for ln in lines), " | ".join(lines)[:300])
+    pictures = [a["path"] for a in r[1]["artifacts"] if a["path"].lower().endswith(".png")]
+    c.check("a chart was delivered", bool(pictures), ", ".join(a["path"] for a in r[1]["artifacts"])[:300])
+    if pictures:
+        c.image("... and it is a real picture", pictures[-1])
+    c.check("the picture was attached as a picture", any(a.get("mode") == "image" for a in r[2].get("attached") or []), json.dumps(r[2].get("attached"))[:200])
+    c.number("the value read from the attached picture is right (Q3)", QUARTERS["Q3"], rel=0, turn=2)
+    c.says("... and so is the highest quarter", "Q3", turn=2)
+    costs = [float((x.get("stats") or {}).get("cost_usd") or 0) for x in r]
+    c.check("each turn on the cloud model was priced", all(v > 0 for v in costs[:3]), ", ".join(f"${v:.5f}" for v in costs))
+    total = sum(float(x.get("cost_usd") or 0) for x in r)
+    booked = (c.extra.get("spent_after") or 0) - (c.extra.get("spent_before") or 0)
+    c.check("the provider's ledger went up by what the chats cost", booked > 0 and abs(booked - total) <= max(0.002, total * 0.2),
+            f"booked +${booked:.5f}, the turns' responses ${total:.5f}")
+    c.check("the whole case cost under 50 cents", 0 < total < 0.5, f"${total:.5f}")
+    c.check("the next chat ran on the default model again", by[3].get("kind") == "local" and by[3].get("name") == c.extra.get("default_model"), json.dumps(by[3]))
+    c.check("... at no cost", not costs[3], f"${costs[3]}")
+    c.number("... and its answer is right (rows of the regional plan)", c.extra["plan_rows"], rel=0, turn=3)
+    blob = json.dumps(c.recs) + json.dumps(c.events)
+    c.check("nothing shaped like a key in anything the chats recorded", not KEY_SHAPED.search(blob), "")
+
+
+UC26 = Case("UC-26", "A real cloud model: a question, an analysis with a chart, a picture, and back to the local one", [
+    "From the regional plan file, what is the total planned headcount across all regions?",
+    "Now work out fee income by region for the first half of 2026 (posted fee transactions only) and draw a bar chart of it. "
+    "Which region earned the most?",
+    "I have attached a picture of a chart. What is the value shown for Q3, and which quarter is the highest?",
+    "How many rows does the regional plan file have?"],
+    judge_26, setup=setup_26, after=after_26, memory="none", fresh_chat=frozenset({3}),
+    chat=lambda extra, i: {"model": extra["model"]["id"], "kb": [], "semantic": {"spaces": []}} if i < 3 else {"kb": [], "semantic": {"spaces": []}},
+    attach={2: lambda extra: [extra["picture"]]}, timeout=1500)
+
+
+# ------------------------------------------------------------------------------------------------- UC-27
+LIMIT_27 = 0.002                                  # dollars for one request: a few responses of an inexpensive model (UC-26's 17 steps cost $0.005)
+
+
+def setup_27(api, extra: dict) -> None:
+    cloud_model(api, extra)
+    extra["turn_limit_before"] = ok(api.get("/api/settings"), "settings").get("turn_max_cost_usd")
+    ok(api.put("/api/settings", json={"turn_max_cost_usd": LIMIT_27}), "setting the limit of one request")
+    import pandas as pd
+    from da_server import config
+    extra["plan_rows"] = int(len(pd.read_csv(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv")))
+
+
+def budget_used_up(api, extra: dict) -> None:
+    """Before the second turn: the limit of one request is put back, and the provider's budget is set below what it
+    has already spent, as if the budget had run out."""
+    ok(api.put("/api/settings", json={"turn_max_cost_usd": extra["turn_limit_before"]}), "putting the limit back")
+    time.sleep(3)
+    spent = float(provider_now(api, extra).get("spent_usd") or 0)
+    extra["spent_mid"], extra["small_budget"] = spent, round(max(spent / 2, 0.000001), 6)
+    ok(api.put(f"/api/models/providers/{extra['provider']['id']}", json={"budget_usd": extra["small_budget"]}), "lowering the budget")
+
+
+def budget_back(api, extra: dict) -> None:
+    ok(api.put(f"/api/models/providers/{extra['provider']['id']}", json={"budget_usd": extra["provider"]["budget_usd"]}), "putting the budget back")
+
+
+def after_27(api, extra: dict) -> None:
+    time.sleep(3)
+    p = provider_now(api, extra)
+    extra["budget_after"], extra["spent_after"] = float(p.get("budget_usd") or 0), float(p.get("spent_usd") or 0)
+    extra["turn_limit_after"] = ok(api.get("/api/settings"), "settings").get("turn_max_cost_usd")
+
+
+def teardown_27(api, extra: dict) -> None:
+    if "turn_limit_before" in extra:
+        api.put("/api/settings", json={"turn_max_cost_usd": extra["turn_limit_before"]})
+    if extra.get("provider"):
+        api.put(f"/api/models/providers/{extra['provider']['id']}", json={"budget_usd": extra["provider"]["budget_usd"]})
+
+
+def judge_27(c: Ctx) -> None:
+    from da_server import config
+    if len(c.recs) < 3:
+        c.check("all three turns were run", False, f"{len(c.recs)} turn(s)")
+        return
+    r0, r1, r2 = c.recs
+    said = " | ".join(str(n) for n in r0.get("notices") or []) + " | " + str(r0.get("error") or "")
+    c.check("turn 1: the cost limit of one request was reached, and the chat said so", "cost limit" in said.lower(), said[:300])
+    c.check("... naming the limit as it was set", config.usd(LIMIT_27) in said, f"looked for {config.usd(LIMIT_27)}")
+    cost0 = float((r0.get("stats") or {}).get("cost_usd") or 0)
+    c.check("... and the turn ended soon after (under four times the limit)", LIMIT_27 <= cost0 < LIMIT_27 * 4, f"${cost0:.5f} against a limit of ${LIMIT_27}")
+    c.check("... not with an error", r0["status"] in ("done", "stopped"), f"{r0['status']} {r0.get('error') or ''}"[:200])
+    c.check("... with an account of where it got to", len(c.answer(0)) >= 80, f"{len(c.answer(0))} characters")
+    err = str(r1.get("error") or "")
+    c.check("turn 2: refused, because the provider's budget is used up", r1["status"] == "error" and "budget of" in err and "used up" in err, f"{r1['status']}: {err[:200]}")
+    c.check("... in plain words, with the provider and the amount", c.extra["provider"]["name"] in err and config.usd(c.extra.get("small_budget")) in err
+            and "RuntimeNotReady" not in err, err[:200])
+    c.check("... before anything was sent or spent", not (r1.get("stats") or {}).get("requests") and not (r1.get("stats") or {}).get("cost_usd"),
+            json.dumps({k: (r1.get("stats") or {}).get(k) for k in ("requests", "cost_usd")}))
+    c.check("turn 3: with the budget put back the model answers again", r2["status"] == "done" and (r2.get("answered_by") or {}).get("kind") == "cloud",
+            f"{r2['status']} {r2.get('error') or ''} {json.dumps(r2.get('answered_by'))}"[:200])
+    c.number("... and its answer is right (rows of the regional plan)", c.extra["plan_rows"], rel=0, turn=2)
+    c.check("the limit and the budget are as they were before", c.extra.get("turn_limit_after") == c.extra.get("turn_limit_before")
+            and abs((c.extra.get("budget_after") or 0) - c.extra["provider"]["budget_usd"]) < 1e-9,
+            f"limit {c.extra.get('turn_limit_after')}, budget {c.extra.get('budget_after')}")
+    total = sum(float(x.get("cost_usd") or 0) for x in c.recs)
+    c.check("the whole case cost under 10 cents", total < 0.1, f"${total:.5f}")
+    c.check("nothing shaped like a key in anything the chats recorded", not KEY_SHAPED.search(json.dumps(c.recs) + json.dumps(c.events)), "")
+
+
+UC27 = Case("UC-27", "A cloud model's limits: the cost of one request, and the provider's budget", [
+    "Go through every table and file you can see, one at a time. For each one tell me how many rows it has, what its columns hold, and "
+    "three things about it that are worth knowing. Check each one separately and thoroughly.",
+    "How many rows does the regional plan file have?",
+    "How many rows does the regional plan file have?"],
+    judge_27, setup=setup_27, before={1: budget_used_up, 2: budget_back}, after=after_27, teardown=teardown_27, memory="none",
+    fresh_chat=frozenset({1, 2}), carry_on=True,
+    chat=lambda extra, i: {"model": extra["model"]["id"], "kb": [], "semantic": {"spaces": []}}, timeout=900)
+
+
+CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24, UC25, UC26, UC27)}

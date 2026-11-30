@@ -287,6 +287,10 @@ def _source_rows(ref: str) -> tuple[pa.Table, int | None, bool]:
     return res.table, total, bool(res.truncated)
 
 
+KEYISH = re.compile(r"(^|_)(id|code|key|no|number|ref)$", re.I)
+PROFILE_VERSION = 2          # raise it when build_profile learns to see something new: stored profiles are then made again
+
+
 def build_profile(table: pa.Table) -> dict:
     """Column statistics, common values and hygiene flags for a table held in memory."""
     import duckdb
@@ -316,6 +320,8 @@ def build_profile(table: pa.Table) -> dict:
                     flags.append(f"{blanks} empty string(s)")
                 if flags:
                     col["flags"] = flags
+                # how many different things it names once trimmed and case-folded: " br001 " and "BR001" are one branch
+                col["_filled"], col["_clean"] = con.sql(f"SELECT count({q}), count(DISTINCT lower(trim({q}))) FROM t").fetchall()[0]
                 lens = con.sql(f"SELECT min(length({q})), max(length({q})) FROM t").fetchall()[0]
                 col["length"] = [lens[0], lens[1]]
             else:
@@ -330,12 +336,25 @@ def build_profile(table: pa.Table) -> dict:
                 top = con.sql(f"SELECT {q}::VARCHAR, count(*) AS c FROM t WHERE {q} IS NOT NULL GROUP BY 1 ORDER BY c DESC, 1 LIMIT {TOP_VALUES}").fetchall()
                 if top and not (texty and col["distinct"] > 0.9 * n and n > 50):       # skip free text and ids
                     col["top"] = [[str(v)[:60], int(c)] for v, c in top]
-            if n and col["distinct"] == n and col["nulls_pct"] == 0:
-                col["unique"] = True
+            if n and col.get("_clean", col["distinct"]) == n and col["nulls_pct"] == 0:
+                col["unique"] = True                 # a key: still one row each once cleaned (66 spellings of 57 codes are not)
             cols.append(col)
+        # The same thing on more than one row (an old row kept beside the new one). Two ways to see it: every row
+        # spells the value its own way, but cleaned there are fewer (it looked like a key and is not one); or the
+        # table has no key at all and the first column named like one (…_code, …_id) is nearly unique. A join to
+        # such a table counts the other table's rows once per copy, and nothing in the result says so (UC-21).
+        keyless = not any(c.get("unique") for c in cols)
+        lead = next((c["name"] for c in cols if KEYISH.search(str(c["name"]))), None)
+        for c in cols:
+            filled, clean = c.pop("_filled", None), c.pop("_clean", None)
+            if not filled or clean is None or clean >= filled:
+                continue
+            if c["distinct"] >= filled or (keyless and c["name"] == lead and clean >= 0.8 * filled):
+                c.setdefault("flags", []).append(f"{filled - clean} row(s) repeat a key that another row has, once trimmed and "
+                                                 f"case-folded: {clean} distinct in {filled} rows")
         sample = con.sql("SELECT * FROM t LIMIT 3").fetchall()
         names = [c["name"] for c in cols]
-        return {"rows_profiled": n, "columns": cols, "keys": [c["name"] for c in cols if c.get("unique")][:5],
+        return {"v": PROFILE_VERSION, "rows_profiled": n, "columns": cols, "keys": [c["name"] for c in cols if c.get("unique")][:5],
                 "sample": [[_plain(v) for v in row[:len(names)]] for row in sample], "more_columns": max(0, len(summ) - MAX_COLUMNS)}
     finally:
         con.close()
@@ -370,6 +389,13 @@ def _object_fingerprint(ref: str) -> str | None:
     return r[0] if r else None
 
 
+def _profile_version(stored: str | None) -> int:
+    try:
+        return int(json.loads(stored or "{}").get("v") or 1)
+    except (ValueError, TypeError, AttributeError):
+        return 0
+
+
 def profile(ref: str, refresh: bool = False) -> dict:
     """The cached profile of a table, built now if there is none, it is stale, or `refresh` is set.
     Returns {"profile", "rows", "sampled", "profiled_at", "fresh": built just now, "stale_reason"}."""
@@ -381,6 +407,8 @@ def profile(ref: str, refresh: bool = False) -> dict:
     if row is not None and not refresh:
         if time.time() - row[1] > ttl:
             reason = "it was older than the limit"
+        elif _profile_version(row[4]) < PROFILE_VERSION:
+            reason = "tables are measured in more detail now"
         elif fp is not None and row[0] is not None and row[0] != fp:
             reason = "the table's row count or columns changed"
         else:
@@ -407,8 +435,9 @@ def profile_missing(time_budget_s: float = 240, max_tables: int = 80) -> dict:
             break
         ref = f"files.{o['name']}" if o["conn"] == "files" else o["ref"]
         with _lock:
-            row = db().execute("SELECT fingerprint, profiled_at FROM profiles WHERE ref = ?", (_ref_key(ref),)).fetchone()
-        if row is not None and time.time() - row[1] <= ttl_seconds("profile_ttl_hours", 168) and row[0] in (None, o["fingerprint"]):
+            row = db().execute("SELECT fingerprint, profiled_at, profile FROM profiles WHERE ref = ?", (_ref_key(ref),)).fetchone()
+        if row is not None and time.time() - row[1] <= ttl_seconds("profile_ttl_hours", 168) and row[0] in (None, o["fingerprint"]) \
+                and _profile_version(row[2]) >= PROFILE_VERSION:
             continue
         try:
             profile(ref)
@@ -437,7 +466,8 @@ def category_values(ref: str, max_columns: int = 4, max_values: int = 8) -> list
     return out
 
 
-QUIRKS = (("leading or trailing spaces", "stray spaces"), ("differ only by case or spaces", "case variants"), ("empty string", "empty strings"))
+QUIRKS = (("leading or trailing spaces", "stray spaces"), ("differ only by case or spaces", "case variants"), ("empty string", "empty strings"),
+          ("repeat a key", "the same key on more than one row"))
 
 
 def quirks(ref: str, max_columns: int = 4) -> list[tuple[str, list[str]]]:
@@ -520,9 +550,11 @@ def data_map(max_lines: int | None = None) -> str | None:
             if cats:                                     # what the category columns hold: where a measure is recorded
                 lines.append("    values: " + "; ".join(f"{name} = {' | '.join(vals)}" for name, vals in cats))
             dirty = quirks(ref)
-            if dirty:                                    # untidy keys: said here, before a join quietly loses rows
+            if dirty:                                    # untidy keys: said here, before a join quietly loses or doubles rows
+                repeats = any("the same key" in x for _, w in dirty for x in w)
                 lines.append("    untidy: " + "; ".join(f"{name} ({', '.join(w)})" for name, w in dirty)
-                             + ": compare with clean_key(col), and check a join with `da keys`")
+                             + ": compare with clean_key(col)" + (", keep one row per key before anything joins to it (or the other table's rows are counted twice)" if repeats else "")
+                             + ", and check a join with `da keys`")
         if len(items) > budget:
             lines.append(f"  - … {len(items) - budget} more: da schema {conn}")
     out = ["## The data map (known from earlier; trust it instead of re-exploring)", "",

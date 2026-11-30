@@ -34,7 +34,9 @@ The first version meant to be installed rather than checked out.
 - **macOS and Linux.** The vault's key in the Keychain or the keyring; start at sign-in through launchd or
   systemd; Power BI reports read from their files where there is no Power BI Desktop; LibreOffice where there is
   no Microsoft Office.
-- **The `tharavu` command**: `start`, `serve`, `stop`, `status`, `doctor`, `use`, `autostart`, `plugins`, `where`.
+- **The `tharavu` command**: `start`, `serve`, `stop`, `status`, `doctor`, `use`, `autostart`, `plugins`, `where`,
+  and `provider` / `model` to set up cloud models from a terminal with the key taken from a file or an environment
+  variable (never typed, never printed).
 - **Clients**: `tharavu_labs.client.Studio` (Python) and the npm package `tharavu-labs` (a typed client, and
   `npx tharavu-labs` to start it).
 
@@ -45,10 +47,18 @@ The first version meant to be installed rather than checked out.
 - Settings: `turn_max_cost_usd`, `daily_max_cost_usd`, `turn_max_tokens`, `embedding`, `vector_store`,
   `kb_results`, `attach_inline_chars`, `attach_max_mb`, `office`, `powerbi`.
 - A path with a drive letter is refused as a workspace path on every system.
+- **A column is called a key only if it is still unique once cleaned**, and the data map warns when the same key
+  is on more than one row ("keep one row per key before anything joins to it"). Before, a branch master that
+  listed nine branches twice under different spellings was "unique", and a join to it doubled their figures.
+  Stored profiles are made again by themselves.
+- **A failed check now shows what is wrong.** `da document check` (and a deck's or workbook's problems) said
+  "2 things to fix" and the sandbox printed only that line.
+- Removing a provider removes its models with it, and their conversations return to the default model.
+- Amounts under ten cents are shown with the places they need ($0.002, not $0.00).
 
 ### Not yet
 - Nothing has been run on a Mac, and the sandbox has not been run on Docker Engine for Linux.
-- Cloud providers were tested against a stand-in, not with real accounts.
+- One cloud provider was tested with a real account (OpenAI, GPT-6 Luna); the others against a stand-in.
 
 ## 0.3.0 and earlier
 

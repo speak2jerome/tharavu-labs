@@ -116,6 +116,52 @@ def test_the_vendors_the_request_named_are_all_there(dyno):
     assert {"azure", "bedrock", "vertex"} <= {p["id"] for p in o["presets"]}
 
 
+def test_a_key_is_taken_from_a_file_or_the_environment(tmp_path, monkeypatch, capsys, dyno):
+    """`tharavu provider add openai --key-file …`: the key never has to be typed, pasted or shown."""
+    from tharavu_labs import cli
+    (tmp_path / "a.ini").write_text("OPEN_AI_KEY = sk-file-aaaa1111bbbb\n", encoding="utf-8")
+    (tmp_path / "b.env").write_text('# the keys\nexport OPENAI_API_KEY="sk-file-bbbb2222cccc"\nREGION=eu\n', encoding="utf-8")
+    (tmp_path / "c.txt").write_text("sk-file-cccc3333dddd\n", encoding="utf-8")
+    (tmp_path / "d.ini").write_text("[keys]\nA_KEY = one\nB_KEY = two\n", encoding="utf-8")
+    assert cli.read_key(str(tmp_path / "a.ini"), None, None) == "sk-file-aaaa1111bbbb"
+    assert cli.read_key(str(tmp_path / "a.ini"), None, "open_ai_key") == "sk-file-aaaa1111bbbb", "the entry's name in any case"
+    assert cli.read_key(str(tmp_path / "b.env"), None, None) == "sk-file-bbbb2222cccc", "the one entry that is a key"
+    assert cli.read_key(str(tmp_path / "c.txt"), None, None) == "sk-file-cccc3333dddd", "a file that holds nothing but the key"
+    assert cli.read_key(str(tmp_path / "d.ini"), None, "B_KEY") == "two"
+    for bad, why in (((str(tmp_path / "d.ini"), None, None), "several entries"), ((str(tmp_path / "nope.ini"), None, None), "no file"),
+                     ((str(tmp_path / "a.ini"), None, "OTHER"), "no entry named"), ((None, "THARAVU_NO_SUCH_VAR", None), "not set"),
+                     ((None, None, None), "say where the key is")):
+        with pytest.raises(ValueError, match=why):
+            cli.read_key(*bad)
+    monkeypatch.setenv("THARAVU_TEST_KEY", "sk-env-eeee4444ffff")
+    assert cli.read_key(None, "THARAVU_TEST_KEY", None) == "sk-env-eeee4444ffff"
+
+    # end to end, with the Studio not running: straight into LLMDyno's store
+    monkeypatch.setattr(cli, "running", lambda: False)
+    assert cli.main(["provider", "add", "deepseek", "--key-file", str(tmp_path / "a.ini"), "--budget", "3", "--name", "From a file"]) == 0
+    out = capsys.readouterr().out
+    assert "From a file added" in out and "budget $3.00" in out and "stored encrypted" in out
+    assert "sk-file" not in out, "the key is never printed"
+    p = next(x for x in models.overview(fresh=True)["providers"] if x["name"] == "From a file")
+    assert p["has_key"] and p["budget_usd"] == 3.0 and p["vendor"] == "deepseek"
+    assert cli.main(["provider", "budget", "From a file", "--budget", "1.5"]) == 0
+    assert next(x for x in models.overview(fresh=True)["providers"] if x["id"] == p["id"])["budget_usd"] == 1.5
+    assert cli.main(["provider", "list"]) == 0 and "From a file" in capsys.readouterr().out
+    assert cli.main(["model", "add", "From a file", "deepseek-chat", "--name", "DS", "--ctx", "64000", "--price-in", "0.3", "--price-out", "1.1"]) == 0
+    assert "DS added" in capsys.readouterr().out
+    assert cli.main(["provider", "add", "deepseek", "--key-file", str(tmp_path / "d.ini")]) == 1, "an unclear key file adds nothing"
+    assert cli.main(["provider", "budget", "No such provider", "--budget", "1"]) == 1
+    # removing a provider takes its models with it, but not while one of them is the default
+    ds = next(x for x in models.choices() if x["name"] == "DS")
+    before = config.settings().get("profile")
+    models.use(ds["id"])
+    with pytest.raises(ValueError, match="new chats run on"):
+        models.delete_provider(p["id"])
+    config.save_settings({"profile": before})
+    assert models.delete_provider(p["id"]) == [ds["id"]]
+    assert all(x["name"] != "DS" for x in models.choices()) and all(x["id"] != p["id"] for x in models.overview(fresh=True)["providers"])
+
+
 # ---------------------------------------------------------------------------------------------- cloud models
 def test_a_cloud_model_with_its_settings(provider):
     p = models.add_cloud("mock-large", provider=provider["id"], name="Mock Large", pricing={"input": 3.0, "output": 15.0, "cached": 0.3},
@@ -220,7 +266,9 @@ def test_the_budgets_the_proxy_enforces(monkeypatch):
     assert models.ledgers_for_turn(desc())[-1] == {"name": day, "budget": 0}
     # a model without a price, or one served on this computer, has nothing to count
     assert models.ledgers_for_turn(desc(prices={})) == []
-    assert [g["name"] for g in models.ledgers_for_turn(desc(upstream="http://host.docker.internal:11434/v1"))] == [day]
+    assert [g["name"] for g in models.ledgers_for_turn(desc(upstream="http://host.docker.internal:11434/v1"))] == ["provider_prov_x", day], \
+        "a price on a model served on this computer is the user's wish to have it counted"
+    assert models.ledgers_for_turn(desc(budget=0))[0] == {"name": "provider_prov_x", "budget": 0}, "no budget: counted, never refused"
     assert models.ledgers_for_turn({"kind": "local"}) == []
     config.save_settings({"daily_max_cost_usd": 20.0})
 

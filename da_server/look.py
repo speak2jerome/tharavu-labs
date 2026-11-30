@@ -134,16 +134,25 @@ def pdf_text(path: Path, pages: list[int] | None, budget: int = TEXT_BUDGET) -> 
 # ====================================================================== rendering to an image
 def render_pdf_page(path: Path, page: int, side: int) -> Path:
     import pypdfium2 as pdfium
-    pdf = pdfium.PdfDocument(str(path))
-    try:
-        if not 1 <= page <= len(pdf):
-            raise CannotLook(f"the PDF has {len(pdf)} page(s); there is no page {page}")
-        pg = pdf[page - 1]
-        w, h = pg.get_size()
-        scale = side / max(w, h)
-        img = pg.render(scale=scale).to_pil()
-    finally:
-        pdf.close()
+
+    from . import hostos
+    with hostos.PDFIUM:                              # one at a time: the analyst asks for several pages at once
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            if not 1 <= page <= len(pdf):
+                raise CannotLook(f"the PDF has {len(pdf)} page(s); there is no page {page}")
+            pg = pdf[page - 1]
+            try:
+                w, h = pg.get_size()
+                bitmap = pg.render(scale=side / max(w, h))
+                try:
+                    img = bitmap.to_pil().copy()     # its own pixels: nothing of PDFium's is touched outside the lock
+                finally:
+                    bitmap.close()
+            finally:
+                pg.close()
+        finally:
+            pdf.close()
     out = _cache_dir() / f"render_{hashlib.sha1(f'{path}|{page}|{side}|{path.stat().st_mtime}'.encode()).hexdigest()[:16]}.png"
     img.save(out)
     return out

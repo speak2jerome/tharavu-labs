@@ -224,7 +224,7 @@ about it instead of fixing it, while the user was already relying on the Studio 
 What still stops it, and is not changed (OPEN_QUESTIONS G-20): the PC switched off or restarted until someone
 signs in to Windows; signing out; `stop.cmd`.
 
-## R-011 · 2026-11-30 · "A new level": eleven additions — in progress
+## R-011 · 2026-11-30 · "A new level": eleven additions — done, except publication, which waits for you (see the table)
 
 > We are going to take this to a new level:
 >
@@ -255,19 +255,19 @@ How each item is read, and where it is met (filled in as the work lands; plan in
 
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
-| R-011.1 | Metric / semantic layer, versioned, two spaces, Power BI as one | definitions (metrics, dimensions, datasets, calculations, rules) the analyst *calls* (`da sem query`) instead of inventing a formula; every change is a version; a space the user owns and one the model owns; Power BI measures imported and usable | | | |
-| R-011.2 | Knowledge base on a vector database, pick and choose | collections of documents, chunked and embedded (Chroma); chosen per chat | | | |
-| R-011.3 | macOS and Linux; fallbacks where Power BI cannot run | every Windows-only piece gets an equivalent or a stated fallback | | | |
-| R-011.4 | Connector SDK | a public, documented API and a way to install a connector without touching this repository | | | |
-| R-011.5 | Plugin architecture for analytical capabilities | plugins add commands, sandbox skills, guides, themes | | | |
-| R-011.6 | A Python and a Node library, open source, like LLMDyno | `pip install tharavu-labs` (CLI `tharavu`), `npm i tharavu-labs` (typed client, `npx tharavu-labs`), MIT like LLMDyno; publication itself is the user's go-ahead | | | |
-| R-011.7 | Workspaces; a new chat chooses what it carries over | several workspaces; the new-chat dialog has checkboxes for memory, knowledge base, semantic layer and workspace, each with "which" | | | |
-| R-011.8 | Attach files into `uploads`; large ones indexed, not dumped | a paper-clip in the message box; small text goes in with the message, anything large is chunked into the vector store and retrieved | | | |
-| R-011.9 | Long work documents | an outline and one file per section, assembled into Word / PDF / HTML with contents, numbering, figures, tables, cross-references | | | |
-| R-011.10 | Excel workbooks with calculations | a workbook builder with live formulas, tables, named cells, charts, formats; recalculated and checked for errors | | | |
-| R-011.11 | Decks that do not all look the same | many themes, custom themes, layout variants and free-form slides; the model chooses | | | |
+| R-011.1 | Metric / semantic layer, versioned, two spaces, Power BI as one | definitions (metrics, dimensions, datasets, calculations, rules) the analyst *calls* (`da sem query`) instead of inventing a formula; every change is a version; a space the user owns and one the model owns; Power BI measures imported and usable | `semantic.py` (`da sem list / find / show / query / define / suggest / history / revert / retire / check / import-pbi`), `pbi_files.py`; Studio: **Metrics** (list, editor, *Try it*, versions, adopt, import from Power BI, export); a chat's `semantic` scope | D-045 | T-040 (30), UC-18 14/14 |
+| R-011.2 | Knowledge base on a vector database, pick and choose | collections of documents, chunked and embedded (Chroma); chosen per chat | `ingest.py`, `vectors.py` (Chroma + MiniLM on ONNX; fallbacks), `library.py` (`da kb list / search / read`); Studio: **Knowledge** (collections, documents, notes, a search to try); a chat's `kb` | D-044 | T-040 (14), UC-19 14/14 |
+| R-011.3 | macOS and Linux; fallbacks where Power BI cannot run | every Windows-only piece gets an equivalent or a stated fallback | `hostos.py`, the vault's key per system, `keeper.py` + `autostart.py` (task / launchd / systemd), `pbi_offline.py` (Power BI from files, and what to build instead), `reports/pdf.py` + `convert.py` (LibreOffice), the guides rewritten per machine; `tharavu doctor` | D-049 | T-045, T-046 (511 on Linux from the wheel); **macOS not run, the sandbox not run on Docker Engine** (G-21) |
+| R-011.4 | Connector SDK | a public, documented API and a way to install a connector without touching this repository | `tharavu_labs.sdk` (`Connector`, `Field`, `Result`, …), `tharavu_labs.testing.check_connector`, `examples/plugins/duckdb_file`, [docs/plugins.md](../docs/plugins.md) | D-048 | T-042 |
+| R-011.5 | Plugin architecture for analytical capabilities | plugins add commands, sandbox skills, guides, themes | `plugins.py`: commands, sandbox recipes, guides with routing lines, deck themes, a turn-end hook; nothing runs until enabled; Studio: **Settings → Extensions**; `tharavu plugins`; `examples/plugins/tharavu-experiments` | D-048 | T-042 |
+| R-011.6 | A Python and a Node library, open source, like LLMDyno | `pip install tharavu-labs` (CLI `tharavu`), `npm i tharavu-labs` (typed client, `npx tharavu-labs`), MIT like LLMDyno; publication itself is the user's go-ahead | `pyproject.toml` (one wheel: `da_server`, `da_client`, `tharavu_labs`, the Studio and the Dockerfile inside; console script `tharavu`), `tharavu_labs.client`, `js/` (npm `tharavu-labs`: typed client + `npx` launcher), LICENSE (MIT), NOTICE, SECURITY, CONTRIBUTING, CI and release workflows. **Not published: that step is yours** (L-4) | D-052 | T-046 |
+| R-011.7 | Workspaces; a new chat chooses what it carries over | several workspaces; the new-chat dialog has checkboxes for memory, knowledge base, semantic layer and workspace, each with "which" | `workspaces.py`, `config.WORKSPACE` per chat, the sandbox re-mounted per workspace; Studio: the **New conversation** dialog (a tick each for workspace, memory, knowledge base, semantic layer, and which; the model), the workspace chip and manager | D-043 | T-040 (10), T-047, UC-23 11/11 |
+| R-011.8 | Attach files into `uploads`; large ones indexed, not dumped | a paper-clip in the message box; small text goes in with the message, anything large is chunked into the vector store and retrieved | `uploads.py`: the paper-clip, drop and paste in the message box; `uploads/` of the workspace; a table / read in full / made searchable / a picture | D-046, D-044 | T-040, UC-19 14/14, UC-23 11/11 |
+| R-011.9 | Long work documents | an outline and one file per section, assembled into Word / PDF / HTML with contents, numbering, figures, tables, cross-references | `reports/document.py`, `da document guide / new / status / add / remove / check / build` → Word, PDF, HTML | D-051 | T-041 (10), UC-20 13/13 (second run) |
+| R-011.10 | Excel workbooks with calculations | a workbook builder with live formulas, tables, named cells, charts, formats; recalculated and checked for errors | `reports/workbook.py`, `da workbook guide / build / check / read`: formulas, tables, names, charts; calculated and checked | D-051 | T-041 (39), UC-21 13/13 (second run) |
+| R-011.11 | Decks that do not all look the same | many themes, custom themes, layout variants and free-form slides; the model chooses | `reports/deck_themes.py` (13 themes, custom palettes), layouts per slide type, 8 more slide types, free-form slides; `da deck themes / guide / check` | D-047 | T-040 (39), UC-22 15/15 |
 
-## R-012 · 2026-11-30 · Cloud models and local model management — in progress
+## R-012 · 2026-11-30 · Cloud models and local model management — done (see the gaps named in the table)
 
 Sent while R-011 was being built:
 
@@ -281,5 +281,18 @@ Sent while R-011 was being built:
 
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
-| R-012.1 | Cloud models through provider APIs, configured in the Studio | provider accounts (Anthropic, OpenAI, Gemini, DeepSeek, Kimi, GLM, Qwen, MiniMax, OpenRouter …; Bedrock, Azure Foundry and Vertex through their OpenAI-compatible endpoints or a LiteLLM proxy), keys that never reach the sandbox, a model drop-down per chat, context window, output-token limit, reasoning effort, prices, cost limits per turn / day / provider | | | |
-| R-012.2 | Choose and tune local models in the Studio | search Hugging Face for GGUF models, see whether one fits this machine before downloading, download it, set its parameters (context, GPU layers, KV cache, thinking, sampling), pick it; also servers already running here (Ollama, LM Studio) | | | |
+| R-012.1 | Cloud models through provider APIs, configured in the Studio | provider accounts (Anthropic, OpenAI, Gemini, DeepSeek, Kimi, GLM, Qwen, MiniMax, OpenRouter …; Bedrock, Azure Foundry and Vertex through their OpenAI-compatible endpoints or a LiteLLM proxy), keys that never reach the sandbox, a model drop-down per chat, context window, output-token limit, reasoning effort, prices, cost limits per turn / day / provider | `models.py` over LLMDyno, `llmdyno_helper.py`, the runtime's `ensure_model`, the proxy with the key, prices and ledgers, `llm.py` / `llm_anthropic.py`; Studio: **Models** (providers and keys, cloud models with context window, longest answer, reasoning effort, prices; spend and the three limits), the model chip of a chat | D-050 | T-043, T-044 (9, a stand-in provider), UC-24 13/13 (second run); **with a real account: OpenAI GPT-6 Luna, T-051** (UC-26 21/21, UC-27 13/13); the other providers were not called (G-22) |
+| R-012.2 | Choose and tune local models in the Studio | search Hugging Face for GGUF models, see whether one fits this machine before downloading, download it, set its parameters (context, GPU layers, KV cache, thinking, sampling), pick it; also servers already running here (Ollama, LM Studio) | **Models → Find or download** (Hugging Face search, will-it-fit per file, download with progress), the settings form of a local model with a fit check for the settings in it, servers already running here; `tharavu use` | D-050 | T-043 (a model file set up, checked and tuned), T-047, UC-25 10/10; a download was not run in a test (G-23) |
+
+## R-013 · 2026-11-30 · Test cloud models with a real account: OpenAI GPT 6 Luna, $3 at most — done
+
+Sent while the end-to-end runs of R-011 and R-012 were in progress:
+
+> I have added openai key at "H:\Python\Local DA\Keys\openai key.ini" in OPEN_AI_KEY =
+> Use GPT 6 Luna for testing cloud models. Budget = 3$ max
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-013.1 | The key in that file is the one to use | It must get from the file into the encrypted store without passing through a conversation, a log, a command line or the repository | `tharavu provider add openai --key-file … --key-name OPEN_AI_KEY` (new, with `provider test / models / key / budget` and `model add / list`); `Keys/` git-ignored | D-054 | T-051: the provider answers and lists 105 models; the key was searched for and found nowhere it must not be |
+| R-013.2 | GPT 6 Luna for testing cloud models | Real end-to-end chats on `gpt-6-luna`: an analysis with a chart judged against the truth, a picture, both limits, and the switch back to the local model | UC-26, UC-27 (`tests/usecases/cases3.py`); **Models** in the Studio | D-054 | T-051: UC-26 21/21, UC-27 13/13 |
+| R-013.3 | Budget = 3$ max | The provider's budget is $3.00 (requests are refused beyond it), and the testing stays far below | the provider's budget, enforced by the proxy's ledger | D-054, A-17 | T-051: $0.0116 spent in all; a turn was refused when the budget was set below the spend |

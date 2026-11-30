@@ -23,6 +23,8 @@ import re
 import threading
 import time
 
+from . import config
+
 GRACE_S = 150                      # after a hard limit: this long to wrap up before the turn is stopped
 BUILTIN_MAX_S = 90        # a tool call that runs inside the harness (no process of its own) and has not come back
 POLL_S = 4.0                       # how often the sandbox's process list is read
@@ -110,7 +112,7 @@ class Watch:
         self.cost += float(cost_usd or 0)
         self.tokens += int(output_tokens or 0)
         if self.max_cost and self.cost >= self.max_cost:
-            self._wrap_up(f"the cost limit of ${self.max_cost:,.2f} for one request was reached (${self.cost:,.2f} spent)")
+            self._wrap_up(f"the cost limit of {config.usd(self.max_cost)} for one request was reached ({config.usd(self.cost)} spent)")
         if self.max_tokens and self.tokens >= self.max_tokens:
             self._wrap_up(f"the limit of {self.max_tokens:,} output tokens for one request was reached")
 
@@ -229,7 +231,7 @@ class Watch:
         if self.wrap_up_at is not None and now >= self.wrap_up_at:
             return self.stop_reason
         if self.max_cost and self.cost >= self.max_cost * 1.5:
-            return f"the cost limit of ${self.max_cost:,.2f} for one request was passed by half again (${self.cost:,.2f} spent)"
+            return f"the cost limit of {config.usd(self.max_cost)} for one request was passed by half again ({config.usd(self.cost)} spent)"
         # A tool call with no process in the sandbox runs inside the harness itself (its built-in read, write, edit).
         # Those take milliseconds. One that has not come back is stuck where there is no process to end: the only
         # remedy is to stop the turn, and to say what hung. (Found in UC-16: the harness's `read` on a named pipe

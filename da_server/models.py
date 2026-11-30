@@ -267,9 +267,18 @@ def reset_spend(pid: str) -> dict:
     return _ask("provider_reset", {"id": pid})["provider"]
 
 
-def delete_provider(pid: str) -> None:
+def delete_provider(pid: str) -> list[str]:
+    """Remove a provider, its key and the models that are served by it. Returns the ids of the models removed.
+    Refused while one of them is the model new chats run on."""
+    mine = [p for p in overview(fresh=True)["profiles"] if p["kind"] == "cloud" and p.get("provider") == pid]
+    active = next((p for p in mine if p["active"]), None)
+    if active:
+        raise ValueError(f"{active['name']} is the model new chats run on: choose another one first")
+    for p in mine:
+        _ask("profile_delete", {"id": p["id"]})
     _ask("provider_delete", {"id": pid})
     tag_provider(pid, None)
+    return [p["id"] for p in mine]
 
 
 def add_preset(preset_id: str, values: dict | None, api_key: str | None = None, name: str | None = None, budget_usd: float | None = None) -> dict:
@@ -467,8 +476,10 @@ def ledgers_for_turn(desc: dict) -> list[dict]:
     out = list(desc.get("ledgers") or [])
     priced = desc.get("kind") == "cloud" and any(v for v in (desc.get("prices") or {}).values())
     prov = (desc.get("profile") or {}).get("provider") or {}
-    if priced and not out and prov.get("budget_usd") and not is_local_url(desc.get("upstream") or ""):
-        out.append({"name": f"provider_{prov['id']}", "budget": float(prov["budget_usd"])})       # Azure, Bedrock, Vertex, a custom endpoint
+    if priced and not out and prov.get("id"):
+        # Azure, Bedrock, Vertex, any custom endpoint: LLMDyno keeps no ledger for those, so it is named here. One rule
+        # for all: a model that has a price is counted against its provider, wherever the provider is.
+        out.append({"name": f"provider_{prov['id']}", "budget": float(prov.get("budget_usd") or 0)})
     limit = float(config.settings().get("daily_max_cost_usd") or 0)
     if priced:
         out.append({"name": day_ledger(), "budget": limit if limit > 0 else 0})
@@ -481,10 +492,10 @@ def blocked_reason(desc: dict) -> str | None:
         return None                                  # a model with no price costs nothing as far as anyone here can tell
     limit = float(config.settings().get("daily_max_cost_usd") or 0)
     if limit > 0 and spent_today() >= limit:
-        return (f"today's limit on spend for cloud models (${limit:,.2f}) has been reached. Raise it under Models → Limits, "
+        return (f"today's limit on spend for cloud models ({config.usd(limit)}) has been reached. Raise it under Models → Limits, "
                 "or switch this chat to a model on this computer")
     prov = (desc.get("profile") or {}).get("provider") or {}
     if prov.get("budget_usd") and float(prov.get("spent_usd") or 0) >= float(prov["budget_usd"]):
-        return (f"the budget of {prov['name']} (${float(prov['budget_usd']):,.2f}) is used up. Raise it or reset its spend under "
+        return (f"the budget of {prov['name']} ({config.usd(prov['budget_usd'])}) is used up. Raise it or reset its spend under "
                 "Models → Providers")
     return None

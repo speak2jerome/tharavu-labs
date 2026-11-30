@@ -1234,9 +1234,13 @@ def create_app() -> FastAPI:
 
     @app.delete("/api/models/providers/{pid}")
     def provider_delete(pid: str) -> dict:
+        """Removes the provider, its key and its models; chats that ran on one of them go back to the default model."""
         from . import models
-        _models(models.delete_provider, pid)
-        return {"ok": True}
+        gone = set(_models(models.delete_provider, pid))
+        for s in store().list():
+            if s.get("model") in gone:
+                store().update(s["id"], model=None)
+        return {"ok": True, "models_removed": len(gone)}
 
     @app.post("/api/models/providers/{pid}/test")
     def provider_test(pid: str) -> dict:

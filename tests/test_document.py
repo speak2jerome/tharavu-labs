@@ -148,6 +148,14 @@ def test_a_project_is_written_section_by_section_and_built(ws, da):
                    "“Data sources” is not written yet"):
         assert needle in chk["text"], needle
     assert "Findings" not in chk["text"]                                       # a heading over sub-sections is not "unwritten"
+    # ... and the analyst is shown them. UC-20's first run: "2 thing(s) to fix before building" and not a word about
+    # which two, because the sandbox's `da` printed a failure's first line and its hint only. Half an hour of guessing.
+    import sys
+    sys.path.insert(0, str(config.CLIENT_DIR))
+    import da as client
+    seen = client.render(chk).splitlines()
+    assert seen[0].startswith("error: 5 thing(s) to fix") and seen[-1].startswith("hint: ")
+    assert sum(1 for ln in seen if ln.startswith("- ")) == 5 and any("picture not found: outputs/nope.png" in ln for ln in seen), seen
 
     built = da("document build", {"name": "review", "md": True})
     assert built["ok"] and built["saved"] == ["outputs/review.docx", "outputs/review.html", "outputs/review.md"], built

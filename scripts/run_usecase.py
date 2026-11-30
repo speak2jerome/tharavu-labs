@@ -118,10 +118,10 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                 elif typ == "block_delta":
                     blocks[(ev["msg"], ev["index"])]["text"] += ev.get("text", "")
                 elif typ == "message_end":
+                    rec["cost_usd"] = round(rec["cost_usd"] + float(ev.get("cost_usd") or 0), 6)     # side requests cost too
                     if ev["msg"] in aux:
                         continue
                     u, sp = ev.get("usage") or {}, ev.get("speed") or {}
-                    rec["cost_usd"] = round(rec["cost_usd"] + float(ev.get("cost_usd") or 0), 6)
                     rec["peak_context"] = max(rec["peak_context"], int(u.get("input") or 0) + int(u.get("output") or 0))
                     if sp.get("decode_tps"):
                         rec["decode_tps"].append(sp["decode_tps"])
@@ -169,7 +169,8 @@ def summary(rec: dict) -> str:
     tps = rec.get("decode_tps") or []
     lines = [f"status {rec['status']} · {rec['wall_s'] or 0:.0f} s · {len(tools)} tool calls "
              f"({sum(1 for s in tools if s['is_error'])} errors) · peak context {rec.get('peak_context')} · "
-             f"{(sum(tps) / len(tps)) if tps else 0:.0f} tok/s"]
+             + (f"{sum(tps) / len(tps):.0f} tok/s" if tps else "a hosted model")                # a provider reports no decoding speed
+             + (f" · ${rec['cost_usd']:.5f}" if rec.get("cost_usd") else "")]
     if rec.get("error"):
         lines.append("error: " + str(rec["error"]))
     if rec["artifacts"]:

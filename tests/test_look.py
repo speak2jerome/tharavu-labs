@@ -133,3 +133,48 @@ def test_the_model_reads_a_real_chart(da, monkeypatch, tmp_path):
     assert "Central" in q["text"] and "188" in q["text"], q["text"]
     blank = da("look", {"path": picture("look_blank.png", blank=True), "question": "What does this image show?"})
     assert blank["ok"] and any("blank" in n for n in blank["notes"])
+
+
+def test_pages_asked_for_at_the_same_moment_are_drawn_one_at_a_time(cache, monkeypatch):
+    """UC-20: the analyst asked to look at page 6 and page 8 of its report in one go. PDFium is not thread-safe: both
+    calls died with an access violation, and so did every look at a PDF after that until the Studio was restarted."""
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    import pypdfium2
+
+    path = config.WORKSPACE / "outputs" / "many_pages.pdf"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pages = [Image.new("RGB", (420, 594), (255 - 20 * i, 250, 240)) for i in range(6)]
+    for i, im in enumerate(pages):
+        ImageDraw.Draw(im).text((40, 40), f"Page {i + 1}", fill=(0, 0, 0))
+    pages[0].save(path, save_all=True, append_images=pages[1:])
+
+    real, inside, most, guard = pypdfium2.PdfDocument, [0], [0], threading.Lock()
+
+    class Watched(real):                              # counts how many documents are open at the same moment
+        def __init__(self, *a, **kw):
+            with guard:
+                inside[0] += 1
+                most[0] = max(most[0], inside[0])
+            time.sleep(0.02)
+            super().__init__(*a, **kw)
+
+        def close(self):
+            super().close()
+            with guard:
+                inside[0] -= 1
+
+    monkeypatch.setattr(pypdfium2, "PdfDocument", Watched)
+    with ThreadPoolExecutor(8) as pool:
+        made = list(pool.map(lambda n: look.render_pdf_page(path, n % 6 + 1, 400 + 8 * n), range(24)))
+    assert most[0] == 1, f"{most[0]} documents were open in PDFium at the same time"
+    assert all(p.is_file() and Image.open(p).size[1] > 300 for p in made) and len(set(made)) == 24
+    # the reader that makes a document searchable goes through the same door
+    from da_server import ingest
+    memo = config.WORKSPACE / "data" / "branch_operations_memo.pdf"          # this one has text to read
+    with ThreadPoolExecutor(4) as pool:
+        both = list(pool.map(lambda n: (look.render_pdf_page(memo, 1, 300 + n) if n % 2 else ingest._pdf(memo)), range(8)))
+    assert most[0] == 1 and len(both) == 8 and all(b for b in both)
+

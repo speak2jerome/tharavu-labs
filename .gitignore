@@ -40,3 +40,10 @@ docs/evidence/runs/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# --- keys and other secrets you keep beside the project (never committed, never mounted into the sandbox)
+/Keys/
+/keys/
+.env
+.env.*
+*.pem

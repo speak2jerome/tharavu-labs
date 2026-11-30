@@ -149,7 +149,7 @@ export const mockMore: More = {
     const pool = documents.filter((d) => !cids || cids.includes(d.collection));
     return { hits: pool.slice(0, 3).map((d, i) => ({ doc: d.id, name: d.name, collection: d.collection, collection_name: collections.find((c) => c.id === d.collection)?.name ?? "", n: 4 + i, page: d.pages ? 3 + i : null,
       heading: i === 0 ? "Fees for non-home branch transactions" : "Scope", text: `…a passage of ${d.title} that answers “${text}”: charges apply per transaction above the free limit of five in a calendar month, and are waived for accounts under the basic savings scheme…`,
-      score: 0.033 - i * 0.004, similarity: 0.71 - i * 0.09, by: i === 0 ? "both" : "vector" })) };
+      score: 0.033 - i * 0.004, similarity: 0.71 - i * 0.09, by: i === 0 ? "both" : "meaning" })) };
   },
   async kbReindex() { await wait(900); },
 

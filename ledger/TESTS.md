@@ -34,6 +34,260 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-052 · 2026-11-30 23:20–00:05 · Everything again after the evening's fixes — 635 passed on Windows, 514 on Linux from the wheel, 0 failed
+What T-050 and T-051 changed (the profiler, the sandbox's `da`, the PDF renderer's lock, the model commands, the
+wording of a refused turn) went through the automated tests once more, on the code as committed.
+
+| Run | Result |
+|---|---|
+| The whole suite on Windows, first pass (23:20, while end-to-end cases were running) | 633 passed, **1 failed**: `test_the_days_limit_stops_the_next_turn_before_it_starts` expected the refusal in lower case; the runtime now gives the reason as a sentence ("Today's limit on spend …") without the class name in front. The test was wrong after the change and now also asserts that no class name is shown. |
+| The whole suite on Windows, on the final code | **635 passed**, 0 failed, 8 deselected, in 13 min 12 s (23:46–23:59, with every fix of the evening in it, the PDF renderer's lock included) |
+| `-m office` (Word, Excel, PowerPoint really opened) | **3 passed** in 73 s |
+| From the wheel in a Linux container (`tharavu-linux-test`), the wheel rebuilt on the final code at 00:03 | **514 passed, 33 skipped**, 96 deselected, 0 failed in 94 s. The search-ranking test that tied on Linux in T-046's last run passes: ties are now broken the same way every time. (A run at 23:36, before the PDF lock, had 513 passed. A run at 00:01 failed in five places and is not a result: this computer had no name resolution for a minute, so `uv build` could not fetch its build tool and the container could not fetch a DuckDB extension; the wheel in it was the old one, which is also why the new PDF test failed there: it does fail without the lock.) |
+| The Studio's pages | `npm --prefix ui test` 38 passed; `tsc --noEmit` clean; rebuilt into `da_server/_assets/studio` |
+| The built packages looked through for the key file or anything like it | sdist 142 files, wheel 87 files: nothing from `Keys/`, no `.ini`, `.env` or `.pem` |
+| The fixed Studio, live (restarted at 23:57) | three looks at pages 3, 6 and 8 of the report's PDF started at the same moment inside the sandbox (`docker exec localda-agent`, three `da look … --page n` in the background): all three answered with what is on the page. Pages 6 and 8 are the two that crashed the renderer an hour earlier. The profile of `files.branch_master` was made again by itself after the earlier restart (version 2, no key listed, "9 row(s) repeat a key … 57 distinct in 66 rows") |
+
+New or changed tests this evening: `test_knowledge.py` (a key that repeats once cleaned; a profile from before is made
+again; the map's wording), `test_document.py` (a failed check as the analyst sees it), `test_look.py` (pages asked for
+at the same moment), `test_models.py` (a key from a file or the environment; the `provider` and `model` commands;
+removing a provider with its models), `test_models_runtime.py` (the refusal's wording).
+
+**Not run again:** `-m powerbi` (nothing it covers was touched; 2 passed in T-048), the npm package's tests (nothing in
+`js/` changed; 4 passed in T-046).
+
+### T-051 · 2026-11-30 23:10–23:25 · A real cloud model: OpenAI GPT-6 Luna, end to end (R-012, R-013) — PASS (34/34), $0.0116 spent of a $3.00 budget
+The user put an OpenAI key in `Keys\openai key.ini` and asked for GPT 6 Luna with a budget of $3 at most. The key was
+never read into this conversation: `tharavu provider add openai --key-file "Keys\openai key.ini" --key-name OPEN_AI_KEY
+--budget 3` (new, see CHANGELOG) read the file and handed the key to the running Studio, which put it in LLMDyno's
+encrypted store. `Keys/` is git-ignored and was never committed.
+
+**Setting it up, as a user would from a terminal**
+
+| Step | Result |
+|---|---|
+| `tharavu provider add openai … --budget 3` | "OpenAI added (id prov_650291608d), budget $3.00; its key is stored encrypted." |
+| `tharavu provider test OpenAI` | "OpenAI answers (994 ms) and lists 105 models." |
+| `tharavu provider models OpenAI --like luna` | `gpt-5.6-luna`, `gpt-6-luna` |
+| `tharavu model add OpenAI gpt-6-luna --name "GPT-6 Luna" --ctx 200000 --max-output 16000 --price-in 0.10 --price-out 0.50 --price-cached 0.01` | added; the prices are OpenAI's own page (developers.openai.com/api/docs/pricing, read 2026-11-30: $0.10 in, $0.50 out, $0.01 cached per million; the context was set to 200,000 so that no request reaches the dearer rate above 272,000) |
+| The Studio, **Models** | "GPT-6 Luna · OpenAI · 200k context · $0.10 / $0.50 per 1M"; "OpenAI · key saved · $0.01 of $3.00" |
+
+**UC-26 · a question, an analysis with a chart, a picture, and back to the local model — 21 of 21** (`docs/evidence/usecases/UC-26.json`, 112 s in all)
+
+| Turn | Ran on | What happened | Time | Cost |
+|---|---|---|---|---|
+| "…total planned headcount across all regions?" | GPT-6 Luna | one query, **1,455** (right) | 14 s | $0.000563 |
+| "…fee income by region for the first half of 2026 … bar chart … which region earned the most?" | GPT-6 Luna | 17 steps: read what is known about the tables, checked the join with `da keys`, **kept the latest row per branch code** (the map's new warning, T-050), pulled and summed, drew the chart and looked at it. Regional figures right for all five regions, total **6,335,169.01** (the truth to the cent), West named as the highest, the three unmatched branch codes and their 346,554.04 stated | 72 s | $0.004976 |
+| a PNG attached: "…the value shown for Q3, and which quarter is the highest?" | GPT-6 Luna | `da look` on the attachment: **451**, Q3 (right) | 10 s | $0.000480 |
+| new chat: "How many rows does the regional plan file have?" | the default local model | right; no reload (the local model stays loaded while a chat is on a cloud model) | 11 s | – |
+
+The provider's ledger went from $0.000000 to **$0.006019**, exactly the sum of what the turns reported. The transcript
+shows "GPT-6 Luna · $0.0050" under the answer and the notice "This chat runs on GPT-6 Luna at OpenAI: the conversation
+and what the analyst reads are sent to that provider."
+
+**UC-27 · the limits — 13 of 13** (`docs/evidence/usecases/UC-27.json`)
+
+| Turn | Set up | What happened |
+|---|---|---|
+| "Go through every table and file … thoroughly" | the limit of one request set to $0.002 | after $0.0026: "The cost limit of $0.002 for one request was reached ($0.0026 spent): the analyst has been told to wrap up…"; it stopped calling tools and wrote where it had got to; the turn ended `done` at $0.005001 (30 tool calls in 7 responses) |
+| "How many rows …?" in a new chat | the provider's budget set to $0.00551, half of what it had spent | refused before anything was sent: "The budget of OpenAI ($0.0055) is used up. Raise it or reset its spend under Models → Providers"; 0 requests, $0 |
+| the same question, new chat | the budget put back to $3.00 | answered, right, $0.000583 |
+
+Afterwards the limit of one request and the budget were as before (checked by the case; the limit of one request is
+back at the default $2).
+
+**Where the key can be read** (a script took the key from the user's file and searched for exactly it, printing counts
+only): not in the analyst's container (environment, start-up arguments, any file in it), not in the two other
+containers while the local model answers, not in the Studio's state (384 files: chats, logs, settings), the sandbox
+homes (442), the workspace (603), `docs/` and `ledger/`, this session's scratch files and logs (117), the temp folder,
+not in plain text in LLMDyno's store (644 files), not in any tracked file. While a cloud model answers, the proxy
+container holds it in its environment; the analyst's container has no way to look into another container.
+
+**Found on the way, and fixed**
+1. A limit below ten cents was shown as "$0.00" in the notice. Amounts under ten cents now show the places they need.
+2. A refused turn said "RuntimeNotReady: the budget of …". It now says the reason, capitalised.
+3. Removing a provider that still had models failed with "1 profile(s) use this provider" although the Studio says
+   the models go with it. They now do (not while one of them is the default), and their chats return to the default.
+
+**What this does and does not show.** One provider, one model, the Responses API through the Pi harness: tools,
+reasoning, pictures, prices, both limits, the switch there and back. The cost is computed here from the tokens each
+response reports at the prices entered; OpenAI's usage page is the authority (a surcharge for writing to its prompt
+cache, if it applies to these requests, is not counted: at most a quarter more on the input side). Anthropic, Gemini,
+Bedrock, Foundry, Vertex and the others were not called with real accounts (G-22).
+
+### T-050 · 2026-11-30 22:20–23:57 · The new parts with the real local model, end to end (UC-18 … UC-25) — PASS after four platform fixes; three cases failed or stalled first
+The Studio as it runs (0.4.0, Qwen3.8-27B IQ3_XXS at 64k through Pi), driven through its own API by
+`scripts/run_usecases.py`; each chat judged against the demo data's truth. Records: `docs/evidence/usecases/UC-18.json` …
+
+| Case | What it is | First run | After fixes |
+|---|---|---|---|
+| UC-18 | the semantic layer: definitions used, one changed by the user mid-chat, the analyst's own suggestion kept apart | **14/14**, 3 turns, 211 s | – |
+| UC-19 | the knowledge base and a long attachment: a 60-page circular made searchable, an answer with the passage it came from | **14/14**, 2 turns, 34 s | – |
+| UC-20 | a board report as Word and PDF, written a section at a time | **stopped by me after 33 minutes** (67 tool calls): the Word file and the PDF existed after ten minutes, then `da document check` said "2 thing(s) to fix before building" and nothing else, and the analyst spent the rest guessing which two | **13/13**, 20 min, 85 tool calls: 1,427 words, 10 pages, 2 charts, 3 tables, regional figures and the total right |
+| UC-21 | an Excel workbook with live formulas and a chart | **10/13**: the workbook was sound (37 formulas, no errors, a chart) and **every regional figure in it was wrong**: nine branches counted twice (D-055) | **13/13**, 4.9 min, 25 tool calls: all five regions, 30 of 30 region-months, an "Unassigned" line for the three branches the master does not know. (Judged 12/13 at first: my check accepted only the five regions' total, not the total of all posted fees that this more complete workbook shows; the check now accepts either, and says which.) |
+| UC-22 | two decks for two audiences that must not look alike | judged **9/15** at first: the analyst wrote each deck's spec in `notes/` and copied the finished deck to `outputs/` under another name, and my check looked for the spec beside the deck. Nothing was wrong with the decks | **15/15** judged again with the spec taken from the turn that wrote it; 2 turns, 11.8 min, 67 tool calls: the board deck on a custom dark theme (Georgia headings, underlined headers), the town-hall deck light and opening on one big number; five slides each, five kinds of slide between them, the figures the data |
+| UC-23 | a new workspace sees nothing of the old one; a file attached there | **11/11**, 2 turns, 43 s | – |
+| UC-24 | a priced model behind a provider entry (the local server, made-up prices), then the default again | **11/13**: the runner did not count what side requests cost, and a provider on this computer was not booked to its own ledger | **13/13**, 29 s |
+| UC-25 | another local model for one chat, the default for the next | **10/10**: each model loaded when asked for and said so, 22 s and 20 s including the question | – |
+
+**What the failures were, and what was changed**
+1. **A join that doubled figures (UC-21, and seen again in UC-20's first run).** The profile called `branch_code` a
+   key because its 66 values are all spelled differently; cleaned there are 57. Fix: D-055 (unique means unique once
+   cleaned; "the same key on more than one row … keep one row per key before anything joins to it" in the data map;
+   stored profiles made again). Both the local model and GPT-6 Luna (T-051) then kept the latest row per code
+   without being told to in the question.
+2. **A check that did not say what was wrong (UC-20).** The sandbox's `da` printed a failure's first line and its
+   hint; the list of problems was in the result and never shown. This has been so since the first version (decks
+   too). Fix: a failure prints its details. Test: `tests/test_document.py` renders the check as the analyst sees it.
+3. **Two looks at a PDF at the same moment crashed the renderer (UC-20's second run).** The analyst asked for page 6
+   and page 8 in one go; PDFium is not thread-safe; both calls ended in "access violation", and so did every later
+   look at a PDF page in that process. The analyst said so and went on without the looks; the case still passed.
+   Fix: one lock around every use of PDFium (`look.py`, `ingest.py`, `reports/pdf.py`); test:
+   `tests/test_look.py` draws 24 pages from 8 threads and counts how many documents are open at once (one).
+4. **A provider on this computer was not counted (UC-24).** Any priced model now books its provider's ledger.
+
+**What this run does not show.** Each case ran once after its fix; a model that got it right once can get it wrong
+the next time. UC-20 took 20 minutes for a ten-page report on this model; nothing was done about that. The other
+cases of this installation (UC-1 … UC-17) were not run again after tonight's changes; the automated suite was (T-052).
+
+### T-049 · 2026-11-30 22:00–22:35 · The Studio switched to 0.4.0 and looked at with the real backend — PASS (after two fixes)
+`stop.cmd`, `start.cmd`: the scheduled task's keeper started the new code (`scripts\keeper.py` now hands over to
+`da_server/keeper.py`), the runtime came up with the model that was the default before, and the chats, the memory, the
+connections and the vault were as they had been.
+
+| Looked at in the Browser pane, `http://localhost:8790` | Seen |
+|---|---|
+| An old chat opened | its messages, steps, tables and pictures as before; the header now names the workspace |
+| Models | the three local models with the default marked, "no providers yet", today's spend against the limit |
+| Metrics | the definitions of the earlier cases; *Try it* on a metric by region returned the table |
+| New conversation | the five sections; the knowledge collections and the definition spaces of this workspace listed |
+| Settings → Extensions | the two example plugins, both off |
+
+**Found and fixed:** `tharavu stop` said "not running" while the Studio was starting (it asked `/api/status` with a
+two-second limit; it now looks at the port first and waits fifteen seconds); the message after choosing a model named a
+script that no longer exists (now `tharavu use "<model>"`).
+
+### T-048 · 2026-11-30 19:10–21:30 · The whole automated suite on Windows — 631 passed, 0 failed
+`.venv\Scripts\python.exe -m pytest -o addopts= -q -m "not model and not powerbi and not office and not web"`:
+**631 passed** in 12 min 41 s (8 deselected). Separately: `-m office` **3 passed** (Word, Excel and PowerPoint
+really opened: a document's PDF, a workbook recalculated, a deck's PDF); `-m powerbi` **2 passed** (Power BI Desktop
+started, a report read and a measure evaluated). `npm --prefix ui test`: **38 passed**; `npx tsc --noEmit`: clean.
+The suite sets its own home (`THARAVU_HOME` in a temporary folder), its own model proxy port (18792) and a stand-in
+embedding, so it does not touch the Studio that is running.
+
+After the last changes of the evening (T-050, T-051) the files they touched were run again: see T-052.
+
+### T-047 · 2026-11-30 21:40–22:00 · The new Studio screens, looked at in a browser — PASS (after three fixes)
+Vite's dev server with the scripted backend (`?mock=1`), at 1440 × 900 and at a phone's 375 × 812.
+
+| Screen | What was done | Seen |
+|---|---|---|
+| New conversation | opened; a new workspace named, a cloud model chosen, Start | the five sections with their ticks; the chat opened in the new workspace, its name in the header and in the list; the model chip under the message box; the cloud model's "is sent to that provider" line |
+| Metrics | list, a metric opened, Run | kinds with counts, the analyst's definition marked "yours is used"; the editor, *Try it* with a result table, versions with what changed |
+| Knowledge | list | collections with "ticked when a conversation starts", the search box, where it is stored |
+| Models | overview; add a provider; find or download; set up a local model | models here and in the cloud, providers with spend, today's spend against the limit; the file list with "should fit / a tight fit / too large"; the settings form with the fit shown for the settings in it |
+| Settings | scrolled to Extensions | plugins with a switch each, what an enabled one adds, where to put one |
+| Phone | fresh load; conversations; New conversation | one column; the paper-clip and the model chip fit; the dialog is a sheet from the bottom and scrolls |
+
+**Found and fixed:** a field in the dialog was wider than the dialog (a horizontal scroll bar); a 200,000-token context
+was shown as "195k" (divided by 1,024: right for local models, wrong for providers'); long "fits" labels pushed a
+file's size onto two lines. **Not covered here:** the same screens against the real backend, which is T-049.
+
+### T-046 · 2026-11-30 18:10–19:00 · The package by itself: a wheel in a clean Linux container, the npm package — PASS (after five fixes)
+`uv build` → `tharavu_labs-0.4.0-py3-none-any.whl` (0.6 MB: 87 files, among them the Studio's pages, the sandbox
+client with its eight recipes, the Dockerfile, the LLMDyno helper). Installed with its dependencies into
+`python:3.12-slim` (no checkout on the path; the tests copied in beside it), then the suite that runs anywhere.
+
+| | Result |
+|---|---|
+| Everything it depends on installs on Linux | yes, Chroma and pbixray included |
+| `tharavu version / where / doctor / status / autostart status` | home `~/TharavuLabs`; doctor: Docker, LLMDyno and a model MISSING with what to install; the vault "a key file only this user can read … weaker"; Power BI "runs on Windows only, and this is Linux"; exit code 1 |
+| The test suite from the installed package | first run 505 passed, 10 failed; **after the fixes 511 passed, 31 skipped** (need Docker, Office, LLMDyno or a keyring), 96 deselected, in 91 s |
+| `npm --prefix js test` (Windows, Node 24) | 4 of 4: the answer of a turn, a chat end to end against a stand-in server, the Studio's own error text, the launcher passing every word through (with spaces and quotes) and the exit code back |
+| `npm pack --dry-run` | 7 files, 7.5 kB |
+| The new server booted on spare ports with a scratch home (Windows) | the page, its script and seven new endpoints answer 200 |
+
+**Found by running it somewhere else, and fixed:**
+1. `C:/Windows/x` is a relative path on Linux, so "a path cannot leave the workspace" did not refuse it there (it
+   stayed inside the workspace, as a folder named `C:`). A drive letter is now refused on every system.
+2. Four tests looked for the sandbox client in the checkout; they now ask `config.CLIENT_DIR`.
+3. The standing instructions had grown to 8,235 characters against a budget of 7,400 (a test I had not re-run after
+   adding rows). Trimmed to 7,771 with Power BI Desktop, 7,790 without (D-053).
+4. Four Power BI tests describe what the commands say with Power BI Desktop; they skip where it is not there.
+5. The npm launcher started programs through the shell on Windows, which split `C:\Program Files\…` at the space
+   and would have split a model's name too. It now starts programs directly and quotes only for `.cmd` files.
+
+### T-045 · 2026-11-30 16:30–17:40 · Other systems: processes, the vault's key, start at sign-in, Power BI from files — PASS
+`tests/test_platform.py` (13), `tests/test_powerbi_files.py` (7), `tests/test_keeper.py` (8, ported to the new
+keeper), `tests/test_deck.py` (+1), on Windows; the same files are part of T-046 on Linux.
+
+- **A child tied to its parent**: a process starts a child through `hostos.popen_tied`, is killed without a chance
+  to clean up, and the child is gone within seconds (the job object on Windows; PR_SET_PDEATHSIG in the Linux run).
+- **The vault's key**: DPAPI on Windows as before; with a keyring the file holds a pointer and no key, and another
+  user's keyring says so; without one the key is a file (mode 0600 checked in the Linux run) and the vault calls
+  itself weaker; a vault made on Windows says so elsewhere instead of failing to decrypt.
+- **Start at sign-in**: the task's XML, the launchd property list (parsed) and the systemd unit each start
+  `-m da_server.keeper` in the right folder. *Generated and parsed, not installed: there is no Mac here, and
+  systemd was not run.*
+- **Power BI without Power BI Desktop** (switched off the way a user can): a project is inspected, opened, its
+  model and pages read; its tables are joined in SQL as `pbi.<Table>`; its measures imported and computed (the one
+  that could not be converted is refused, not guessed); nine commands that need Desktop each say so and what to do
+  instead; the guides no longer mention a command that cannot work.
+- **A deck with no office program**: the `.pptx` is built and the note says a PDF needs PowerPoint or LibreOffice.
+
+### T-044 · 2026-11-30 15:20–15:50 · The analyst on a cloud model, in the real sandbox — PASS (9/9, after two test fixes)
+`tests/test_models_runtime.py`: Docker, LLMDyno's real proxy, the real harness (Pi), and a stand-in for the
+provider that records the key every request arrived with. LLMDyno on a data folder of the test's own.
+
+| What | Seen |
+|---|---|
+| A turn on a cloud model | done; 3 tool calls; the provider was called with the real key for the model the profile names |
+| **Where the key is** | in the proxy container's environment. **Not** in the agent's or the edge proxy's environment, not on a command line, not in an event, not in any file under the sandbox home, the proxy's logs, the sessions or the workspace |
+| Cost | every response priced; the events add up to the turn; the chat and today's ledger show the same |
+| Side calls (titles, sizing) | through the proxy, with the key, counted |
+| Another chat on another model, then back | each request named the right model; the dearer model cost more for the same work |
+| **Anthropic's Messages API** | a full turn with tool calls over `/v1/messages`; the gateway's own call through Anthropic's SDK |
+| A key replaced | the next message used the new one |
+| Limit for one request | the analyst was told to wrap up; the turn ended |
+| The day's limit already reached | the turn did not start; the provider was not called |
+| The limit reached mid-turn | the proxy refused the next request; the work stopped |
+
+The two fixes were to the test (events of a turn carry no turn number; the proxy books a response just after it has
+passed it on). **Not covered:** any real provider.
+
+### T-043 · 2026-11-30 15:00 and 21:50 · Models through LLMDyno: providers, keys, profiles, limits, the API — PASS (19/19)
+`tests/test_models.py`, LLMDyno as installed, on a scratch data folder. Addresses of the Azure, Bedrock and Vertex
+presets as their makers document them; a key taken and never returned (not in the overview, not readable in any
+file LLMDyno wrote, scrubbed from output); a cloud model with its settings; what `describe` hands over and that
+nothing in the sandbox's files contains the key; the budgets the proxy is given; a turn refused before it starts;
+the watchdog's wind-down at a cost and at a token limit; the Studio's routes including a chat's own model; Claude
+side calls through Anthropic's SDK against a stand-in (`output_config`, no `temperature`, no `thinking`, fallbacks
+with their beta header, a refusal raised as one). **A local model**: a GGUF already on this disk registered by its
+path, checked for fit with settings that are not saved yet (a longer context at full precision needs more), tuned.
+
+### T-042 · 2026-11-30 13:40 · Plugins and the connector SDK — PASS (10/10)
+`tests/test_plugins.py`: nothing loads until enabled; changed code is held back; nothing is loaded from a
+workspace; a connector, a command, a sandbox recipe, a guide with its routing line and a deck theme each arrive and
+leave; a broken plugin is reported and skipped; the two example plugins load; `check_connector` finds a connector
+that ignores the row limit and one that leaks its secret in an error.
+
+### T-041 · 2026-11-30 12:50 · Long documents and workbooks — PASS (10 + 39; one each with Office)
+`tests/test_document.py`, `tests/test_workbook.py`. A document from an outline and section files: numbering,
+figures, tables from SQL, callouts, cross-references, values, what `check` reports; Word, HTML, and PDF through
+Word with the contents page brought up to date (9 pages, looked at). A workbook from a spec: table references
+turned into plain ranges, grids, named cells, charts; the Python evaluator agrees with the data; an error cell is
+reported; recalculated by Excel and the values stored.
+
+### T-040 · 2026-11-30 10:30–12:20 · Workspaces, the knowledge base, attachments, the semantic layer, deck design — PASS
+`tests/test_workspaces.py` (10), `tests/test_library.py` (14), `tests/test_semantic.py` (30),
+`tests/test_deck_design.py` (39). A chat's workspace decides what every command sees, and a path cannot leave it;
+documents of six kinds are read, cut without separating a heading from its text, found by meaning and by exact
+words; an attachment arrives in the form that suits it; definitions compile across datasets and joins, version,
+revert, shadow, and a Power BI model's simple DAX becomes SQL; thirteen themes and custom palettes are corrected
+where a pairing would be unreadable. Deck themes were also rendered through PowerPoint and looked at; four
+defects were found that way and fixed (text wrapping in wide typefaces, a label over its context, a number
+overflowing a free-form box, cards stretched too tall).
+
 ### T-039 · 2026-11-30 12:38–12:50 · The Studio keeps running (R-010, D-042) — PASS
 The real thing on JERRYS-PC: the task "Tharavu Labs" installed without administrator rights (the sign-in trigger
 was accepted), the Studio running under it, the model loaded.

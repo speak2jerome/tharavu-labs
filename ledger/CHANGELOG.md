@@ -2,6 +2,126 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-11-30 — fourth round (R-011, R-012): version 0.4.0
+
+### Machine
+- **Python packages added to `.venv`:** chromadb (with onnxruntime and tokenizers), pbixray, formulas, keyring,
+  platformdirs, anthropic, tzlocal.
+- **Downloaded once:** the knowledge base's embedding model (all-MiniLM-L6-v2 as ONNX, 79 MB) into
+  `%USERPROFILE%\.cache\chroma`.
+- **Docker:** `python:3.12-slim` was pulled and an image `tharavu-linux-test` built from it to run the test suite on
+  Linux from the installed wheel; both were removed again afterwards (see the end of this entry).
+- **LLMDyno's store was touched by the end-to-end case UC-24** (and later the same evening for the real cloud
+  test: see the end of this entry). UC-24 added a provider entry ("UC-24 endpoint",
+  pointing at the model server on this computer) and a model ("UC-24 priced"), and removed both afterwards together
+  with the provider's ledger file. Today's spend ledger (`tharavu_day_2026-11-30__localda.json` in LLMDyno's
+  `ledgers` folder) keeps the few cents the case booked at the made-up prices; it is not money. All other model
+  tests ran LLMDyno on scratch data folders.
+- **The Studio was switched to the new code** once: `stop.cmd`, `start.cmd` (T-049). The scheduled task is
+  unchanged (it still starts `scripts\keeper.py`, which now hands over to `da_server/keeper.py`).
+- `npm install` in `js/` (TypeScript and Node's types, for building the npm package). A wheel and a source archive
+  were built into `dist/` (not committed, not published).
+- Nothing was published: no push to PyPI or npm, the GitHub repository is still private.
+
+### New files
+- **Where things live:** `da_server/workspaces.py`.
+- **Documents as vectors:** `da_server/ingest.py`, `vectors.py`, `library.py`, `uploads.py`.
+- **Semantic layer:** `da_server/semantic.py`, `pbi_files.py`.
+- **Deliverables:** `da_server/reports/deck_themes.py`, `document.py`, `document_commands.py`, `workbook.py`,
+  `workbook_commands.py`, `convert.py`.
+- **Plugins and the SDK:** `da_server/plugins.py`, `tharavu_labs/__init__.py`, `sdk.py`, `testing.py`,
+  `examples/plugins/duckdb_file/`, `examples/plugins/tharavu-experiments/`.
+- **Models:** `da_server/models.py`, `llmdyno_helper.py` (moved from `scripts/`), `llm_anthropic.py`.
+- **Other systems:** `da_server/hostos.py`, `keeper.py`, `autostart.py`, `pbi_offline.py`.
+- **The command and the clients:** `tharavu_labs/cli.py`, `tharavu_labs/client.py`, `js/` (`src/index.ts`,
+  `src/cli.ts`, `test/client.test.mjs`, `package.json`, `tsconfig.json`, `README.md`).
+- **The Studio:** `ui/src/components/NewChat.tsx`, `Workspaces.tsx`, `LibraryPanel.tsx`, `SemanticPanel.tsx`,
+  `ModelsPanel.tsx`, `dialog.tsx`, `ui/src/mockMore.ts`.
+- **Open source:** `LICENSE`, `NOTICE.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `CHANGELOG.md`,
+  `.github/workflows/ci.yml`, `release.yml`, `docs/plugins.md`.
+- **Tests:** `tests/test_workspaces.py`, `test_library.py`, `test_semantic.py`, `test_deck_design.py`,
+  `test_document.py`, `test_workbook.py`, `test_plugins.py`, `test_models.py`, `test_models_runtime.py`,
+  `test_platform.py`, `test_powerbi_files.py`, `tests/usecases/cases3.py`.
+
+### Changed
+- `da_server/config.py`: a home folder; `WORKSPACE` resolved per request; where the bundled Studio, client and
+  Dockerfile are; sixteen new settings; a drive letter refused in workspace paths on every system.
+- `da_server/runtime.py`: the sandbox mounted on the chat's workspace; `ensure_model` before every turn; cost in
+  the events and the chat; attachments with a message; the model server tied to the process through `hostos`.
+- `da_server/sandbox.py`: the proxy takes a key (through an env file), prices, ledgers, an API style and a published
+  port; the agent image is built from a context of two files; the sandbox's clock follows this computer's zone.
+- `da_server/watchdog.py`: a cost limit and a token limit for one request.
+- `da_server/vault.py`: the key kept by the system for the user on each of the three systems.
+- `da_server/powerbi.py`, `guides.py`, `commands.py`: a group's stand-in (`GUARDS`), the guides as they apply on
+  this computer, the start page with documents and workbooks.
+- `da_server/reports/deck.py` rebuilt around themes, layouts and free-form slides; `reports/pdf.py`: LibreOffice
+  where there is no PowerPoint.
+- `da_server/llm.py`, `llmdyno_bridge.py`: side calls go to whatever answers the chat; LLMDyno's interpreter is
+  found on any system.
+- `da_server/ui_api.py`: the routes of sections 13 to 18 of `docs/api.md`; a workspace per request.
+- `da_server/connectors/`: a missing driver says which extra installs it.
+- `da_client/da.py`, `da_server/skills.py`: recipes from plugins.
+- `ui/`: the app shell (ten panels, two dialogs, the workspace of the open chat), the message box (paper-clip, the
+  chat's model and what it may use), the transcript (what went with a message, what answered, what it cost),
+  Settings (attachments, programs, extensions); the build goes into `da_server/_assets/studio`.
+- `scripts/keeper.py`, `scripts/autostart.py`, `run.py`: hand over to the package.
+- `scripts/run_usecase.py`, `run_usecases.py`: a chat's starting choices, attachments, what answered, cost.
+- `pyproject.toml`: hatchling, version from the package, extras, the `tharavu` script. Version 0.4.0.
+- `tests/test_keeper.py` ported to the new keeper; `tests/conftest.py` (a home of its own, no model download, no
+  office programs); `tests/mock_llm.py` also answers as a provider would (records keys, speaks Anthropic's API).
+- `README.md`, `docs/api.md`, the ledger.
+
+### Removed
+- `scripts/llmdyno_helper.py` (now `da_server/llmdyno_helper.py`).
+
+### The same evening, after the first end-to-end runs and R-013 (the real cloud test)
+
+**Machine**
+- **LLMDyno's store now holds an OpenAI provider** ("OpenAI", `prov_650291608d`: the key from
+  `Keys\openai key.ini`, encrypted; budget $3.00) and a model profile "GPT-6 Luna" (`gpt-6-luna`, context 200,000,
+  longest answer 16,000, $0.10 / $0.50 / $0.01 cached per million tokens). Both were added with the new
+  `tharavu provider add` / `tharavu model add` and are left in place (OPEN_QUESTIONS L-7). The default model is
+  unchanged.
+- **Money spent at OpenAI: $0.0116** as counted here (UC-26 $0.0060, UC-27 $0.0056), plus one call to list the
+  provider's models, which costs nothing. Ledger files `provider_prov_650291608d…` and today's
+  `tharavu_day_2026-11-30…` in LLMDyno's `ledgers` folder hold it; today's also holds $0.0465 of UC-24's made-up
+  prices, which is not money.
+- The setting `turn_max_cost_usd` was 0.75 during the cloud cases and is back at 2.0. UC-27 lowered the provider's
+  budget for one turn and put it back (checked: $3.00).
+- **The Studio was restarted twice more** (`tharavu stop`, `tharavu start --no-open`, at about 23:12 and 23:57) to
+  load the fixes below; the runtime came back by itself with the same model each time. Stored table profiles were made again by the background pass
+  (profile version 2).
+- `.gitignore`: `/Keys/`, `.env`, `.env.*`, `*.pem`. The key file was never tracked.
+- A turn of the first UC-20 run was stopped by hand after 33 minutes (`POST /api/sessions/…/stop`).
+- The Docker image `tharavu-linux-test` and `python:3.12-slim` were used again for the last Linux run and then
+  removed.
+
+**Changed**
+- `da_server/knowledge.py`: unique means unique once cleaned; the repeated-key flag and its line in the data map;
+  `PROFILE_VERSION` and stale profiles made again (D-055).
+- `da_client/da.py`: a failure prints its details (`text`, notes) between the error line and the hint.
+- `da_server/hostos.py`: `PDFIUM`, one lock for every use of the PDF renderer; `look.py` (a page drawn for
+  `da look`), `ingest.py` (a PDF's text for the knowledge base), `reports/pdf.py` (slides drawn through LibreOffice)
+  hold it from opening a document to closing it, and close pages and bitmaps themselves.
+- `tharavu_labs/cli.py`: `tharavu provider` (list, add, test, models, key, budget) and `tharavu model` (list, add);
+  `read_key`; `running()` looks at the port before asking for the status (D-054).
+- `da_server/models.py`: a priced model books its provider's ledger wherever the provider is; `delete_provider`
+  removes the provider's models first and returns them; amounts through `config.usd`.
+- `da_server/ui_api.py`: deleting a provider resets the chats that ran on its models and reports
+  `models_removed`.
+- `da_server/config.py`: `usd()`. `da_server/watchdog.py`: the cost notices use it.
+- `da_server/runtime.py`: a turn that may not start gives the reason without the name of a Python class.
+- `da_server/library.py`: search results in a fixed order when scores tie; a hit is found by "meaning", "words"
+  or "both" (`ui/src/api.ts`, `LibraryPanel.tsx`, `mockMore.ts` follow).
+- `scripts/run_usecase.py`, `run_usecases.py`, `tests/usecases/cases.py`: side requests' cost counted; cost and "a
+  hosted model" in a turn's summary; a case may carry on after a refused turn; all posted fees as a second rightful
+  grand total.
+- `tests/usecases/cases3.py`: UC-25 (another local model), UC-26 and UC-27 (a real cloud model and its limits).
+- `tests/test_knowledge.py` (+2), `tests/test_document.py` (what the analyst is shown), `tests/test_models.py`
+  (the key from a file, the commands, removing a provider), `tests/test_look.py` (+1: pages at the same moment),
+  `tests/test_models_runtime.py` (the refusal's wording).
+- `README.md`, `CHANGELOG.md`, `docs/api.md`.
+
 ## 2026-11-30 — third round (R-007)
 
 ### Machine

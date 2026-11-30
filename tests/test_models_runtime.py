@@ -274,7 +274,8 @@ def test_the_days_limit_stops_the_next_turn_before_it_starts(cloud):
         n0 = len(provider.state.requests)
         evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it")
         end = end_of(evs)
-        assert end["status"] == "error" and "today's limit on spend for cloud models" in end["error"], end
+        assert end["status"] == "error" and end["error"].startswith("Today's limit on spend for cloud models"), end
+        assert "RuntimeNotReady" not in end["error"], "the reason, not the name of a Python class"
         assert len(provider.state.requests) == n0, "the provider was not called"
         assert end["stats"]["cost_usd"] == 0
     finally:

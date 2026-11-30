@@ -159,15 +159,22 @@ def pptx_to_images(pptx_path: Path, out_dir: Path, width_px: int = 1600) -> list
             r = _by_libreoffice(pptx_path, tmp / (pptx_path.stem + ".pdf"))
             if not r["ok"]:
                 raise RuntimeError(r["error"])
-            doc = pypdfium2.PdfDocument(r["path"])
-            try:
-                for i in range(len(doc)):
-                    page = doc[i]
-                    target = out_dir / f"slide_{i + 1:02d}.png"
-                    page.render(scale=width_px / page.get_width()).to_pil().save(target)
-                    out.append(target)
-            finally:
-                doc.close()
+            from .. import hostos
+            with hostos.PDFIUM:                      # PDFium is one thread at a time
+                doc = pypdfium2.PdfDocument(r["path"])
+                try:
+                    for i in range(len(doc)):
+                        page = doc[i]
+                        target = out_dir / f"slide_{i + 1:02d}.png"
+                        bitmap = page.render(scale=width_px / page.get_width())
+                        try:
+                            bitmap.to_pil().save(target)
+                        finally:
+                            bitmap.close()
+                            page.close()
+                        out.append(target)
+                finally:
+                    doc.close()
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         return out

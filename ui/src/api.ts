@@ -75,7 +75,7 @@ export type KbDocument = {
 };
 export type KbHit = {
   doc: string; name: string; collection: string; collection_name: string; n: number; page: number | null; heading: string | null;
-  text: string; score: number; similarity: number | null; by: "vector" | "words" | "both";
+  text: string; score: number; similarity: number | null; by: "meaning" | "words" | "both";
 };
 export type KbState = { collections: KbCollection[]; engine: { store: string; embedder: { name: string; dim: number }; minilm_problem: string | null } };
 

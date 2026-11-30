@@ -17,7 +17,7 @@ function Hits({ hits, onOpen }: { hits: KbHit[]; onOpen: (h: KbHit) => void }) {
               <FileText className="size-3.5 shrink-0 text-accent" />
               <span className="min-w-0 flex-1 truncate font-medium text-fg">{h.name}</span>
               {h.page != null && <span className="shrink-0 text-faint">p. {h.page}</span>}
-              <Badge tone={h.by === "both" ? "ok" : "neutral"}>{h.by === "both" ? "meaning + words" : h.by === "vector" ? "meaning" : "words"}</Badge>
+              <Badge tone={h.by === "both" ? "ok" : "neutral"}>{h.by === "both" ? "meaning + words" : h.by === "meaning" ? "meaning" : "words"}</Badge>
             </span>
             {h.heading && <span className="mt-0.5 block truncate text-[11.5px] font-medium text-muted">{h.heading}</span>}
             <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap text-[12px] leading-snug text-muted">{h.text.replace(/^##\s.*\n+/, "")}</span>

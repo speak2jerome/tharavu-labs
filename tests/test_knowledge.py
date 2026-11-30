@@ -1,6 +1,7 @@
 """What is known about the data between chats: profiles with hygiene flags, staleness, the data map, the commands."""
 from __future__ import annotations
 
+import json
 import time
 
 import pyarrow as pa
@@ -130,9 +131,12 @@ def test_the_data_map_says_what_category_columns_hold(da):
     assert "find where a measure is recorded before" in text
     # untidy keys are named in the map too: the second run of UC-11 joined on the raw branch code and lost 47% of the rows
     dirty = dict(knowledge.quirks("files.branch_master"))
-    assert dirty["branch_code"] == ["stray spaces", "case variants"] and "tier" not in dirty
+    # … and UC-21 cleaned the key, joined, and counted nine branches twice: the master lists them on two rows each
+    assert dirty["branch_code"] == ["stray spaces", "case variants", "the same key on more than one row"] and "tier" not in dirty
     untidy = next(ln for ln in text.splitlines() if ln.strip().startswith("untidy:") and "branch_code" in ln)
-    assert "branch_code (stray spaces, case variants)" in untidy and "clean_key(col)" in untidy and "da keys" in untidy
+    assert "branch_code (stray spaces, case variants, the same key on more than one row)" in untidy
+    assert "clean_key(col)" in untidy and "keep one row per key before anything joins to it" in untidy and "da keys" in untidy
+    assert "branch_code" not in (knowledge.profiled("files.branch_master")["profile"].get("keys") or []), "66 spellings of 57 codes are not a key"
     assert not any(ch.isdigit() for ch in untidy.replace("clean_key", ""))          # no counts: the text stays the same
     hit = da("find", {"word": "semi-urban"})                             # and a value can be searched for
     assert any(row[0] == "files.branch_master" and row[1] == "value" and "tier" in row[2] for row in hit["table"]["rows"]), hit
@@ -193,3 +197,44 @@ def test_a_source_that_is_down_is_reported_without_its_address(sources):
     finally:
         vault().delete("kt_down")
         knowledge.forget("kt_down")
+
+
+def test_a_key_that_repeats_once_cleaned_is_flagged_before_a_join_counts_rows_twice():
+    """Found by UC-21: the branch master lists nine branches twice (an old row beside the new one), each time spelled
+    differently. Measured as written the code was "unique, a possible key"; the map warned about stray spaces and
+    case, the analyst cleaned those, joined, and every figure for those branches doubled."""
+    codes = [f"BR{i:03d}" for i in range(1, 11)]
+    master = pa.table({"branch_code": codes + [" br001 ", "Br003"],
+                       "region": ["West", "East", "North", "South", "West"] * 2 + ["West", "NORTH"],
+                       "updated_on": ["2026-01-01"] * 10 + ["2024-01-01", "2023-01-01"]})
+    prof = knowledge.build_profile(master)
+    code = next(c for c in prof["columns"] if c["name"] == "branch_code")
+    assert any("2 row(s) repeat a key" in f and "10 distinct in 12 rows" in f for f in code["flags"]), code
+    assert not code.get("unique") and "branch_code" not in prof["keys"], "twelve spellings of ten codes are not a key"
+    assert not any("repeat a key" in f for c in prof["columns"] if c["name"] != "branch_code" for f in c.get("flags", [])), "a category is not a key"
+    assert not any(k.startswith("_") for c in prof["columns"] for k in c) and prof["v"] == knowledge.PROFILE_VERSION
+    words = [short for needle, short in knowledge.QUIRKS if any(needle in f for f in code["flags"])]
+    assert "the same key on more than one row" in words
+    # a table of facts: its own id is the key, and the branch it belongs to repeats by nature. Nothing to say.
+    facts = pa.table({"txn_id": [f"T{i}" for i in range(200)], "branch_code": ["BR001", "BR002"] * 100, "customer_id": [f"C{i % 190}" for i in range(200)]})
+    pf = knowledge.build_profile(facts)
+    assert pf["keys"] == ["txn_id"] and not any("repeat a key" in f for c in pf["columns"] for f in c.get("flags", []))
+    # the same code written the same way twice (no key at all in the table): the column named like a key says so
+    twice = pa.table({"branch_code": codes + ["BR001"], "city": ["Pune", "Agra"] * 5 + ["Pune"]})
+    assert any("1 row(s) repeat a key" in f for f in knowledge.build_profile(twice)["columns"][0]["flags"])
+    # a clean master: a key, and nothing to say
+    clean = knowledge.build_profile(pa.table({"branch_code": codes, "city": ["Pune", "Agra"] * 5}))
+    assert clean["keys"] == ["branch_code"] and "flags" not in clean["columns"][0]
+
+
+def test_a_profile_made_before_the_profiler_learned_something_is_made_again(da):
+    knowledge.learn_files()
+    r = knowledge.profile("files.branch_master")
+    assert r["profile"]["v"] == knowledge.PROFILE_VERSION
+    old = dict(r["profile"])
+    old.pop("v")
+    with knowledge._lock:
+        knowledge.db().execute("UPDATE profiles SET profile = ? WHERE ref = ?", (json.dumps(old), knowledge._ref_key("files.branch_master")))
+    again = knowledge.profile("files.branch_master")
+    assert again["fresh"] and again["stale_reason"] == "tables are measured in more detail now" and again["profile"]["v"] == knowledge.PROFILE_VERSION
+    assert not knowledge.profile("files.branch_master")["fresh"]

@@ -1,0 +1,1889 @@
+{
+ "id": "UC-19",
+ "title": "The knowledge base, and a long attached document",
+ "session": "s_ef9e9a92",
+ "sessions": [
+  "s_ef9e9a92"
+ ],
+ "at": "2026-11-30 22:29:46",
+ "wall_s": 33.7,
+ "turns": [
+  {
+   "session": "s_ef9e9a92",
+   "prompt": "Under our service recovery policy, how much goodwill credit can a branch manager approve, who approves more than that, and how many credits can one customer get in a year?",
+   "model": {
+    "name": "Qwen3.8-27B-UD-IQ3_XXS",
+    "profile": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "profile_id": "prof_38ed5ac4e8",
+    "kind": "local",
+    "provider": null,
+    "ctx": 65536,
+    "loaded": true,
+    "decode_tps": 55.3
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "thinking": "The user is asking about the service recovery policy. According to the data map, there is a document called \"UC-19 policies\" that includes a service recovery policy. This is a factual question about a policy, and can be answered by searching the knowledge base. Let's search the documents.\n\nLet's try using `da kb search` to find the service recovery policy."
+    },
+    {
+     "tool": "bash",
+     "command": "da kb search \"service recovery goodwill credit approval limit branch manager\"",
+     "result": "ok: 6 passage(s) from 2 document(s)\n\n[1] Service recovery policy SRP-2026-07.md · Service recovery policy SRP-2026-07   (part 0)\n## Service recovery policy SRP-2026-07\n\n## Purpose\n\nThis policy sets out who may give a goodwill credit to a customer after a service failure, and how much.\n\n## Limits of authority\n\nA branch manager may approve a goodwill credit of up to INR 1,250 for one complaint. A larger credit, up to INR 7,500,\nneeds the approval of the regional head. Anything above INR 7,500 goes to the Customer Fairness Committee, which meets on\nthe second Tuesday of each month.\n\n[2] Service recovery policy SRP-2026-07.md · Service recovery policy SRP-2026-07 › How often   (part 1)\n## How often\n\nA customer may receive at most 3 goodwill credits in a financial year. A complaint raised more than 45 days after the\nevent it is about does not qualify.\n\n## Recording\n\nEvery goodwill credit is recorded against the complaint in the CRM with the reason code GW.\n\n[3] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 4. Exceptions   (part 3)\n## 4. Exceptions\n\nBranch managers may waive up to two fees per customer per quarter. Waivers above that need the regional head's approval and must be recorded in the CRM complaint record.\n\n[4] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 2. Segments   (part 1)\n## 2. Segments\n\nHNI and Corporate customers receive a full waiver of account maintenance and ATM fees. Retail and SME customers pay standard fees, except that Retail customers aged 60 or over (senior citizens) are exempt from the ATM fee.\n\n[5] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 3. Minimum balances and fees   (part 2)\n## 3. Minimum balances and fees\n\nProduct | Minimum balance | Monthly fee if below\nSavings | 5,000 | 150\nCurrent | 25,000 | 350\nFixed Deposit | 10,000 | none\n\nATM withdrawals: the first 5 transactions in a calendar month are free; each further transaction is charged 21. Digital channels (NetBanking, MobileApp, UPI) carry no per-transaction fee.\n\n[6] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy   (part 0)\n## Meridian Bank - Fee Waiver Policy\n\nPolicy reference RB-POL-017. Effective 1 April 2026. Owner: Retail Banking Products.\n\n## 1. Purpose\n\nThis policy sets out which customers are exempt from account maintenance and transaction fees, and the minimum balances below which non-maintenance fees apply.\nhint: more context: da kb read \"Service recovery policy SRP-2026-07.md\" --part 0 --around 1. Cite the document and page.\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The answer is right here in the passage. It's a simple fact-checking question — 0 to 2 tool calls. The question is: how much goodwill credit can a branch manager approve, who approves anything above that amount, and how many credits can a single customer receive per year.\n\nFrom the passage:\n- Branch manager: up to INR 1,250 per single complaint.\n- Above that, up to INR 7,500: Regional Head approves.\n- Above INR 7,500: Customer Fairness Committee (meets on the 2nd Tuesday of each month).\n- Per year: up to 3 goodwill credits per financial year.\n- Also: complaints more than 45 days after the event are not eligible.\n\nThe question specifically asks \"who approves anything above that amount\" — that is, above the branch manager's limit: the Regional Head (up to INR 7,500), and above that it's the Customer Fairness Committee.\n\nLet me answer concisely, citing the document."
+    },
+    {
+     "text": "Under the Service Recovery Policy (SRP-2026-07):\n\n| | Limit / rule |\n|---|---|\n| Branch manager | Up to INR 1,250 goodwill credit per complaint |\n| Above INR 1,250 (up to INR 7,500) | Regional head approves |\n| Above INR 7,500 | Customer Fairness Committee, which meets on the second Tuesday of each month |\n| Per customer | At most 3 goodwill credits in a financial year |\n\nTwo further rules worth noting: a complaint raised more than 45 days after the event doesn't qualify, and every goodwill credit must be recorded against the complaint in the CRM with reason code GW.\n\nSource: Service Recovery Policy SRP-2026-07 (\"Limits of authority\" and \"How often\" sections)."
+    }
+   ],
+   "artifacts": [],
+   "final_text": "Under the Service Recovery Policy (SRP-2026-07):\n\n| | Limit / rule |\n|---|---|\n| Branch manager | Up to INR 1,250 goodwill credit per complaint |\n| Above INR 1,250 (up to INR 7,500) | Regional head approves |\n| Above INR 7,500 | Customer Fairness Committee, which meets on the second Tuesday of each month |\n| Per customer | At most 3 goodwill credits in a financial year |\n\nTwo further rules worth noting: a complaint raised more than 45 days after the event doesn't qualify, and every goodwill credit must be recorded against the complaint in the CRM with reason code GW.\n\nSource: Service Recovery Policy SRP-2026-07 (\"Limits of authority\" and \"How often\" sections).",
+   "status": "done",
+   "wall_s": 18.5,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 539,
+    "context_tokens": 6258,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   },
+   "error": null,
+   "notices": [],
+   "peak_context": 6258,
+   "decode_tps": [
+    63.1,
+    62.5
+   ],
+   "attached": [],
+   "answered_by": {
+    "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "kind": "local",
+    "provider": null
+   },
+   "cost_usd": 0.0
+  },
+  {
+   "session": "s_ef9e9a92",
+   "prompt": "The attached circular is long. What is the charge for reactivating a dormant account, from which date does it apply, and which clause says so?",
+   "model": {
+    "name": "Qwen3.8-27B-UD-IQ3_XXS",
+    "profile": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "profile_id": "prof_38ed5ac4e8",
+    "kind": "local",
+    "provider": null,
+    "ctx": 65536,
+    "loaded": true,
+    "decode_tps": 62.5
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "thinking": "The user is asking about the reactivation fee for dormant accounts from the attached circular. Let me try searching the knowledge base within that document."
+    },
+    {
+     "tool": "bash",
+     "command": "da kb search \"dormant account reactivation charge fee\" --in \"master_circular_branch_operations.md\"",
+     "result": "ok: 6 passage(s) from 1 document(s)\n\n[1] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment   (part 106)\n… for locker allotment every 7 months and record the outcome in register R-1423, which the branch head signs within 7 working days.\n\n14.3 Reactivation of dormant accounts. With effect from 1 October 2026 the charge for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n[2] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment   (part 107)\n… for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n14.4 Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1440, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1441, which the branch head signs within 7 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1442, which the branch head signs within 2 working days. Branches shall review their arrangements for locker allotment every 8 months and record the outcome in register R-1443, which the branch head signs within 3 working days.\n\n[3] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 159)\n… for record retention every 11 months and record the outcome in register R-2073, which the branch head signs within 6 working days.\n\n20.8 Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-2080, which the branch head signs within 4 working days. Branches shall review their arrangements for record retention every 11 months and record the outcome in register R-2081, which the branch head signs within 5 working days. Branches shall review their arrangements for record retention every 3 months and record the outcome in register R-2082, which the branch head signs within 6 working days. Branches shall review their arrangements for record retention every 4 months and record the outcome in register R-2083, which the branch head signs within 7 working days.\n\n[4] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 157)\n… for record retention every 7 months and record the outcome in register R-2053, which the branch head signs within 4 working days.\n\n20.6 Branches shall review their arrangements for record retention every 6 months and record the outcome in register R-2060, which the branch head signs within 2 working days. Branches shall review their arrangements for record retention every 7 months and record the outcome in register R-2061, which the branch head signs within 3 working days. Branches shall review their arrangements for record retention every 8 months and record the outcome in register R-2062, which the branch head signs within 4 working days. Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-2063, which the branch head signs within 5 working days.\n\n[5] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 154)\n… for record retention every 10 months and record the outcome in register R-2023, which the branch head signs within 7 working days.\n\n20.3 Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-2030, which the branch head signs within 5 working days. Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-2031, which the branch head signs within 6 working days. Branches shall review their arrangements for record retention every 11 months and record the outcome in register R-2032, which the branch head signs within 7 working days. Branches shall review their arrangements for record retention every 3 months and record the outcome in register R-2033, which the branch head signs within 2 working days.\n\n[6] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 8. Record Retention   (part 60)\n… for record retention every 11 months and record the outcome in register R-0843, which the branch head signs within 3 working days.\n\n8.5 Branches shall review their arrangements for record retention every 7 months and record the outcome in register R-0850, which the branch head signs within 7 working days. Branches shall review their arrangements for record retention every 8 months and record the outcome in register R-0851, which the branch head signs within 2 working days. Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-0852, which the branch head signs within 3 working days. Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-0853, which the branch head signs within 4 working days.\nhint: more context: da kb read \"master_circular_branch_operations.md\" --part 106 --around 1. Cite the document and page.\n",
+     "is_error": false
+    },
+    {
+     "thinking": "I need to investigate this further. Let me check the details.\n\nWhat I found from the search results: Clause 14.3, Chapter 14, \"Reactivation of dormant accounts.\" It states, \"Effective from October 1, 2026, the fee for reactivating a dormant account is 236 rupees (tax included). This fee is not charged for accounts under the Basic Savings Scheme.\"\n\nLet me verify the context of the exact clause around part 106."
+    },
+    {
+     "tool": "bash",
+     "command": "da kb read \"master_circular_branch_operations.md\" --part 106 --around 1",
+     "result": "ok: master_circular_branch_operations.md: parts 105–107 of 192\n\n[part 105 · under: Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment]\n… for locker allotment every 11 months and record the outcome in register R-1413, which the branch head signs within 6 working days.\n\n14.2 Branches shall review their arrangements for locker allotment every 4 months and record the outcome in register R-1420, which the branch head signs within 4 working days. Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1421, which the branch head signs within 5 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1422, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1423, which the branch head signs within 7 working days.\n\n[part 106]\n14.3 Reactivation of dormant accounts. With effect from 1 October 2026 the charge for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n[part 107]\n14.4 Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1440, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1441, which the branch head signs within 7 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1442, which the branch head signs within 2 working days. Branches shall review their arrangements for locker allotment every 8 months and record the outcome in register R-1443, which the branch head signs within 3 working days.\nhint: next: da kb read \"master_circular_branch_operations.md\" --part 109 --around 1\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Confirmed. Clause 14.3 of Chapter 14 of the \"Master Circular on Branch Operations\" (MC-2026-11). Fee: INR 236 (tax included), effective from October 1, 2026. Exemption: Basic Savings Scheme accounts."
+    },
+    {
+     "text": "The charge is **INR 236 (taxes included)**, effective **from 1 October 2026**, as stated in **clause 14.3 (\"Reactivation of dormant accounts\")** of Chapter 14 in Master Circular on Branch Operations MC-2026-11.\n\nOne exception in the same clause: the charge is not levied on accounts under the basic savings scheme."
+    }
+   ],
+   "artifacts": [],
+   "final_text": "The charge is **INR 236 (taxes included)**, effective **from 1 October 2026**, as stated in **clause 14.3 (\"Reactivation of dormant accounts\")** of Chapter 14 in Master Circular on Branch Operations MC-2026-11.\n\nOne exception in the same clause: the charge is not levied on accounts under the basic savings scheme.",
+   "status": "done",
+   "wall_s": 12.0,
+   "stats": {
+    "requests": 3,
+    "tool_calls": 2,
+    "output_tokens": 392,
+    "context_tokens": 8683,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   },
+   "error": null,
+   "notices": [],
+   "peak_context": 8683,
+   "decode_tps": [
+    61.4,
+    61.4,
+    61.7
+   ],
+   "attached": [
+    {
+     "path": "uploads/master_circular_branch_operations.md",
+     "name": "master_circular_branch_operations.md",
+     "bytes": 132621,
+     "kind": "document",
+     "mode": "indexed",
+     "detail": "Markdown, 131,633 characters",
+     "pages": null,
+     "parts": 192,
+     "chars": 131633,
+     "tables": []
+    }
+   ],
+   "answered_by": {
+    "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "kind": "local",
+    "provider": null
+   },
+   "cost_usd": 0.0
+  }
+ ],
+ "events": [
+  {
+   "seq": 1,
+   "t": 1796057953.093267,
+   "type": "turn_start",
+   "turn": 1,
+   "text": "Under our service recovery policy, how much goodwill credit can a branch manager approve, who approves more than that, and how many credits can one customer get in a year?"
+  },
+  {
+   "seq": 2,
+   "t": 1796057953.094766,
+   "type": "model",
+   "turn": 1,
+   "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+   "kind": "local",
+   "provider": null
+  },
+  {
+   "seq": 3,
+   "t": 1796057957.203779,
+   "type": "sized",
+   "turn": 1,
+   "size": "quick",
+   "confidence": 0.9543,
+   "by": "teacher"
+  },
+  {
+   "seq": 4,
+   "t": 1796057959.309683,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m34",
+   "conv": "d86b91bca5f4",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 5,
+   "t": 1796057961.7394292,
+   "type": "block_start",
+   "msg": "t1m34",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 6,
+   "t": 1796057961.7399292,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": "The"
+  },
+  {
+   "seq": 7,
+   "t": 1796057961.8214445,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " user is asking about the service"
+  },
+  {
+   "seq": 8,
+   "t": 1796057961.9029422,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " recovery policy. According to the"
+  },
+  {
+   "seq": 9,
+   "t": 1796057962.0247276,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " data map, there is a"
+  },
+  {
+   "seq": 10,
+   "t": 1796057962.106399,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " document called \"UC-1"
+  },
+  {
+   "seq": 11,
+   "t": 1796057962.191913,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": "9 policies\" that includes a"
+  },
+  {
+   "seq": 12,
+   "t": 1796057962.3139226,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " service recovery policy. This is"
+  },
+  {
+   "seq": 13,
+   "t": 1796057962.3954358,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " a factual question about a policy"
+  },
+  {
+   "seq": 14,
+   "t": 1796057962.4766843,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": ", and can be answered by"
+  },
+  {
+   "seq": 15,
+   "t": 1796057962.5987632,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " searching the knowledge base. Let"
+  },
+  {
+   "seq": 16,
+   "t": 1796057962.6802833,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": "'s search the documents.\n"
+  },
+  {
+   "seq": 17,
+   "t": 1796057962.7618177,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": "\nLet's try using `da"
+  },
+  {
+   "seq": 18,
+   "t": 1796057962.883854,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " kb search` to find the"
+  },
+  {
+   "seq": 19,
+   "t": 1796057963.0869353,
+   "type": "block_start",
+   "msg": "t1m34",
+   "index": "tool0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "ZIwmC1y8LjmLb5YXE8GK63IrlGrmjBz2"
+  },
+  {
+   "seq": 20,
+   "t": 1796057963.0874422,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "think",
+   "text": " service recovery policy."
+  },
+  {
+   "seq": 21,
+   "t": 1796057963.0879424,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": "{"
+  },
+  {
+   "seq": 22,
+   "t": 1796057963.2095008,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": "\"command\":\""
+  },
+  {
+   "seq": 23,
+   "t": 1796057963.2910092,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": "da kb search \\\"service recovery"
+  },
+  {
+   "seq": 24,
+   "t": 1796057963.372572,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": " goodwill credit approval limit branch manager"
+  },
+  {
+   "seq": 25,
+   "t": 1796057963.4947197,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": "\\\"\""
+  },
+  {
+   "seq": 26,
+   "t": 1796057963.5762503,
+   "type": "block_delta",
+   "msg": "t1m34",
+   "index": "tool0",
+   "text": "}"
+  },
+  {
+   "seq": 27,
+   "t": 1796057963.5767474,
+   "type": "message_end",
+   "msg": "t1m34",
+   "finish": "tool_calls",
+   "speed": {
+    "decode_tps": 63.1,
+    "prompt_tps": 2117.0,
+    "ttft_s": 2.412,
+    "wall_s": 4.267
+   },
+   "usage": {
+    "input": 4991,
+    "cached": 0,
+    "output": 118
+   }
+  },
+  {
+   "seq": 28,
+   "t": 1796057963.6989222,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "ZIwmC1y8LjmLb5YXE8GK63IrlGrmjBz2",
+   "name": "bash",
+   "text": "ok: 6 passage(s) from 2 document(s)\n\n[1] Service recovery policy SRP-2026-07.md · Service recovery policy SRP-2026-07   (part 0)\n## Service recovery policy SRP-2026-07\n\n## Purpose\n\nThis policy sets out who may give a goodwill credit to a customer after a service failure, and how much.\n\n## Limits of authority\n\nA branch manager may approve a goodwill credit of up to INR 1,250 for one complaint. A larger credit, up to INR 7,500,\nneeds the approval of the regional head. Anything above INR 7,500 goes to the Customer Fairness Committee, which meets on\nthe second Tuesday of each month.\n\n[2] Service recovery policy SRP-2026-07.md · Service recovery policy SRP-2026-07 › How often   (part 1)\n## How often\n\nA customer may receive at most 3 goodwill credits in a financial year. A complaint raised more than 45 days after the\nevent it is about does not qualify.\n\n## Recording\n\nEvery goodwill credit is recorded against the complaint in the CRM with the reason code GW.\n\n[3] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 4. Exceptions   (part 3)\n## 4. Exceptions\n\nBranch managers may waive up to two fees per customer per quarter. Waivers above that need the regional head's approval and must be recorded in the CRM complaint record.\n\n[4] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 2. Segments   (part 1)\n## 2. Segments\n\nHNI and Corporate customers receive a full waiver of account maintenance and ATM fees. Retail and SME customers pay standard fees, except that Retail customers aged 60 or over (senior citizens) are exempt from the ATM fee.\n\n[5] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy › 3. Minimum balances and fees   (part 2)\n## 3. Minimum balances and fees\n\nProduct | Minimum balance | Monthly fee if below\nSavings | 5,000 | 150\nCurrent | 25,000 | 350\nFixed Deposit | 10,000 | none\n\nATM withdrawals: the first 5 transactions in a calendar month are free; each further transaction is charged 21. Digital channels (NetBanking, MobileApp, UPI) carry no per-transaction fee.\n\n[6] fee_waiver_policy.docx · Meridian Bank - Fee Waiver Policy   (part 0)\n## Meridian Bank - Fee Waiver Policy\n\nPolicy reference RB-POL-017. Effective 1 April 2026. Owner: Retail Banking Products.\n\n## 1. Purpose\n\nThis policy sets out which customers are exempt from account maintenance and transaction fees, and the minimum balances below which non-maintenance fees apply.\nhint: more context: da kb read \"Service recovery policy SRP-2026-07.md\" --part 0 --around 1. Cite the document and page.\n",
+   "is_error": false
+  },
+  {
+   "seq": 29,
+   "t": 1796057963.6994221,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m35",
+   "conv": "d86b91bca5f4",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 30,
+   "t": 1796057964.1467164,
+   "type": "block_start",
+   "msg": "t1m35",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 31,
+   "t": 1796057964.147216,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "The"
+  },
+  {
+   "seq": 32,
+   "t": 1796057964.26922,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " answer is right here in the"
+  },
+  {
+   "seq": 33,
+   "t": 1796057964.350723,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " passage. It's a simple"
+  },
+  {
+   "seq": 34,
+   "t": 1796057964.4329057,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " fact-checking question — "
+  },
+  {
+   "seq": 35,
+   "t": 1796057964.554955,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "0 to 2 tool calls"
+  },
+  {
+   "seq": 36,
+   "t": 1796057964.6364741,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": ". The question is: how"
+  },
+  {
+   "seq": 37,
+   "t": 1796057964.717995,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " much goodwill credit can a branch"
+  },
+  {
+   "seq": 38,
+   "t": 1796057964.840289,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " manager approve, who approves anything"
+  },
+  {
+   "seq": 39,
+   "t": 1796057964.9218445,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " above that amount, and how"
+  },
+  {
+   "seq": 40,
+   "t": 1796057965.0033674,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " many credits can a single"
+  },
+  {
+   "seq": 41,
+   "t": 1796057965.0878675,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " customer receive per year.\n"
+  },
+  {
+   "seq": 42,
+   "t": 1796057965.2098987,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "\nFrom the passage:\n-"
+  },
+  {
+   "seq": 43,
+   "t": 1796057965.2914026,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Branch manager: up to IN"
+  },
+  {
+   "seq": 44,
+   "t": 1796057965.3739128,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "R 1,25"
+  },
+  {
+   "seq": 45,
+   "t": 1796057965.495865,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "0 per single complaint.\n-"
+  },
+  {
+   "seq": 46,
+   "t": 1796057965.5798795,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Above that, up to IN"
+  },
+  {
+   "seq": 47,
+   "t": 1796057965.7019076,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "R 7,50"
+  },
+  {
+   "seq": 48,
+   "t": 1796057965.7834334,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "0: Regional Head approves."
+  },
+  {
+   "seq": 49,
+   "t": 1796057965.8650165,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "\n- Above INR "
+  },
+  {
+   "seq": 50,
+   "t": 1796057965.9868753,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "7,500:"
+  },
+  {
+   "seq": 51,
+   "t": 1796057966.0683773,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Customer Fairness Committee (me"
+  },
+  {
+   "seq": 52,
+   "t": 1796057966.1498947,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "ets on the 2"
+  },
+  {
+   "seq": 53,
+   "t": 1796057966.2313972,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "nd Tuesday of each month"
+  },
+  {
+   "seq": 54,
+   "t": 1796057966.3179495,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": ").\n- Per year:"
+  },
+  {
+   "seq": 55,
+   "t": 1796057966.4400039,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " up to 3 goodwill credits"
+  },
+  {
+   "seq": 56,
+   "t": 1796057966.5215647,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " per financial year.\n-"
+  },
+  {
+   "seq": 57,
+   "t": 1796057966.6031196,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Also: complaints more than "
+  },
+  {
+   "seq": 58,
+   "t": 1796057966.725289,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "45 days after the event"
+  },
+  {
+   "seq": 59,
+   "t": 1796057966.8067935,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " are not eligible.\n\nThe"
+  },
+  {
+   "seq": 60,
+   "t": 1796057966.889322,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " question specifically asks \"who approves"
+  },
+  {
+   "seq": 61,
+   "t": 1796057967.011736,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " anything above that amount\" —"
+  },
+  {
+   "seq": 62,
+   "t": 1796057967.0933423,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " that is, above the branch"
+  },
+  {
+   "seq": 63,
+   "t": 1796057967.1749287,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " manager's limit: the"
+  },
+  {
+   "seq": 64,
+   "t": 1796057967.25643,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Regional Head (up to"
+  },
+  {
+   "seq": 65,
+   "t": 1796057967.3434844,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " INR 7,5"
+  },
+  {
+   "seq": 66,
+   "t": 1796057967.4655507,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": "00), and above that"
+  },
+  {
+   "seq": 67,
+   "t": 1796057967.5470989,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " it's the Customer Fairness"
+  },
+  {
+   "seq": 68,
+   "t": 1796057967.6296108,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " Committee.\n\nLet me answer"
+  },
+  {
+   "seq": 69,
+   "t": 1796057967.7517211,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " concisely, citing the"
+  },
+  {
+   "seq": 70,
+   "t": 1796057967.8333087,
+   "type": "block_start",
+   "msg": "t1m35",
+   "index": "text",
+   "kind": "text"
+  },
+  {
+   "seq": 71,
+   "t": 1796057967.8338087,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "think",
+   "text": " document."
+  },
+  {
+   "seq": 72,
+   "t": 1796057967.8343084,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "Under"
+  },
+  {
+   "seq": 73,
+   "t": 1796057967.9153373,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " the Service Recovery Policy (SR"
+  },
+  {
+   "seq": 74,
+   "t": 1796057968.037365,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "P-2026"
+  },
+  {
+   "seq": 75,
+   "t": 1796057968.1190407,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "-07):\n\n|"
+  },
+  {
+   "seq": 76,
+   "t": 1796057968.241048,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " | Limit / rule |\n|"
+  },
+  {
+   "seq": 77,
+   "t": 1796057968.3260508,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "---|---|\n|"
+  },
+  {
+   "seq": 78,
+   "t": 1796057968.4095478,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " Branch manager | Up to IN"
+  },
+  {
+   "seq": 79,
+   "t": 1796057968.531577,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "R 1,25"
+  },
+  {
+   "seq": 80,
+   "t": 1796057968.6131086,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "0 goodwill credit per complaint |"
+  },
+  {
+   "seq": 81,
+   "t": 1796057968.696139,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "\n| Above INR "
+  },
+  {
+   "seq": 82,
+   "t": 1796057968.8185976,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "1,250 ("
+  },
+  {
+   "seq": 83,
+   "t": 1796057968.8996375,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "up to INR 7"
+  },
+  {
+   "seq": 84,
+   "t": 1796057968.9811745,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": ",500) |"
+  },
+  {
+   "seq": 85,
+   "t": 1796057969.1034336,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " Regional head approves |\n|"
+  },
+  {
+   "seq": 86,
+   "t": 1796057969.1850579,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " Above INR 7,"
+  },
+  {
+   "seq": 87,
+   "t": 1796057969.3071563,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "500 | Customer Fair"
+  },
+  {
+   "seq": 88,
+   "t": 1796057969.3886738,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "ness Committee, which meets on"
+  },
+  {
+   "seq": 89,
+   "t": 1796057969.4706874,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " the second Tuesday of each month"
+  },
+  {
+   "seq": 90,
+   "t": 1796057969.5932612,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " |\n| Per customer |"
+  },
+  {
+   "seq": 91,
+   "t": 1796057969.6750371,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " At most 3 goodwill credits"
+  },
+  {
+   "seq": 92,
+   "t": 1796057969.7972052,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " in a financial year |\n\nTwo"
+  },
+  {
+   "seq": 93,
+   "t": 1796057969.8787112,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " further rules worth noting: a"
+  },
+  {
+   "seq": 94,
+   "t": 1796057969.965215,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " complaint raised more than 4"
+  },
+  {
+   "seq": 95,
+   "t": 1796057970.0484312,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "5 days after the event"
+  },
+  {
+   "seq": 96,
+   "t": 1796057970.170489,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " doesn't qualify, and every"
+  },
+  {
+   "seq": 97,
+   "t": 1796057970.252016,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " goodwill credit must be recorded against"
+  },
+  {
+   "seq": 98,
+   "t": 1796057970.3351338,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " the complaint in the CRM with"
+  },
+  {
+   "seq": 99,
+   "t": 1796057970.4569778,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " reason code GW.\n\nSource"
+  },
+  {
+   "seq": 100,
+   "t": 1796057970.5385206,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": ": Service Recovery Policy SRP"
+  },
+  {
+   "seq": 101,
+   "t": 1796057970.6225858,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "-2026-"
+  },
+  {
+   "seq": 102,
+   "t": 1796057970.7448993,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "07 (\"Limits of authority"
+  },
+  {
+   "seq": 103,
+   "t": 1796057970.8264158,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": "\" and \"How often\""
+  },
+  {
+   "seq": 104,
+   "t": 1796057970.8674388,
+   "type": "block_delta",
+   "msg": "t1m35",
+   "index": "text",
+   "text": " sections)."
+  },
+  {
+   "seq": 105,
+   "t": 1796057970.8679366,
+   "type": "message_end",
+   "msg": "t1m35",
+   "finish": "stop",
+   "speed": {
+    "decode_tps": 62.5,
+    "prompt_tps": 1693.9,
+    "ttft_s": 0.444,
+    "wall_s": 7.166
+   },
+   "usage": {
+    "input": 5837,
+    "cached": 5108,
+    "output": 421
+   }
+  },
+  {
+   "seq": 106,
+   "t": 1796057971.6305342,
+   "type": "turn_end",
+   "turn": 1,
+   "status": "done",
+   "wall_s": 18.5,
+   "stats": {
+    "requests": 2,
+    "tool_calls": 1,
+    "output_tokens": 539,
+    "context_tokens": 6258,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   }
+  },
+  {
+   "seq": 107,
+   "t": 1796057974.1122532,
+   "type": "turn_start",
+   "turn": 2,
+   "text": "The attached circular is long. What is the charge for reactivating a dormant account, from which date does it apply, and which clause says so?",
+   "attachments": [
+    {
+     "path": "uploads/master_circular_branch_operations.md",
+     "name": "master_circular_branch_operations.md",
+     "bytes": 132621,
+     "kind": "document",
+     "mode": "indexed",
+     "detail": "Markdown, 131,633 characters",
+     "pages": null,
+     "parts": 192,
+     "chars": 131633,
+     "tables": []
+    }
+   ]
+  },
+  {
+   "seq": 108,
+   "t": 1796057974.1137552,
+   "type": "model",
+   "turn": 2,
+   "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+   "kind": "local",
+   "provider": null
+  },
+  {
+   "seq": 109,
+   "t": 1796057974.3718734,
+   "type": "sized",
+   "turn": 2,
+   "size": "quick",
+   "confidence": 0.8899,
+   "by": "teacher"
+  },
+  {
+   "seq": 110,
+   "t": 1796057976.4464781,
+   "type": "message_start",
+   "turn": 2,
+   "msg": "t2m36",
+   "conv": "d86b91bca5f4",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 111,
+   "t": 1796057977.7429616,
+   "type": "block_start",
+   "msg": "t2m36",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 112,
+   "t": 1796057977.7434647,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": "The"
+  },
+  {
+   "seq": 113,
+   "t": 1796057977.8253093,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": " user is asking about the"
+  },
+  {
+   "seq": 114,
+   "t": 1796057977.9473186,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": " reactivation fee for dormant accounts"
+  },
+  {
+   "seq": 115,
+   "t": 1796057978.0288322,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": " from the attached circular. Let"
+  },
+  {
+   "seq": 116,
+   "t": 1796057978.112869,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": " me try searching the knowledge base"
+  },
+  {
+   "seq": 117,
+   "t": 1796057978.3571377,
+   "type": "block_start",
+   "msg": "t2m36",
+   "index": "tool0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "skS06CAihXed5j7SIFLbC2WKKuYinZbQ"
+  },
+  {
+   "seq": 118,
+   "t": 1796057978.357644,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "think",
+   "text": " within that document."
+  },
+  {
+   "seq": 119,
+   "t": 1796057978.357644,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "{"
+  },
+  {
+   "seq": 120,
+   "t": 1796057978.4801762,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "\"command\":\""
+  },
+  {
+   "seq": 121,
+   "t": 1796057978.5614245,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "da kb search \\\"dorm"
+  },
+  {
+   "seq": 122,
+   "t": 1796057978.6830962,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "ant account reactivation charge fee"
+  },
+  {
+   "seq": 123,
+   "t": 1796057978.7645948,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "\\\" --in \\\"master_c"
+  },
+  {
+   "seq": 124,
+   "t": 1796057978.9273005,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "ircular_branch_operations.md\\\"\""
+  },
+  {
+   "seq": 125,
+   "t": 1796057979.0088801,
+   "type": "block_delta",
+   "msg": "t2m36",
+   "index": "tool0",
+   "text": "}"
+  },
+  {
+   "seq": 126,
+   "t": 1796057979.0093799,
+   "type": "message_end",
+   "msg": "t2m36",
+   "finish": "tool_calls",
+   "speed": {
+    "decode_tps": 61.4,
+    "prompt_tps": 1818.5,
+    "ttft_s": 1.319,
+    "wall_s": 2.59
+   },
+   "usage": {
+    "input": 6421,
+    "cached": 4475,
+    "output": 79
+   }
+  },
+  {
+   "seq": 127,
+   "t": 1796057979.1720278,
+   "type": "tool_result",
+   "turn": 2,
+   "id": "skS06CAihXed5j7SIFLbC2WKKuYinZbQ",
+   "name": "bash",
+   "text": "ok: 6 passage(s) from 1 document(s)\n\n[1] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment   (part 106)\n… for locker allotment every 7 months and record the outcome in register R-1423, which the branch head signs within 7 working days.\n\n14.3 Reactivation of dormant accounts. With effect from 1 October 2026 the charge for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n[2] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment   (part 107)\n… for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n14.4 Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1440, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1441, which the branch head signs within 7 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1442, which the branch head signs within 2 working days. Branches shall review their arrangements for locker allotment every 8 months and record the outcome in register R-1443, which the branch head signs within 3 working days.\n\n[3] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 159)\n… for record retention every 11 months and record the outcome in register R-2073, which the branch head signs within 6 working days.\n\n20.8 Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-2080, which the branch head signs within 4 working days. Branches shall review their arrangements for record retention every 11 months and record the outcome in register R-2081, which the branch head signs within 5 working days. Branches shall review their arrangements for record retention every 3 months and record the outcome in register R-2082, which the branch head signs within 6 working days. Branches shall review their arrangements for record retention every 4 months and record the outcome in register R-2083, which the branch head signs within 7 working days.\n\n[4] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 157)\n… for record retention every 7 months and record the outcome in register R-2053, which the branch head signs within 4 working days.\n\n20.6 Branches shall review their arrangements for record retention every 6 months and record the outcome in register R-2060, which the branch head signs within 2 working days. Branches shall review their arrangements for record retention every 7 months and record the outcome in register R-2061, which the branch head signs within 3 working days. Branches shall review their arrangements for record retention every 8 months and record the outcome in register R-2062, which the branch head signs within 4 working days. Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-2063, which the branch head signs within 5 working days.\n\n[5] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 20. Record Retention   (part 154)\n… for record retention every 10 months and record the outcome in register R-2023, which the branch head signs within 7 working days.\n\n20.3 Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-2030, which the branch head signs within 5 working days. Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-2031, which the branch head signs within 6 working days. Branches shall review their arrangements for record retention every 11 months and record the outcome in register R-2032, which the branch head signs within 7 working days. Branches shall review their arrangements for record retention every 3 months and record the outcome in register R-2033, which the branch head signs within 2 working days.\n\n[6] master_circular_branch_operations.md · Master circular on branch operations MC-2026-11 › Chapter 8. Record Retention   (part 60)\n… for record retention every 11 months and record the outcome in register R-0843, which the branch head signs within 3 working days.\n\n8.5 Branches shall review their arrangements for record retention every 7 months and record the outcome in register R-0850, which the branch head signs within 7 working days. Branches shall review their arrangements for record retention every 8 months and record the outcome in register R-0851, which the branch head signs within 2 working days. Branches shall review their arrangements for record retention every 9 months and record the outcome in register R-0852, which the branch head signs within 3 working days. Branches shall review their arrangements for record retention every 10 months and record the outcome in register R-0853, which the branch head signs within 4 working days.\nhint: more context: da kb read \"master_circular_branch_operations.md\" --part 106 --around 1. Cite the document and page.\n",
+   "is_error": false
+  },
+  {
+   "seq": 128,
+   "t": 1796057979.172532,
+   "type": "message_start",
+   "turn": 2,
+   "msg": "t2m37",
+   "conv": "d86b91bca5f4",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 129,
+   "t": 1796057979.8628895,
+   "type": "block_start",
+   "msg": "t2m37",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 130,
+   "t": 1796057979.8633893,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "I"
+  },
+  {
+   "seq": 131,
+   "t": 1796057979.9479082,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " need to investigate this further"
+  },
+  {
+   "seq": 132,
+   "t": 1796057980.0699968,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": ". Let me check the details"
+  },
+  {
+   "seq": 133,
+   "t": 1796057980.1514964,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": ".\n\nWhat I found from"
+  },
+  {
+   "seq": 134,
+   "t": 1796057980.237011,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " the search results: Clause "
+  },
+  {
+   "seq": 135,
+   "t": 1796057980.3595095,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "14.3, Chapter"
+  },
+  {
+   "seq": 136,
+   "t": 1796057980.441546,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " 14, \"Re"
+  },
+  {
+   "seq": 137,
+   "t": 1796057980.5257633,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "activation of dormant accounts.\" It"
+  },
+  {
+   "seq": 138,
+   "t": 1796057980.6483202,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " states, \"Effective from October"
+  },
+  {
+   "seq": 139,
+   "t": 1796057980.7303526,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " 1, 20"
+  },
+  {
+   "seq": 140,
+   "t": 1796057980.8118606,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "26, the fee"
+  },
+  {
+   "seq": 141,
+   "t": 1796057980.893082,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " for reactivating a"
+  },
+  {
+   "seq": 142,
+   "t": 1796057980.974611,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " dormant account is 2"
+  },
+  {
+   "seq": 143,
+   "t": 1796057981.0962045,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "36 rupees (tax"
+  },
+  {
+   "seq": 144,
+   "t": 1796057981.1777198,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " included). This fee is not"
+  },
+  {
+   "seq": 145,
+   "t": 1796057981.263752,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " charged for accounts under the Basic"
+  },
+  {
+   "seq": 146,
+   "t": 1796057981.385762,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " Savings Scheme.\"\n\nLet"
+  },
+  {
+   "seq": 147,
+   "t": 1796057981.4669735,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " me verify the context of the"
+  },
+  {
+   "seq": 148,
+   "t": 1796057981.5485153,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": " exact clause around part 1"
+  },
+  {
+   "seq": 149,
+   "t": 1796057981.7541616,
+   "type": "block_start",
+   "msg": "t2m37",
+   "index": "tool0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "saK5UJxQtzCaHLnawwZiXQ4V7azuIGNF"
+  },
+  {
+   "seq": 150,
+   "t": 1796057981.7596612,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "think",
+   "text": "06."
+  },
+  {
+   "seq": 151,
+   "t": 1796057981.7631617,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "{"
+  },
+  {
+   "seq": 152,
+   "t": 1796057981.884946,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "\"command\":\""
+  },
+  {
+   "seq": 153,
+   "t": 1796057981.9662068,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "da kb read \\\"master_c"
+  },
+  {
+   "seq": 154,
+   "t": 1796057982.0882418,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "ircular_branch_operations.md\\\" --"
+  },
+  {
+   "seq": 155,
+   "t": 1796057982.170271,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "part 106 --"
+  },
+  {
+   "seq": 156,
+   "t": 1796057982.292518,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "around 1\""
+  },
+  {
+   "seq": 157,
+   "t": 1796057982.4148848,
+   "type": "block_delta",
+   "msg": "t2m37",
+   "index": "tool0",
+   "text": "}"
+  },
+  {
+   "seq": 158,
+   "t": 1796057982.4153914,
+   "type": "message_end",
+   "msg": "t2m37",
+   "finish": "tool_calls",
+   "speed": {
+    "decode_tps": 61.4,
+    "prompt_tps": 1914.7,
+    "ttft_s": 0.721,
+    "wall_s": 3.244
+   },
+   "usage": {
+    "input": 7849,
+    "cached": 6499,
+    "output": 156
+   }
+  },
+  {
+   "seq": 159,
+   "t": 1796057982.4971323,
+   "type": "tool_result",
+   "turn": 2,
+   "id": "saK5UJxQtzCaHLnawwZiXQ4V7azuIGNF",
+   "name": "bash",
+   "text": "ok: master_circular_branch_operations.md: parts 105–107 of 192\n\n[part 105 · under: Master circular on branch operations MC-2026-11 › Chapter 14. Locker Allotment]\n… for locker allotment every 11 months and record the outcome in register R-1413, which the branch head signs within 6 working days.\n\n14.2 Branches shall review their arrangements for locker allotment every 4 months and record the outcome in register R-1420, which the branch head signs within 4 working days. Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1421, which the branch head signs within 5 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1422, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1423, which the branch head signs within 7 working days.\n\n[part 106]\n14.3 Reactivation of dormant accounts. With effect from 1 October 2026 the charge for reactivating a dormant account is INR 236, inclusive of taxes. The charge is not levied on accounts under the basic savings scheme.\n\n[part 107]\n14.4 Branches shall review their arrangements for locker allotment every 5 months and record the outcome in register R-1440, which the branch head signs within 6 working days. Branches shall review their arrangements for locker allotment every 6 months and record the outcome in register R-1441, which the branch head signs within 7 working days. Branches shall review their arrangements for locker allotment every 7 months and record the outcome in register R-1442, which the branch head signs within 2 working days. Branches shall review their arrangements for locker allotment every 8 months and record the outcome in register R-1443, which the branch head signs within 3 working days.\nhint: next: da kb read \"master_circular_branch_operations.md\" --part 109 --around 1\n",
+   "is_error": false
+  },
+  {
+   "seq": 160,
+   "t": 1796057982.4976325,
+   "type": "message_start",
+   "turn": 2,
+   "msg": "t2m38",
+   "conv": "d86b91bca5f4",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 161,
+   "t": 1796057982.8632517,
+   "type": "block_start",
+   "msg": "t2m38",
+   "index": "think",
+   "kind": "thinking"
+  },
+  {
+   "seq": 162,
+   "t": 1796057982.863754,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "Confirmed"
+  },
+  {
+   "seq": 163,
+   "t": 1796057982.9858015,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": ". Clause 14."
+  },
+  {
+   "seq": 164,
+   "t": 1796057983.0673323,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "3 of Chapter 14"
+  },
+  {
+   "seq": 165,
+   "t": 1796057983.1489992,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": " of the \"Master Circular on"
+  },
+  {
+   "seq": 166,
+   "t": 1796057983.271049,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": " Branch Operations\" (MC-"
+  },
+  {
+   "seq": 167,
+   "t": 1796057983.3525043,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "2026-1"
+  },
+  {
+   "seq": 168,
+   "t": 1796057983.4742246,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "1). Fee: INR"
+  },
+  {
+   "seq": 169,
+   "t": 1796057983.55578,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": " 236 (tax"
+  },
+  {
+   "seq": 170,
+   "t": 1796057983.6374075,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": " included), effective from October "
+  },
+  {
+   "seq": 171,
+   "t": 1796057983.7594666,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "1, 202"
+  },
+  {
+   "seq": 172,
+   "t": 1796057983.8410048,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": "6. Exemption: Basic"
+  },
+  {
+   "seq": 173,
+   "t": 1796057983.965113,
+   "type": "block_start",
+   "msg": "t2m38",
+   "index": "text",
+   "kind": "text"
+  },
+  {
+   "seq": 174,
+   "t": 1796057983.965617,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "think",
+   "text": " Savings Scheme accounts."
+  },
+  {
+   "seq": 175,
+   "t": 1796057983.96912,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "The"
+  },
+  {
+   "seq": 176,
+   "t": 1796057984.0906863,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " charge is **INR "
+  },
+  {
+   "seq": 177,
+   "t": 1796057984.1722105,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "236 (taxes"
+  },
+  {
+   "seq": 178,
+   "t": 1796057984.2537649,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " included)**, effective **from "
+  },
+  {
+   "seq": 179,
+   "t": 1796057984.3758562,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "1 October 202"
+  },
+  {
+   "seq": 180,
+   "t": 1796057984.457186,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "6**, as stated in **"
+  },
+  {
+   "seq": 181,
+   "t": 1796057984.543714,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "clause 14.3"
+  },
+  {
+   "seq": 182,
+   "t": 1796057984.665697,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " (\"Reactivation of dormant accounts"
+  },
+  {
+   "seq": 183,
+   "t": 1796057984.7477043,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "\")** of Chapter 1"
+  },
+  {
+   "seq": 184,
+   "t": 1796057984.8327215,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "4 in Master Circular on Branch"
+  },
+  {
+   "seq": 185,
+   "t": 1796057984.9547694,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " Operations MC-202"
+  },
+  {
+   "seq": 186,
+   "t": 1796057985.0412958,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": "6-11.\n\nOne"
+  },
+  {
+   "seq": 187,
+   "t": 1796057985.1634064,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " exception in the same clause:"
+  },
+  {
+   "seq": 188,
+   "t": 1796057985.2449222,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " the charge is not levied"
+  },
+  {
+   "seq": 189,
+   "t": 1796057985.3319137,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " on accounts under the basic savings"
+  },
+  {
+   "seq": 190,
+   "t": 1796057985.4131775,
+   "type": "block_delta",
+   "msg": "t2m38",
+   "index": "text",
+   "text": " scheme."
+  },
+  {
+   "seq": 191,
+   "t": 1796057985.4136848,
+   "type": "message_end",
+   "msg": "t2m38",
+   "finish": "stop",
+   "speed": {
+    "decode_tps": 61.7,
+    "prompt_tps": 1514.4,
+    "ttft_s": 0.36,
+    "wall_s": 2.888
+   },
+   "usage": {
+    "input": 8526,
+    "cached": 8004,
+    "output": 157
+   }
+  },
+  {
+   "seq": 192,
+   "t": 1796057986.1224077,
+   "type": "turn_end",
+   "turn": 2,
+   "status": "done",
+   "wall_s": 12.0,
+   "stats": {
+    "requests": 3,
+    "tool_calls": 2,
+    "output_tokens": 392,
+    "context_tokens": 8683,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   }
+  }
+ ],
+ "extra": {
+  "approved": [],
+  "kb": "kb_dea493b2",
+  "kb_added": [
+   "fee_waiver_policy.docx"
+  ],
+  "circular": "C:\\Users\\<user>\\AppData\\Local\\Temp\\tharavu_usecases\\master_circular_branch_operations.md",
+  "circular_chars": 132164,
+  "gpu": {
+   "peak_mib": 14520,
+   "peak_with_power_bi_open_mib": null,
+   "total_mib": 16303,
+   "samples": 5,
+   "samples_with_power_bi_open": 0
+  }
+ },
+ "checks": [
+  {
+   "name": "turn 1 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "turn 2 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "the fee waiver policy was read into the collection",
+   "ok": true,
+   "detail": "['fee_waiver_policy.docx']"
+  },
+  {
+   "name": "the policy question is answered from the knowledge base",
+   "ok": true,
+   "detail": "da kb search \"service recovery goodwill credit approval limit branch m"
+  },
+  {
+   "name": "the branch manager's limit (1,250) and the regional head's (7,500)",
+   "ok": true,
+   "detail": "[3.0, 7.0, 45.0, 1250.0, 2026.0, 7500.0]"
+  },
+  {
+   "name": "who approves above the branch manager",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "at most 3 a year",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "says where it read it",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "the long attachment was made searchable, not read in full",
+   "ok": true,
+   "detail": "{\"path\": \"uploads/master_circular_branch_operations.md\", \"name\": \"master_circular_branch_operations.md\", \"bytes\": 132621, \"kind\": \"document\", \"mode\": \"indexed\", \"detail\": \"Markdown, 131,633 characters"
+  },
+  {
+   "name": "it searched the attached document",
+   "ok": true,
+   "detail": "da kb search \"dormant account reactivation charge fee\" --in \"master_ci; da kb read \"master_circular_branch_operations.md\" --part 106 --around "
+  },
+  {
+   "name": "the charge is 236",
+   "ok": true,
+   "detail": "The charge is **INR 236 (taxes included)**, effective **from 1 October 2026**, as stated in **clause 14.3 (\"Reactivation of dormant accounts\")** of Chapter 14 in Master Circular on Branch Operations M"
+  },
+  {
+   "name": "from 1 October 2026",
+   "ok": true,
+   "detail": "The charge is **INR 236 (taxes included)**, effective **from 1 October 2026**, as stated in **clause 14.3 (\"Reactivation of dormant accounts\")** of Chapter 14 in Master Circular on Branch Operations M"
+  },
+  {
+   "name": "names the clause",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "the document did not go into the model's context whole",
+   "ok": true,
+   "detail": "peak context 8683 tokens; the document alone is about 33041 tokens"
+  }
+ ]
+}
