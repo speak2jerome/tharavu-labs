@@ -12,6 +12,9 @@ user message, so a turn is fully deterministic.
 
 A user message containing SLOW makes step 0 run `sleep 120` instead (for testing Stop). A request without tools
 (title generation and similar housekeeping) gets a short plain answer.
+
+It also stands in for a hosted provider (tests/test_models*.py): the same script over Anthropic's Messages API
+(/v1/messages), the key every request arrived with (app.state.keys), and the model each asked for (app.state.models).
 """
 from __future__ import annotations
 
@@ -75,9 +78,84 @@ def plan(body: dict) -> dict:
     return {"text": FINAL}
 
 
+def from_anthropic(body: dict) -> dict:
+    """An Anthropic Messages request in the shape plan() reads: tool results as messages of their own."""
+    msgs = []
+    for m in body.get("messages") or []:
+        c = m.get("content")
+        results = [b for b in c if isinstance(b, dict) and b.get("type") == "tool_result"] if isinstance(c, list) else []
+        if results:
+            msgs += [{"role": "tool", "content": _text(b.get("content"))} for b in results]
+        else:
+            msgs.append({"role": m.get("role"), "content": c})
+    return {"tools": body.get("tools") or [], "messages": msgs}
+
+
 def create_app() -> FastAPI:
     app = FastAPI()
     app.state.requests = []
+    app.state.keys = []            # the credential each request carried (Authorization: Bearer …, or x-api-key)
+    app.state.models = []
+    app.state.paths = []
+    app.state.headers = []
+
+    def note(request: Request, body: dict) -> None:
+        auth = request.headers.get("authorization") or ""
+        app.state.keys.append(request.headers.get("x-api-key") or (auth[7:] if auth.lower().startswith("bearer ") else auth))
+        app.state.models.append(body.get("model"))
+        app.state.paths.append(str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
+        app.state.headers.append({k.lower(): v for k, v in request.headers.items() if k.lower().startswith("anthropic")})
+
+    @app.post("/v1/messages")
+    async def messages(request: Request):
+        """Anthropic's Messages API: the same script, in its events."""
+        body = await request.json()
+        app.state.requests.append(body)
+        note(request, body)
+        p = plan(from_anthropic(body))
+        said = _text(body["messages"][-1].get("content")) if body.get("messages") else ""
+        refuse = "REFUSE" in said
+        mid, model = "msg_" + uuid.uuid4().hex[:16], body.get("model", "mock")
+        in_tokens = sum(len(json.dumps(m)) for m in body.get("messages") or []) // 4
+        out_chars = len(p.get("text", "")) + len(json.dumps(p["tool"][1]) if "tool" in p else "")
+        out_tokens = max(1, out_chars // 4)
+        usage = {"input_tokens": max(1, in_tokens // 10), "cache_read_input_tokens": in_tokens - in_tokens // 10,
+                 "cache_creation_input_tokens": 0, "output_tokens": out_tokens}
+        stop = "refusal" if refuse else ("tool_use" if "tool" in p else "end_turn")
+        blocks = []
+        if refuse:
+            pass
+        elif "tool" in p:
+            blocks.append({"type": "tool_use", "id": "toolu_" + uuid.uuid4().hex[:14], "name": p["tool"][0], "input": p["tool"][1]})
+        else:
+            blocks.append({"type": "text", "text": p["text"]})
+        if not body.get("stream"):
+            return JSONResponse({"id": mid, "type": "message", "role": "assistant", "model": model, "content": blocks,
+                                 "stop_reason": stop, "stop_sequence": None, "usage": usage})
+
+        def ev(name: str, data: dict) -> str:
+            return f"event: {name}\ndata: " + json.dumps({"type": name, **data}) + "\n\n"
+
+        def gen():
+            yield ev("message_start", {"message": {"id": mid, "type": "message", "role": "assistant", "model": model, "content": [],
+                                                   "stop_reason": None, "stop_sequence": None, "usage": {**usage, "output_tokens": 1}}})
+            for i, b in enumerate(blocks):
+                if b["type"] == "text":
+                    yield ev("content_block_start", {"index": i, "content_block": {"type": "text", "text": ""}})
+                    for part in [b["text"][k:k + 14] for k in range(0, len(b["text"]), 14)]:
+                        time.sleep(0.02)
+                        yield ev("content_block_delta", {"index": i, "delta": {"type": "text_delta", "text": part}})
+                else:
+                    yield ev("content_block_start", {"index": i, "content_block": {"type": "tool_use", "id": b["id"], "name": b["name"], "input": {}}})
+                    js = json.dumps(b["input"])
+                    for part in [js[k:k + 18] for k in range(0, len(js), 18)]:
+                        time.sleep(0.02)
+                        yield ev("content_block_delta", {"index": i, "delta": {"type": "input_json_delta", "partial_json": part}})
+                yield ev("content_block_stop", {"index": i})
+            yield ev("message_delta", {"delta": {"stop_reason": stop, "stop_sequence": None}, "usage": {"output_tokens": out_tokens}})
+            yield ev("message_stop", {})
+
+        return StreamingResponse(gen(), media_type="text/event-stream")
 
     @app.get("/health")
     def health():
@@ -89,12 +167,14 @@ def create_app() -> FastAPI:
 
     @app.get("/v1/models")
     def models():
-        return {"object": "list", "data": [{"id": "local-model", "object": "model"}]}
+        return {"object": "list", "data": [{"id": "local-model", "object": "model"}, {"id": "mock-large", "object": "model"},
+                                           {"id": "mock-small", "object": "model"}]}
 
     @app.post("/v1/chat/completions")
     async def chat(request: Request):
         body = await request.json()
         app.state.requests.append(body)
+        note(request, body)
         p = plan(body)
         cid, model = "chatcmpl-" + uuid.uuid4().hex[:12], body.get("model", "local-model")
         prompt_tokens = sum(len(json.dumps(m)) for m in body.get("messages") or []) // 4

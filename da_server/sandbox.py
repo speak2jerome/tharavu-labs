@@ -26,6 +26,7 @@ AGENT = f"{PREFIX}-agent"
 PROXY_IMAGE = "llmdyno-sandbox:1"
 PROXY_PORT = 8081
 NOWIN = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+IS_LINUX = os.name != "nt" and os.uname().sysname == "Linux"
 REAPER = ("import os, time\n"
           "while True:\n"
           "    try:\n"
@@ -76,22 +77,48 @@ def ensure_network() -> None:
             raise SandboxError(f"could not create the sandbox network: {r.stderr.strip()}")
 
 
-def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transcript: bool) -> None:
-    """Start LLMDyno's proxy script in a container reachable as `name:8081` on the internal network."""
+def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transcript: bool, api_style: str = "openai-chat",
+                key: str | None = None, prices: dict | None = None, ledgers: list[dict] | None = None, ledger_dir: str | None = None,
+                extra_headers: dict | None = None, local: bool = True, publish: int | None = None) -> None:
+    """Start LLMDyno's proxy script in a container reachable as `name:8081` on the internal network.
+
+    For a cloud model the proxy is where the provider's key lives: it arrives in the container's environment through
+    a file that is deleted at once, never on a command line, and it is the proxy that puts it on outgoing requests.
+    `prices` (per 1M tokens) make it book each response's cost; `ledgers` ([{"name", "budget"}]) are the budgets it
+    refuses to exceed; `publish` makes it reachable from this computer on 127.0.0.1, for the gateway's own side calls."""
+    import tempfile
     remove(name)
     logs_dir.mkdir(parents=True, exist_ok=True)
     tag = "llm" if transcript else "edge"
-    env = {"UPSTREAM": upstream, "API_STYLE": "openai-chat", "PORT": str(PROXY_PORT),
+    env = {"UPSTREAM": upstream, "API_STYLE": api_style, "PORT": str(PROXY_PORT),
            "PROXY_LOG": f"/logs/{tag}_requests.jsonl", "TRANSCRIPT": f"/logs/{tag}_transcript.jsonl",
-           "COMPAT_LOCAL": "1" if transcript else "0", "INJECT_STREAM_USAGE": "1" if transcript else "0",
-           "PROXY_IDLE_TIMEOUT": "3600", "LEDGERS": "[]"}
-    args = ["docker", "run", "-d", "--name", name, "--memory", "512m", "--restart", "no",
-            "-v", f"{host_path(logs_dir)}:/logs", "-v", f"{host_path(proxy_dir)}:/app:ro",
-            "--label", "org.localda.role=proxy"]
-    for k, v in env.items():
-        args += ["-e", f"{k}={v}"]
-    args += [PROXY_IMAGE, "python", "/app/llm_proxy.py"]
-    r = sh(args)
+           "COMPAT_LOCAL": "1" if transcript and local else "0", "INJECT_STREAM_USAGE": "1" if transcript else "0",
+           "PROXY_IDLE_TIMEOUT": "3600", "LEDGERS": json.dumps([{"name": g["name"], "budget": g.get("budget") or 0} for g in ledgers or []]),
+           "LEDGER_DIR": "/budget", "LEDGER_WRITER": PREFIX, "EXTRA_HEADERS": json.dumps(extra_headers or {})}
+    for k, v in (prices or {}).items():
+        if v is not None:
+            env[f"PRICE_{str(k).upper()}"] = str(v)
+    envf = tempfile.NamedTemporaryFile("w", suffix=".env", delete=False, encoding="utf-8")
+    try:
+        for k, v in env.items():
+            envf.write(f"{k}={v}\n")
+        if key:
+            envf.write(f"UPSTREAM_API_KEY={key}\n")
+        envf.close()
+        args = ["docker", "run", "-d", "--name", name, "--memory", "512m", "--restart", "no", "--env-file", envf.name,
+                "-v", f"{host_path(logs_dir)}:/logs", "-v", f"{host_path(proxy_dir)}:/app:ro",
+                "--label", "org.localda.role=proxy"]
+        if ledger_dir:
+            Path(ledger_dir).mkdir(parents=True, exist_ok=True)
+            args += ["-v", f"{host_path(ledger_dir)}:/budget"]
+        if publish:
+            args += ["-p", f"127.0.0.1:{int(publish)}:{PROXY_PORT}"]
+        if IS_LINUX:                       # Docker Desktop (Windows, macOS) provides host.docker.internal itself
+            args += ["--add-host", "host.docker.internal:host-gateway"]
+        args += [PROXY_IMAGE, "python", "/app/llm_proxy.py"]
+        r = sh(args)
+    finally:
+        Path(envf.name).unlink(missing_ok=True)        # the key only lives in the container's environment
     if r.returncode != 0:
         raise SandboxError(f"proxy {name} failed to start: {r.stderr.strip()[-400:]}")
     r = sh(["docker", "network", "connect", "--alias", name, NET, name])

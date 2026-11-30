@@ -15,6 +15,15 @@ from .vault import vault
 
 MASK = "[redacted]"
 _cache: tuple[float, list[str]] = (0.0, [])
+_extra: set[str] = set()            # secrets that are not in the vault: a model provider's key on its way to the proxy
+
+
+def add_secret(value: str | None) -> None:
+    """Scrub this value from everything that leaves the gateway, from now on."""
+    global _cache
+    if value and len(str(value)) >= 8 and value not in _extra:
+        _extra.add(str(value))
+        _cache = (0.0, [])
 
 
 def _needles() -> list[str]:
@@ -23,7 +32,7 @@ def _needles() -> list[str]:
     if now - _cache[0] < 5.0:
         return _cache[1]
     out: set[str] = set()
-    for s in vault().secret_values():
+    for s in list(vault().secret_values()) + list(_extra):
         if len(s) < 4:              # too short to match safely; such a value is not a secret worth the name
             continue
         out.add(s)

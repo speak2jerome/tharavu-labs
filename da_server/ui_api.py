@@ -49,6 +49,7 @@ class TitleBody(BaseModel):
     copy_data_from: str | None = None          # with new_workspace: start with a copy of that workspace's data/ files
     kb: list[str] | None = None                # knowledge-base collections; [] = none; None = those on by default
     semantic: dict | None = None               # {"spaces": [...], "domains": [...] | None}; None = all
+    model: str | None = None                   # the model this chat runs on (a profile's id); None or "" = the default model
 
 
 class MessageBody(BaseModel):
@@ -64,6 +65,40 @@ class WorkspaceBody(BaseModel):
 
 class DecisionBody(BaseModel):
     decision: str
+
+
+class ProviderBody(BaseModel):
+    vendor: str | None = None                  # a vendor's id (openai, anthropic, google, deepseek, …, custom), or
+    preset: str | None = None                  # … a preset's (azure, bedrock, vertex, ollama, lmstudio) with its
+    values: dict = {}                          # fields (resource, region, project, location)
+    name: str | None = None
+    api_key: str | None = None                 # accepted, handed to LLMDyno's encrypted store, never returned
+    base_url: str | None = None
+    api_style: str | None = None
+    budget_usd: float | None = None
+
+
+class ModelBody(BaseModel):
+    kind: str | None = None                    # "cloud" | "local"
+    name: str | None = None
+    notes: str | None = None
+    params: dict = {}                          # context window, output limit, reasoning, sampling; for a local model also the GPU settings
+    # --- cloud
+    provider: str | None = None                # an existing provider's id
+    model: str | None = None                   # the provider's name for the model
+    pricing: dict | None = None                # {"input", "output", "cached"} per 1M tokens; None = look it up
+    # --- local
+    model_id: str | None = None                # a model file that is on this computer
+    repo: str | None = None                    # … or a Hugging Face repository and
+    quant: str | None = None                   # the quantisation to use
+    path: str | None = None                    # … or a .gguf file anywhere on this computer
+    exact: bool = False                        # check: ask llama.cpp itself (slower, exact) instead of estimating
+
+
+class DownloadBody(BaseModel):
+    repo: str
+    quant: str
+    params: dict = {}
 
 
 def _allowed_hosts() -> set[str]:
@@ -215,7 +250,7 @@ def create_app() -> FastAPI:
         except KeyError:
             raise HTTPException(404, "no such workspace to copy from") from None
         return store().create(b.title, memory=b.memory, save_memory=b.save_memory is not False, continue_from=b.continue_from,
-                              workspace=wid, kb=_clean_kb(b.kb), semantic=_clean_semantic(b.semantic))
+                              workspace=wid, kb=_clean_kb(b.kb), semantic=_clean_semantic(b.semantic), model=_clean_model(b.model))
 
     @app.get("/api/sessions/{sid}")
     def session_get(sid: str) -> dict:
@@ -247,6 +282,8 @@ def create_app() -> FastAPI:
             patch["kb"] = _clean_kb(body.kb)
         if "semantic" in fields:
             patch["semantic"] = _clean_semantic(body.semantic)
+        if "model" in fields:                                 # takes effect with the chat's next message
+            patch["model"] = _clean_model(body.model)
         if patch:
             meta = store().update(sid, **patch)
         return meta or _session(sid)
@@ -257,6 +294,15 @@ def create_app() -> FastAPI:
         from . import library
         known = {c["id"] for c in library.collections()}
         return [c for c in dict.fromkeys(str(x) for x in kb) if c in known]
+
+    def _clean_model(ref) -> str | None:
+        if not ref:
+            return None
+        from . import models
+        p = models.profile(ref)
+        if p is None:
+            raise HTTPException(400, "no such model: choose one from the list")
+        return p["id"]
 
     def _clean_semantic(sem) -> dict | None:
         if sem is None:
@@ -1124,6 +1170,198 @@ def create_app() -> FastAPI:
             return config.save_settings(patch)
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
+
+    # ------------------------------------------------------------------ models (R-012): cloud providers, local models
+    def _models(fn, *a, **kw):
+        """Run a models call; whatever LLMDyno says is passed on as a readable 400, with every secret scrubbed."""
+        from . import models
+        try:
+            return fn(*a, **kw)
+        except KeyError:
+            raise HTTPException(404, "not found") from None
+        except (ValueError, models.LLMDynoError) as e:
+            raise HTTPException(400, redact.scrub_text(str(e))[:600]) from None
+        except Exception as e:                               # a helper that timed out, a file that is locked
+            raise HTTPException(502, redact.scrub_text(f"{type(e).__name__}: {e}")[:400]) from None
+
+    @app.get("/api/models")
+    def models_overview(fresh: bool = False) -> dict:
+        """Everything the Models panel shows: the models, the providers (never their keys), what is on disk, limits, spend."""
+        from . import models
+        ok_, why = models.available()
+        if not ok_:
+            return {"ok": False, "error": why, "profiles": [], "providers": [], "vendors": [], "presets": models.PRESETS, "models": [],
+                    "harnesses": [], "downloads": [], "limits": {}, "spend": {"today_usd": 0, "daily_limit_usd": 0, "providers": []}}
+        out = _models(models.overview, fresh)
+        rt = runtime()
+        out["in_use"] = ((rt.desc or {}).get("profile") or {}).get("id") if rt.state == "running" else None
+        return out
+
+    @app.get("/api/models/choices")
+    def models_choices() -> list[dict]:
+        """The models a chat can run on, for the drop-down."""
+        from . import models
+        return models.choices()
+
+    @app.get("/api/models/machine")
+    def models_machine() -> dict:
+        from . import models
+        return _models(models.specs)
+
+    @app.post("/api/models/providers")
+    def provider_create(body: ProviderBody) -> dict:
+        from . import models
+        if body.preset:
+            return _models(models.add_preset, body.preset, body.values, body.api_key, body.name, body.budget_usd)
+        if not body.vendor:
+            raise HTTPException(400, "choose the provider")
+        return _models(models.add_provider, body.vendor, body.api_key or None, body.name, body.base_url, body.api_style, body.budget_usd)
+
+    @app.put("/api/models/providers/{pid}")
+    def provider_update(pid: str, body: ProviderBody) -> dict:
+        """Rename, change the budget or the address; `api_key` replaces the key ("" removes it)."""
+        from . import models
+        fields = body.model_fields_set
+        out = None
+        patch = {k: getattr(body, k) for k in ("name", "budget_usd", "api_style", "base_url") if k in fields and getattr(body, k) not in (None, "")}
+        if patch:
+            out = _models(models.update_provider, pid, **patch)
+        if "api_key" in fields:
+            out = _models(models.set_key, pid, body.api_key or None)
+        if out is None:
+            raise HTTPException(400, "nothing to change")
+        return out
+
+    @app.delete("/api/models/providers/{pid}")
+    def provider_delete(pid: str) -> dict:
+        from . import models
+        _models(models.delete_provider, pid)
+        return {"ok": True}
+
+    @app.post("/api/models/providers/{pid}/test")
+    def provider_test(pid: str) -> dict:
+        """Ask the provider for its list of models with the saved key: proves the key and the address."""
+        from . import models
+        return _models(models.test_provider, pid)
+
+    @app.post("/api/models/providers/{pid}/reset-spend")
+    def provider_reset(pid: str) -> dict:
+        from . import models
+        return _models(models.reset_spend, pid)
+
+    @app.get("/api/models/price")
+    def models_price(vendor: str, model: str) -> dict:
+        from . import models
+        return {"match": _models(models.price, vendor, model)}
+
+    @app.get("/api/models/local-servers")
+    def models_local_servers() -> list[dict]:
+        """Model servers already answering on this computer (Ollama, LM Studio, vLLM, llama.cpp)."""
+        from . import models
+        return _models(models.local_servers)
+
+    @app.post("/api/models/profiles")
+    def model_create(body: ModelBody) -> dict:
+        from . import models
+        if body.kind == "cloud":
+            return _models(models.add_cloud, body.model or "", provider=body.provider, name=body.name, pricing=body.pricing, params=body.params)
+        if body.kind == "local":
+            if not (body.model_id or body.path or body.repo):
+                raise HTTPException(400, "choose the model file")
+            return _models(models.add_local, body.model_id, body.repo, body.quant, body.path, body.name, body.params)
+        raise HTTPException(400, "kind must be cloud or local")
+
+    @app.post("/api/models/profiles/check")
+    def model_check(body: ModelBody) -> dict:
+        """Will a local model fit this machine with these settings? (`provider` here carries a profile's id.)"""
+        from . import models
+        if not (body.provider or body.model_id):
+            raise HTTPException(400, "which model?")
+        return _models(models.check, body.provider, body.model_id, body.params, body.exact)
+
+    @app.get("/api/models/defaults")
+    def model_defaults(kind: str = "local", model_id: str | None = None) -> dict:
+        from . import models
+        return _models(models.defaults, kind, model_id)
+
+    @app.put("/api/models/profiles/{pid}")
+    def model_update(pid: str, body: ModelBody) -> dict:
+        from . import models
+        p = models.profile(pid)
+        if p is None:
+            raise HTTPException(404, "no such model")
+        fields = body.model_fields_set
+        return _models(models.update_profile, p["id"], p["kind"], name=body.name if "name" in fields else None,
+                       pricing=body.pricing if "pricing" in fields else None, model=body.model if "model" in fields else None,
+                       params=body.params if "params" in fields else None, notes=body.notes if "notes" in fields else None)
+
+    @app.delete("/api/models/profiles/{pid}")
+    def model_delete(pid: str) -> dict:
+        from . import models
+        p = models.profile(pid)
+        if p is None:
+            raise HTTPException(404, "no such model")
+        _models(models.delete_profile, p["id"])
+        for s in store().list():                              # chats that ran on it go back to the default model
+            if s.get("model") == p["id"]:
+                store().update(s["id"], model=None)
+        return {"ok": True}
+
+    @app.post("/api/models/profiles/{pid}/use")
+    def model_use(pid: str) -> dict:
+        """Make this the model new chats run on. A running analyst switches to it with its next message; when nothing
+        is running, the switch starts now (a local model takes a moment to load)."""
+        import threading
+
+        from . import models
+        p = _models(models.use, pid)
+        rt = runtime()
+        if rt.state == "running" and rt.turn is None:
+            def switch():
+                try:
+                    rt.ensure_model(None)
+                except Exception as e:                        # shown when the next message is sent
+                    print(f"[models] switching to {p['name']} failed: {type(e).__name__}: {redact.scrub_text(str(e))[:300]}", flush=True)
+            threading.Thread(target=switch, daemon=True, name="model-switch").start()
+        return {"ok": True, "profile": p}
+
+    @app.get("/api/models/hub/search")
+    def hub_search(q: str = "", sort: str = "downloads", limit: int = 25) -> list[dict]:
+        from . import models
+        return _models(models.hub_search, q, sort, max(1, min(int(limit), 50)))
+
+    @app.get("/api/models/hub/recommended")
+    def hub_recommended() -> list[dict]:
+        from . import models
+        return _models(models.recommended)
+
+    @app.get("/api/models/hub/repo")
+    def hub_repo(repo: str) -> dict:
+        """The files of one repository, with what each would need on this machine."""
+        from . import models
+        return _models(models.hub_repo, repo)
+
+    @app.post("/api/models/hub/estimate")
+    def hub_estimate(body: DownloadBody) -> dict:
+        from . import models
+        return _models(models.hub_estimate, body.repo, body.quant, body.params)
+
+    @app.post("/api/models/hub/download")
+    def hub_download(body: DownloadBody) -> dict:
+        """Start a download (gigabytes; it goes on in the background and resumes when interrupted)."""
+        from . import models
+        return _models(models.download, body.repo, body.quant)
+
+    @app.get("/api/models/files")
+    def models_files() -> dict:
+        """Model files on this computer, with download progress."""
+        from . import models
+        return {"models": _models(models.models_on_disk), "downloads": models.downloads()}
+
+    @app.delete("/api/models/files/{mid}")
+    def models_file_delete(mid: str, files: bool = True) -> dict:
+        from . import models
+        return {"ok": True, "removed": _models(models.delete_model, mid, files)}
 
     # ------------------------------------------------------------------ the built UI
     dist = config.ROOT / "ui" / "dist"

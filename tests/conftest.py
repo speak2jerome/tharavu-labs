@@ -23,6 +23,7 @@ os.environ["LOCALDA_SANDBOX_HOME"] = str(TMP / "sandbox_home")
 os.environ["LOCALDA_PREFIX"] = "localda-test"          # containers and network of the tests, never the live ones
 os.environ["LOCALDA_AGENT_PORT"] = "18791"
 os.environ["LOCALDA_UI_PORT"] = "18790"
+os.environ["LOCALDA_MODEL_PORT"] = "18792"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 (TMP / "workspace" / "data").mkdir(parents=True)
 for f in (ROOT / "workspace" / "data").glob("*"):

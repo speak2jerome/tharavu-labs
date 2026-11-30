@@ -52,6 +52,8 @@ def vision_ready() -> bool:
         import httpx
 
         from . import llm
+        if llm.backend()["kind"] == "cloud":
+            return True                         # a hosted model is asked; one that cannot read images says so
         props = httpx.get(llm.base_url() + "/props", timeout=4).json()
         return bool((props.get("modalities") or {}).get("vision"))
     except Exception:

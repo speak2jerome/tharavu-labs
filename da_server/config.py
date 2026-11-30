@@ -48,6 +48,8 @@ PLUGINS = Path(os.environ.get("THARAVU_PLUGINS") or STATE.parent / "plugins").re
 
 UI_PORT = int(os.environ.get("LOCALDA_UI_PORT", "8790"))
 AGENT_PORT = int(os.environ.get("LOCALDA_AGENT_PORT", "8791"))
+# where the logging proxy is reachable from this computer while a cloud model is in use (side calls go through it)
+MODEL_PORT = int(os.environ.get("LOCALDA_MODEL_PORT", "8792"))
 HOST = "127.0.0.1"
 
 
@@ -129,6 +131,10 @@ DEFAULT_SETTINGS = {
     "attach_max_mb": 300,               # one attached file
     # --- the semantic layer (D-045)
     "semantic_map_max": 60,             # definitions named in the standing instructions; the rest are found with da sem find
+    # --- cloud models: limits on spend and on tokens (D-050). 0 = no limit
+    "turn_max_cost_usd": 2.0,           # one request may cost this much before the analyst is told to wrap up
+    "daily_max_cost_usd": 20.0,         # everything on cloud models in one day; the proxy refuses requests beyond it
+    "turn_max_tokens": 0,               # output tokens of one request (any model)
     # --- other systems (D-049)
     "powerbi": "auto",                  # "auto": Power BI Desktop where it exists, else the files | "files": never Desktop
     "office": "auto",                   # "auto": Microsoft Office where it exists, else LibreOffice | "libreoffice" | "none"
@@ -191,6 +197,11 @@ def save_settings(patch: dict) -> dict:
                 raise ValueError(f"{k} must be one of: {', '.join(CHOICES[k])}")
             if isinstance(default, bool):
                 v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
+            elif isinstance(default, float) and v is not None:
+                try:
+                    v = max(0.0, float(v))
+                except (TypeError, ValueError):
+                    raise ValueError(f"{k} must be a number") from None
             elif isinstance(default, int) and v is not None:
                 try:
                     v = int(v)

@@ -64,7 +64,7 @@ class Turn:
         self.call_names: dict[str, str] = {}
         self.block_ids: dict[tuple, str] = {}
         self.stats = {"requests": 0, "tool_calls": 0, "output_tokens": 0, "context_tokens": 0,
-                      "context_limit": rt.context_limit()}
+                      "context_limit": rt.context_limit(), "cost_usd": 0.0}
         self.last_text = ""
         self.proc: subprocess.Popen | None = None
         self.call_args: dict[str, str] = {}             # tool call id -> its arguments as streamed
@@ -112,6 +112,10 @@ class Turn:
             return
         msg = self.msgs.get(seq)
         if msg is None:
+            if ev == "error" and "budget of $" in str(rec.get("text")):
+                self.emit("notice", turn=self.number, level="error",
+                          text="A spending limit for cloud models has been reached (" + str(rec.get("text")).replace("benchmark ", "")
+                               + "). Raise the limit under Models, or switch this chat to a model on this computer.")
             return
         if ev == "block_start":
             if rec.get("type") == "tool_call":
@@ -149,6 +153,10 @@ class Turn:
                         self.watch.on_tool_call(b["id"], self.call_names.get(b["id"]) or "tool", command_text(raw))
             if not self.rt.conv_info.get(conv or "", {}).get("aux"):
                 self.stats["output_tokens"] += int(usage.get("output") or 0)
+            cost = rec.get("cost_usd")
+            if cost:                                           # a cloud model: every response is priced by the proxy
+                self.stats["cost_usd"] = round(self.stats["cost_usd"] + float(cost), 6)
+            self.watch.spend(cost, int(usage.get("output") or 0))
             if conv == self.main_conv and usage:
                 self.stats["context_tokens"] = int(usage.get("input") or 0) + int(usage.get("output") or 0)
                 text = "".join(b.get("text", "") for b in rec.get("blocks") or [] if b.get("type") == "text").strip()
@@ -161,11 +169,17 @@ class Turn:
                 self.rt.last_decode_tps = speed["decode_tps"]
             fields = {"msg": msg, "finish": rec.get("finish"), "speed": speed,
                       "usage": {k: int(usage.get(k) or 0) for k in ("input", "cached", "output")}}
+            if cost:
+                fields["cost_usd"] = round(float(cost), 6)
             if (rec.get("status") or 200) >= 400:
                 fields["error"] = redact.scrub_text(str(rec.get("error") or f"model server answered HTTP {rec.get('status')}"))[:600]
             self.emit("message_end", **fields)
         elif ev == "error":
-            self.emit("notice", turn=self.number, level="error", text=redact.scrub_text(str(rec.get("text")))[:600])
+            text = str(rec.get("text"))
+            if "budget of $" in text:                          # the proxy refused: a ledger is used up
+                text = ("A spending limit for cloud models has been reached (" + text.replace("benchmark ", "") + "). Raise the limit "
+                        "under Models, or switch this chat to a model on this computer.")
+            self.emit("notice", turn=self.number, level="error", text=redact.scrub_text(text)[:600])
 
 
 def command_text(args_json: str) -> str:
@@ -222,6 +236,11 @@ class Runtime:
         self.vision = False                    # the model server was started with its vision projector
         self.llama_external = False
         self.turn: Turn | None = None
+        self.proxy_sig: tuple | None = None    # what the logging proxy was started with (upstream, key, prices, budgets)
+        self.model_stamp: tuple | None = None  # see _model_stamp
+        self.described_at = 0.0                # when LLMDyno was last asked how to run the model
+        self.llama_args: list[str] | None = None   # the command line the model server was started with
+        self._model_lock = threading.RLock()
         self.image: str | None = None          # the sandbox image in use
         self.mounted: Path | None = None       # the workspace the sandbox is running on
         self.queue: list[dict] = []            # messages waiting for the running turn to end (D-035), oldest first
@@ -248,7 +267,127 @@ class Runtime:
         override = os.environ.get("LOCALDA_LLM_UPSTREAM")
         if override:
             return override
-        return f"http://host.docker.internal:{self.desc['server']['port']}"
+        return self.desc.get("upstream") or f"http://host.docker.internal:{self.desc['server']['port']}"
+
+    # ------------------------------------------------------------------ the model in use
+    def _describe(self, profile: str) -> dict:
+        """How to run a profile, from LLMDyno. A cloud profile's answer carries the provider's key: it goes to the
+        proxy and is scrubbed from everything else."""
+        s = config.settings()
+        try:                                             # a Vertex AI token is renewed just before it is used
+            from . import models
+            p = models.profile(profile)
+            if p and p.get("kind") == "cloud" and p.get("provider"):
+                models.renew_token(p["provider"])
+        except Exception as e:
+            print(f"[runtime] token renewal skipped: {type(e).__name__}: {e}", flush=True)
+        desc = llmdyno_bridge.ask("describe", {"profile": profile, "harness": s["harness"], "session_id": SID, "proxy": sandbox.LLM_PROXY})
+        desc.setdefault("kind", "local")
+        if desc.get("key"):
+            redact.add_secret(desc["key"])
+        return desc
+
+    def _cloud(self) -> bool:
+        return bool(self.desc) and self.desc.get("kind") == "cloud" and not os.environ.get("LOCALDA_LLM_UPSTREAM")
+
+    def _proxy_signature(self) -> tuple:
+        """What the logging proxy is started with. When any of it changes, the proxy is started again."""
+        from . import models
+        d = self.desc or {}
+        if not self._cloud():
+            return ("local", self.llm_upstream() if d else None)
+        key = hashlib.sha256((d.get("key") or "").encode("utf-8")).hexdigest()[:16]
+        return ("cloud", d.get("upstream"), d.get("api_style"), key, json.dumps(d.get("prices") or {}, sort_keys=True),
+                json.dumps(models.ledgers_for_turn(d), sort_keys=True), json.dumps(d.get("extra_headers") or {}, sort_keys=True))
+
+    def _start_llm_proxy(self) -> None:
+        from . import models
+        d = self.desc
+        proxy_dir = llmdyno_bridge.paths()["proxy_dir"]
+        cloud = self._cloud()
+        sandbox.start_proxy(sandbox.LLM_PROXY, self.llm_upstream(), self.proxy_logs, proxy_dir, transcript=True,
+                            api_style=(d.get("api_style") or "openai-chat") if cloud else "openai-chat",
+                            key=d.get("key") if cloud else None, prices=d.get("prices") if cloud else None,
+                            ledgers=models.ledgers_for_turn(d) if cloud else None, ledger_dir=d.get("ledger_dir") if cloud else None,
+                            extra_headers=d.get("extra_headers") if cloud else None, local=not cloud,
+                            publish=config.MODEL_PORT if cloud else None)
+        self.proxy_sig = self._proxy_signature()
+
+    def _model_stamp(self) -> tuple:
+        """Everything outside the profile's name that decides how the model runs: when it differs from the stamp of
+        the last look, LLMDyno is asked again (a key was replaced, a price or a setting changed, a new day began)."""
+        from . import models
+        s = config.settings()
+        return (models.generation(), models.day_ledger(), s.get("daily_max_cost_usd"), s.get("thinking_budget_tokens"), s.get("vision"),
+                s.get("harness"))
+
+    def _llama_ours(self) -> bool:
+        return self.llama is not None and self.llama.poll() is None
+
+    def ensure_model(self, profile: str | None, say=None) -> None:
+        """Make `profile` (None: the default) the model that answers, as it is set now: load a local model, or
+        point the proxy at a cloud one. Does nothing when that is already so. `say(text)` reports what takes time.
+
+        A local model stays loaded while a chat runs on a cloud model: going back to it costs nothing."""
+        from . import models
+        ref = profile or config.settings().get("profile")
+        if not ref:
+            raise RuntimeNotReady("no model is chosen yet: choose one in the Studio under Models")
+        if os.environ.get("LOCALDA_LLM_UPSTREAM"):
+            return                                      # tests: one scripted model stands in for all of them
+        with self._model_lock:
+            cur = (self.desc or {}).get("profile") or {}
+            stamp = self._model_stamp()
+            cloud_now = self._cloud()
+            fresh = time.time() - self.described_at < (1500 if cloud_now else 7 * 86400)     # a cloud key may be a token that expires
+            up = True if cloud_now else (self._llama_ours() or (self.llama_external and self._llama_health()))
+            if ref in (cur.get("id"), cur.get("name")) and self.model_stamp == stamp and fresh and up:
+                return
+            new = self._describe(ref)
+            why = models.blocked_reason(new)
+            if why:
+                raise RuntimeNotReady(why)
+            changed = new["profile"]["id"] != cur.get("id")
+            self.desc = new
+            if new["kind"] == "local":
+                serving = self._llama_ours() and self.llama_args == self._server_args()
+                if not serving and not (self.llama_external and self._llama_health() and self._llama_model() == Path(new["profile"]["model_path"]).name):
+                    if say and (changed or self._llama_ours()):
+                        say(f"Loading {new['profile']['name']}" + (" (the model that was loaded is put away first)" if self._llama_ours() else "")
+                            + ". This takes a moment.")
+                    self._stop_llama()
+                    self._start_llama()
+            else:
+                self.vision = True                      # a hosted model is asked; one that cannot read images says so
+                if say and changed:
+                    where = (new["profile"].get("provider") or {}).get("name") or "its provider"
+                    if models.is_local_url(new.get("upstream") or ""):
+                        say(f"This chat runs on {new['profile']['name']}, served by {where} on this computer.")
+                    else:
+                        say(f"This chat runs on {new['profile']['name']} at {where}: the conversation and what the analyst reads "
+                            "are sent to that provider.")
+            if self.proxy_sig != self._proxy_signature():
+                self._start_llm_proxy()
+            self.model_stamp, self.described_at = stamp, time.time()
+
+    def _llama_model(self) -> str:
+        try:
+            return Path(httpx.get(f"http://127.0.0.1:{self.desc['server']['port']}/props", timeout=5).json().get("model_path", "")).name
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return ""
+
+    def _stop_llama(self) -> None:
+        proc, self.llama = self.llama, None
+        if proc and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(10)
+            time.sleep(1.0)                             # the port and the video memory are given back a moment later
+        self.llama_external = False
+        self.llama_args = None
 
     # ------------------------------------------------------------------ lifecycle
     def start_async(self) -> None:
@@ -264,17 +403,19 @@ class Runtime:
             if not s.get("profile") or not s.get("harness"):
                 raise RuntimeNotReady("no model and harness are selected yet (run scripts/select_runtime.py)")
             self._set("starting", "reading the launch settings from LLMDyno")
-            self.desc = llmdyno_bridge.ask("describe", {"profile": s["profile"], "harness": s["harness"],
-                                                        "session_id": SID, "proxy": sandbox.LLM_PROXY})
+            self.desc = self._describe(s["profile"])
             if not sandbox.docker_version():
                 raise RuntimeNotReady("Docker is not running: start Docker Desktop, then start the runtime again")
             image = self._ensure_image()
-            if not os.environ.get("LOCALDA_LLM_UPSTREAM"):
+            if not os.environ.get("LOCALDA_LLM_UPSTREAM") and self.desc["kind"] == "local":
                 self._start_llama()
+            elif self.desc["kind"] == "cloud":
+                self.vision = True
+            self.model_stamp, self.described_at = self._model_stamp(), time.time()
             self._set("starting", "starting the sandbox")
             sandbox.ensure_network()
             proxy_dir = llmdyno_bridge.paths()["proxy_dir"]
-            sandbox.start_proxy(sandbox.LLM_PROXY, self.llm_upstream(), self.proxy_logs, proxy_dir, transcript=True)
+            self._start_llm_proxy()
             sandbox.start_proxy(sandbox.EDGE, f"http://host.docker.internal:{config.AGENT_PORT}", self.proxy_logs,
                                 proxy_dir, transcript=False)
             self.image = image
@@ -357,16 +498,22 @@ class Runtime:
         self.llama = subprocess.Popen(args, stdout=logf, stderr=subprocess.STDOUT, creationflags=sandbox.NOWIN)
         self._llama_job = _die_with_me(self.llama)
         self.llama_external = False
+        self.llama_args = args
         t0 = time.time()
-        while time.time() - t0 < 900:
-            if self.llama.poll() is not None:
-                tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:]
-                raise RuntimeNotReady("the model server exited while loading: " + " | ".join(tail)[-600:])
-            if self._llama_health():
-                return
-            self._set("starting", f"loading the model ({int(time.time() - t0)} s)")
-            time.sleep(1.0)
-        raise RuntimeNotReady("the model server did not become ready within 15 minutes")
+        try:
+            while time.time() - t0 < 900:
+                if self.llama.poll() is not None:
+                    tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-12:]
+                    raise RuntimeNotReady("the model server exited while loading: " + " | ".join(tail)[-600:])
+                if self._llama_health():
+                    return
+                # while the runtime starts this is its state; when a chat switches models it is only a remark
+                self.detail = f"loading the model ({int(time.time() - t0)} s)"
+                time.sleep(1.0)
+            raise RuntimeNotReady("the model server did not become ready within 15 minutes")
+        finally:
+            if self.state == "running":
+                self.detail = ""
 
     def stop(self) -> None:
         with self._lock:
@@ -381,6 +528,7 @@ class Runtime:
             sandbox.stop_all()
         finally:
             self.mounted = None
+            self.proxy_sig = self.model_stamp = self.llama_args = None
             proc, self.llama = self.llama, None
             if proc and proc.poll() is None:
                 proc.terminate()
@@ -571,6 +719,12 @@ class Runtime:
                 raise RuntimeNotReady("this chat's workspace was deleted: choose another workspace for the chat "
                                       "(the chat's menu in the Studio), then send the message again")
             self._mount(workspaces.path(wid))
+            # the chat's model, or the default: loaded or switched to before the harness starts
+            self.ensure_model(store().get(sid).get("model"), say=lambda text: turn.emit("notice", turn=turn.number, level="info", text=text))
+            turn.watch.t0 = turn.watch.last_activity = time.time()        # loading a model is not the analyst's time
+            turn.stats["context_limit"] = self.context_limit()
+            turn.emit("model", turn=turn.number, name=self.desc["profile"]["name"], kind=self.desc["kind"],
+                      provider=((self.desc["profile"].get("provider") or {}).get("name") if self.desc["kind"] == "cloud" else None))
             plans.clear_if_finished(sid)
             self._size(turn)
             self.write_agent_files(sid)       # picks up edits to notes/README.md and restores a deleted AGENTS.md
@@ -617,8 +771,10 @@ class Runtime:
             if error:
                 fields["error"] = redact.scrub_text(error)[:1200]
             turn.emit("turn_end", **fields)
+            before = store().get(sid)
             store().update(sid, status="error" if status == "error" else "idle",
-                           last_text=(turn.last_text or store().get(sid).get("last_text") or "")[:240])
+                           last_text=(turn.last_text or before.get("last_text") or "")[:240],
+                           cost_usd=round(float(before.get("cost_usd") or 0) + float(turn.stats.get("cost_usd") or 0), 6))
             context.end()
             self.turn = None
             for hook in list(self.after_turn):                # memory summaries and the like; never fatal
@@ -735,14 +891,17 @@ class Runtime:
         s = config.settings()
         d = self.desc or {}
         prof, harness = d.get("profile") or {}, d.get("harness") or {}
-        llama_up = bool(d) and (bool(os.environ.get("LOCALDA_LLM_UPSTREAM")) or self._llama_health()) \
+        cloud = d.get("kind") == "cloud"
+        llama_up = bool(d) and (bool(os.environ.get("LOCALDA_LLM_UPSTREAM")) or cloud or self._llama_health()) \
             if self.state == "running" else False
         box = sandbox.status() if self.state in ("running", "starting", "error") else {}
         docker = sandbox.docker_version() if self.state != "running" else "running"
         services = [
             {"id": "docker", "label": "Docker", "state": "up" if docker else "down", "detail": docker or "not running"},
-            {"id": "llama", "label": "Model server", "state": "up" if llama_up else ("starting" if self.state == "starting" else "down"),
-             "detail": f"127.0.0.1:{(d.get('server') or {}).get('port', '')}" if d else ""},
+            {"id": "llama", "label": "Model" if cloud else "Model server",
+             "state": "up" if llama_up else ("starting" if self.state == "starting" else "down"),
+             "detail": ((prof.get("provider") or {}).get("name") or "cloud") + " (cloud)" if cloud
+             else (f"127.0.0.1:{(d.get('server') or {}).get('port', '')}" if d else "")},
             {"id": "sandbox", "label": "Agent sandbox",
              "state": "up" if box.get(sandbox.AGENT) == "running" else ("starting" if self.state == "starting" else "down"),
              "detail": "offline network, workspace only" if box.get(sandbox.AGENT) == "running" else ""},
@@ -750,6 +909,8 @@ class Runtime:
         return {
             "ready": self.state == "running", "runtime": self.state, "runtime_detail": self.detail,
             "model": {"name": f"{prof.get('model', '')}".strip() or None, "profile": prof.get("name") or s.get("profile"),
+                      "profile_id": prof.get("id"), "kind": d.get("kind") or "local",
+                      "provider": (prof.get("provider") or {}).get("name") if cloud else None,
                       "ctx": prof.get("ctx"), "loaded": llama_up, "decode_tps": self.last_decode_tps},
             "harness": {"id": harness.get("id") or s.get("harness"), "name": harness.get("name"),
                         "version": harness.get("version")},

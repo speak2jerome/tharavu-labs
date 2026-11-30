@@ -1,0 +1,490 @@
+"""Models: what the analyst runs on, chosen and tuned in the Studio instead of by hand.
+
+Two kinds, one list:
+
+* **Local** models: GGUF files run by llama.cpp on this computer. The Studio searches Hugging Face, shows whether
+  a model will fit this machine *before* it is downloaded, downloads it, and sets how it runs: context size, how
+  much goes on the GPU, the KV-cache precision, thinking, sampling. Servers already running here (Ollama, LM
+  Studio, vLLM) can be used as they are.
+* **Cloud** models, through a provider's API: Anthropic, OpenAI, Google Gemini, DeepSeek, Moonshot (Kimi), Z.ai
+  (GLM), Alibaba Qwen, MiniMax, xAI, Mistral, OpenRouter, Groq, Together, Fireworks, Cerebras; Amazon Bedrock,
+  Microsoft Foundry and Google Vertex AI through their OpenAI-compatible endpoints; anything else through a custom
+  endpoint or a LiteLLM proxy. Per model: context window, output-token limit, reasoning effort, prices.
+
+All of it is kept by LLMDyno, the benchmarking tool this application is built on (profiles, providers, the model
+hub): this module is the gateway's front end to it (llmdyno_bridge → llmdyno_helper, under LLMDyno's interpreter).
+
+Where a key goes
+----------------
+The Studio sends a provider's API key here once; it is handed to LLMDyno, which stores it encrypted, and it is
+never returned to the Studio. When a turn runs on a cloud model, the key travels from LLMDyno to the *proxy
+container's environment* and nowhere else: not into the sandbox, not into a harness file, not into a log. The
+sandbox keeps its placeholder ("proxy-injects-the-key"). Every value that passes through this process is also
+added to the scrubber (redact.py), so it cannot appear in a command's output.
+
+What a cloud model changes
+--------------------------
+With a local model nothing leaves the computer. With a cloud model the conversation — the request, the data the
+analyst reads and the results it gets — is sent to that provider. The Studio says so where the model is chosen.
+
+Limits on spend
+---------------
+* per provider: its budget (LLMDyno's ledger; the proxy refuses requests beyond it);
+* per day, for everything: `daily_max_cost_usd` (a ledger of this application's own, same mechanism);
+* per turn: `turn_max_cost_usd` (the watchdog winds the turn down), and `turn_max_tokens` likewise.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+from pathlib import Path
+
+from . import config, llmdyno_bridge, redact
+from .llmdyno_bridge import LLMDynoError
+
+# Providers that are an OpenAI-compatible endpoint with a key: offered in the Studio by name, stored as "custom".
+PRESETS = [
+    {"id": "azure", "name": "Microsoft Foundry / Azure OpenAI", "vendor": "custom", "api_style": "openai-chat",
+     "base_url": "https://<resource>.openai.azure.com/openai/v1",
+     "fields": [{"key": "resource", "label": "Resource name", "help": "The name of your Azure OpenAI / Foundry resource"}],
+     "keys_url": "https://ai.azure.com/",
+     "notes": "The v1 endpoint of your resource. The model is your deployment's name. Models served by Foundry from other makers use "
+              "https://<resource>.services.ai.azure.com/openai/v1 instead: paste that as the address."},
+    {"id": "bedrock", "name": "Amazon Bedrock", "vendor": "custom", "api_style": "openai-chat",
+     "base_url": "https://bedrock-mantle.<region>.api.aws/v1",
+     "fields": [{"key": "region", "label": "AWS region", "help": "For example us-east-1"}],
+     "keys_url": "https://console.aws.amazon.com/bedrock/home#/api-keys",
+     "notes": "Bedrock's OpenAI-compatible endpoint (bedrock-mantle) with an Amazon Bedrock API key. Which models it serves depends on "
+              "the region. To sign with IAM credentials instead, run a LiteLLM proxy and add that as the provider."},
+    {"id": "vertex", "name": "Google Vertex AI", "vendor": "custom", "api_style": "openai-chat",
+     "base_url": "https://<location->aiplatform.googleapis.com/v1/projects/<project>/locations/<location>/endpoints/openapi",
+     "fields": [{"key": "project", "label": "Google Cloud project id"}, {"key": "location", "label": "Location", "help": "For example global or us-central1"}],
+     "keys_url": "https://console.cloud.google.com/vertex-ai",
+     "notes": "Vertex AI's OpenAI-compatible endpoint; models are named google/<model>. It takes a short-lived access token as the key "
+              "(gcloud auth print-access-token), which expires within the hour. When Google's application-default credentials are set up on "
+              "this computer the token is renewed for you before each request; otherwise paste a new one, or put a LiteLLM proxy in front."},
+    {"id": "ollama", "name": "Ollama (on this computer)", "vendor": "custom", "api_style": "openai-chat",
+     "base_url": "http://host.docker.internal:11434/v1", "fields": [], "keys_url": "https://ollama.com/", "key_optional": True, "local": True,
+     "notes": "A model Ollama already serves here. Nothing leaves the computer."},
+    {"id": "lmstudio", "name": "LM Studio (on this computer)", "vendor": "custom", "api_style": "openai-chat",
+     "base_url": "http://host.docker.internal:1234/v1", "fields": [], "keys_url": "https://lmstudio.ai/", "key_optional": True, "local": True,
+     "notes": "Start LM Studio's local server first. Nothing leaves the computer."},
+]
+CLOUD_PARAMS = ("ctx", "max_output_tokens", "reasoning_effort", "temperature", "top_p", "api_style", "extra_body")
+LOCAL_PARAMS = ("ctx", "gpu_layers", "auto_fit", "n_cpu_moe", "flash_attn", "cache_k", "cache_v", "kv_cache", "threads", "batch", "ubatch", "mlock",
+                "no_mmap", "thinking", "reasoning_budget", "max_output_tokens", "temperature", "top_p", "top_k", "min_p", "repeat_penalty",
+                "presence_penalty", "extra_args")
+EFFORTS = ("", "minimal", "low", "medium", "high", "xhigh", "max")
+READS = ("overview", "models", "specs", "price", "local_servers", "hub_search", "hub_repo", "hub_estimate", "recommended", "profile_check",
+         "profile_defaults", "describe", "paths", "profiles", "provider_test")
+_lock = threading.RLock()
+_overview: tuple[float, dict | None] = (0.0, None)
+_downloads: dict[str, dict] = {}
+_generation = 0
+
+
+def generation() -> int:
+    """Goes up whenever a provider or a profile is changed from here: the runtime then asks LLMDyno again how to run
+    the model in use, so a new key, price or setting takes effect with the next message."""
+    return _generation
+
+
+def _ask(action: str, request: dict | None = None, timeout: float = 120) -> dict:
+    global _overview, _generation
+    try:
+        out = llmdyno_bridge.ask(action, request, timeout)
+    finally:
+        if action not in READS or action == "provider_test":
+            with _lock:
+                _overview = (0.0, None)
+                if action not in READS:
+                    _generation += 1
+    return out
+
+
+def available() -> tuple[bool, str]:
+    try:
+        llmdyno_bridge.python()
+        return True, ""
+    except LLMDynoError as e:
+        return False, str(e)
+
+
+def is_local_url(url: str) -> bool:
+    return any(h in (url or "") for h in ("//host.docker.internal", "//localhost", "//127.0.0.1", "//[::1]"))
+
+
+def overview(fresh: bool = False) -> dict:
+    """Everything the Models panel shows. Cached for a few seconds: each question to LLMDyno starts a process."""
+    global _overview
+    with _lock:
+        if not fresh and _overview[1] is not None and time.time() - _overview[0] < 15:
+            data = _overview[1]
+        else:
+            data = _ask("overview", timeout=90)
+            _overview = (time.time(), data)
+    s = config.settings()
+    providers = {p["id"]: p for p in data["providers"]}
+    profiles = []
+    for p in data["profiles"]:
+        q = dict(p)
+        if q["kind"] == "cloud":
+            prov = providers.get(q.get("provider")) or {}
+            q["on_this_computer"] = is_local_url(prov.get("base_url") or "")
+        else:
+            q["on_this_computer"] = True
+        q["active"] = s.get("profile") in (q["id"], q["name"])
+        profiles.append(q)
+    tags = _tags()
+    for p in data["providers"]:
+        p["on_this_computer"] = is_local_url(p.get("base_url") or "")
+        p["preset"] = (tags.get(p["id"]) or {}).get("preset")
+    return {"ok": True, "llmdyno": data.get("version"), "profiles": profiles, "providers": data["providers"], "vendors": data["vendors"],
+            "presets": PRESETS, "models": data["models"], "harnesses": data["harnesses"], "active": s.get("profile"), "harness": s.get("harness"),
+            "downloads": downloads(), "efforts": list(EFFORTS),
+            "limits": {k: s.get(k) for k in ("turn_max_cost_usd", "daily_max_cost_usd", "turn_max_tokens")}, "spend": spend(data["providers"])}
+
+
+def profile(ref: str | None) -> dict | None:
+    """A profile by id or name, from the overview."""
+    if not ref:
+        return None
+    try:
+        return next((p for p in overview()["profiles"] if ref in (p["id"], p["name"])), None)
+    except LLMDynoError:
+        return None
+
+
+def choices() -> list[dict]:
+    """The models a chat can be given, for the drop-down: [{id, name, kind, where, ctx, price}]."""
+    try:
+        o = overview()
+    except LLMDynoError:
+        return []
+    out = []
+    for p in o["profiles"]:
+        if p["kind"] == "local" and p.get("model_status") not in (None, "ready"):
+            continue
+        price = p.get("pricing") or {}
+        out.append({"id": p["id"], "name": p["name"], "kind": p["kind"], "local": bool(p["on_this_computer"]), "ctx": p.get("ctx"),
+                    "model": p.get("model"), "vendor": p.get("vendor"), "provider": p.get("provider_name"), "default": bool(p["active"]),
+                    "price": {k: price.get(k) for k in ("input", "output", "cached") if price.get(k) is not None}})
+    return sorted(out, key=lambda x: (not x["default"], not x["local"], x["name"].lower()))
+
+
+# ---------------------------------------------------------------------------------------------- providers
+def _clean_url(url: str | None) -> str | None:
+    """An address as the proxy container can use it: a server on this computer is reached through Docker's host name."""
+    if not url:
+        return None
+    url = url.strip().rstrip("/")
+    for local in ("//localhost", "//127.0.0.1", "//0.0.0.0"):
+        url = url.replace(local, "//host.docker.internal")
+    return url
+
+
+def preset_url(preset_id: str, values: dict | None) -> tuple[dict, str]:
+    """(the preset, its address with the user's values filled in)."""
+    p = next((x for x in PRESETS if x["id"] == preset_id), None)
+    if p is None:
+        raise ValueError(f"unknown kind of provider '{preset_id}'")
+    url = p["base_url"]
+    values = {k: str(v).strip() for k, v in (values or {}).items() if str(v or "").strip()}
+    missing = [f["label"] for f in p["fields"] if f["key"] not in values]
+    if missing:
+        raise ValueError("needed: " + ", ".join(missing))
+    loc = values.get("location", "")
+    url = url.replace("<location->", "" if loc.lower() == "global" else f"{loc}-")
+    for k, v in values.items():
+        if not all(ch.isalnum() or ch in "-_." for ch in v):
+            raise ValueError(f"'{v}' is not a valid value here")
+        url = url.replace(f"<{k}>", v)
+    return p, url
+
+
+def _tags() -> dict:
+    try:
+        return json.loads((config.STATE / "model_providers.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def tag_provider(pid: str, preset_id: str | None) -> None:
+    """Remember which preset a provider was made from (LLMDyno knows it only as a custom endpoint)."""
+    data = _tags()
+    if preset_id:
+        data[pid] = {"preset": preset_id}
+    else:
+        data.pop(pid, None)
+    f = config.STATE / "model_providers.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def renew_token(provider_id: str) -> bool:
+    """A Vertex AI provider's access token lasts an hour. With Google's application-default credentials on this
+    computer (and the google-auth package), get a new one and hand it to LLMDyno. True when it was renewed."""
+    if (_tags().get(provider_id) or {}).get("preset") != "vertex":
+        return False
+    try:
+        import google.auth
+        import google.auth.transport.requests
+        creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        creds.refresh(google.auth.transport.requests.Request())
+    except Exception as e:                       # not installed, not signed in: the stored token is used as it is
+        print(f"[models] Vertex AI token not renewed ({type(e).__name__}): the stored one is used", flush=True)
+        return False
+    set_key(provider_id, creds.token)
+    return True
+
+
+def add_provider(vendor: str, api_key: str | None = None, name: str | None = None, base_url: str | None = None, api_style: str | None = None,
+                 budget_usd: float | None = None) -> dict:
+    if api_key:
+        redact.add_secret(api_key)
+    return _ask("provider_add", {"vendor": vendor, "api_key": api_key, "name": name, "base_url": _clean_url(base_url), "api_style": api_style,
+                                 "budget_usd": 5.0 if budget_usd is None else float(budget_usd)})["provider"]
+
+
+def update_provider(pid: str, **patch) -> dict:
+    if patch.get("base_url"):
+        patch["base_url"] = _clean_url(patch["base_url"])
+    return _ask("provider_update", {"id": pid, **{k: v for k, v in patch.items() if k in ("name", "budget_usd", "api_style", "base_url")}})["provider"]
+
+
+def set_key(pid: str, api_key: str | None) -> dict:
+    if api_key:
+        redact.add_secret(api_key)
+    return _ask("provider_key", {"id": pid, "api_key": api_key or ""})["provider"]
+
+
+def test_provider(pid: str) -> dict:
+    return _ask("provider_test", {"id": pid}, timeout=60)["test"]
+
+
+def reset_spend(pid: str) -> dict:
+    return _ask("provider_reset", {"id": pid})["provider"]
+
+
+def delete_provider(pid: str) -> None:
+    _ask("provider_delete", {"id": pid})
+    tag_provider(pid, None)
+
+
+def add_preset(preset_id: str, values: dict | None, api_key: str | None = None, name: str | None = None, budget_usd: float | None = None) -> dict:
+    """A provider from a preset: Microsoft Foundry, Amazon Bedrock, Google Vertex AI, Ollama, LM Studio."""
+    p, url = preset_url(preset_id, values)
+    if not api_key and not p.get("key_optional"):
+        raise ValueError("an API key is needed")
+    prov = add_provider("custom", api_key or None, name or p["name"].split(" (")[0], url, p["api_style"], budget_usd)
+    tag_provider(prov["id"], preset_id)
+    return prov
+
+
+def price(vendor: str, model: str) -> dict | None:
+    return _ask("price", {"vendor": vendor, "model": model}, timeout=60).get("match")
+
+
+def local_servers() -> list[dict]:
+    return _ask("local_servers", timeout=30)["servers"]
+
+
+# ---------------------------------------------------------------------------------------------- profiles
+def _params(kind: str, given: dict | None) -> dict:
+    allowed = CLOUD_PARAMS if kind == "cloud" else LOCAL_PARAMS
+    out = {}
+    for k, v in (given or {}).items():
+        if k not in allowed:
+            raise ValueError(f"'{k}' is not a setting of a {kind} model; settings: {', '.join(allowed)}")
+        if v in ("", None):
+            continue
+        if k in ("ctx", "max_output_tokens", "n_cpu_moe", "threads", "batch", "ubatch", "top_k", "reasoning_budget"):
+            v = int(v)
+        elif k in ("temperature", "top_p", "min_p", "repeat_penalty", "presence_penalty"):
+            v = float(v)
+        elif k == "gpu_layers" and str(v).lstrip("-").isdigit():
+            v = int(v)
+        elif k == "extra_body" and isinstance(v, str):
+            v = json.loads(v)
+        out[k] = v
+    return out
+
+
+def add_cloud(model: str, provider: str | None = None, vendor: str | None = None, api_key: str | None = None, base_url: str | None = None,
+              name: str | None = None, pricing=None, params: dict | None = None, budget_usd: float | None = None, api_style: str | None = None) -> dict:
+    if not (model or "").strip():
+        raise ValueError("choose the model")
+    if not provider and not vendor:
+        raise ValueError("choose the provider")
+    if api_key:
+        redact.add_secret(api_key)
+    return _ask("profile_cloud", {"model": model.strip(), "provider": provider, "vendor": vendor, "api_key": api_key, "base_url": _clean_url(base_url),
+                                  "name": name, "pricing": pricing, "params": _params("cloud", params), "budget_usd": budget_usd,
+                                  "api_style": api_style}, timeout=90)["profile"]
+
+
+def add_local(model_id: str | None = None, repo: str | None = None, quant: str | None = None, path: str | None = None, name: str | None = None,
+              params: dict | None = None) -> dict:
+    return _ask("profile_local", {"model_id": model_id, "repo": repo, "quant": quant, "path": path, "name": name,
+                                  "params": _params("local", params)}, timeout=120)["profile"]
+
+
+def update_profile(pid: str, kind: str, name: str | None = None, pricing: dict | None = None, model: str | None = None, params: dict | None = None,
+                   notes: str | None = None) -> dict:
+    return _ask("profile_update", {"id": pid, "name": name, "pricing": pricing, "model": model, "notes": notes, "params": _params(kind, params)})["profile"]
+
+
+def delete_profile(pid: str) -> None:
+    s = config.settings()
+    p = profile(pid)
+    if p and p["active"]:
+        raise ValueError("this is the model in use: choose another one first")
+    _ask("profile_delete", {"id": pid})
+    if p and s.get("profile") in (p["id"], p["name"]):
+        config.save_settings({"profile": None})
+
+
+def check(pid: str | None = None, model_id: str | None = None, params: dict | None = None, exact: bool = False) -> dict:
+    """Will a local model fit this machine with these settings: verdict, projected memory, warnings."""
+    return _ask("profile_check", {"id": pid, "model_id": model_id, "params": _params("local", params), "exact": exact}, timeout=180)["check"]
+
+
+def defaults(kind: str = "local", model_id: str | None = None) -> dict:
+    return _ask("profile_defaults", {"kind": kind, "model_id": model_id})["defaults"]
+
+
+def use(pid: str) -> dict:
+    """Make a profile the model new chats run on."""
+    p = profile(pid)
+    if p is None:
+        raise KeyError(pid)
+    if p["kind"] == "local" and p.get("model_status") not in (None, "ready"):
+        raise ValueError("this model's file is not here yet: wait for the download")
+    config.save_settings({"profile": p["name"]})
+    global _overview
+    with _lock:
+        _overview = (0.0, None)
+    return p
+
+
+# ---------------------------------------------------------------------------------------------- the model hub
+def hub_search(q: str, sort: str = "downloads", limit: int = 25) -> list[dict]:
+    return _ask("hub_search", {"q": q, "sort": sort, "limit": limit}, timeout=60)["results"]
+
+
+def hub_repo(repo: str) -> dict:
+    return _ask("hub_repo", {"repo": repo}, timeout=90)["repo"]
+
+
+def hub_estimate(repo: str, quant: str, params: dict | None = None) -> dict:
+    return _ask("hub_estimate", {"repo": repo, "quant": quant, "params": _params("local", params)}, timeout=120)["estimate"]
+
+
+def recommended() -> list[dict]:
+    return _ask("recommended", timeout=60)["items"]
+
+
+def specs() -> dict:
+    return _ask("specs", timeout=60)
+
+
+def download(repo: str, quant: str) -> dict:
+    """Start downloading a model file (gigabytes; it carries on in the background and resumes when interrupted)."""
+    key = f"{repo}:{quant}".lower()
+    with _lock:
+        cur = _downloads.get(key)
+        if cur and cur["proc"].poll() is None:
+            return {"ok": True, "already": True, "key": key}
+        log = config.STATE / "logs" / "model_downloads.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        _downloads[key] = {"repo": repo, "quant": quant, "started": time.time(), "proc": llmdyno_bridge.start("download", {"repo": repo, "quant": quant}, log)}
+    return {"ok": True, "key": key}
+
+
+def downloads() -> list[dict]:
+    out = []
+    with _lock:
+        for key, d in list(_downloads.items()):
+            code = d["proc"].poll()
+            if code is not None and time.time() - d["started"] > 86400:
+                _downloads.pop(key)
+                continue
+            out.append({"key": key, "repo": d["repo"], "quant": d["quant"], "started": d["started"],
+                        "state": "running" if code is None else ("done" if code == 0 else "failed")})
+    return out
+
+
+def models_on_disk() -> list[dict]:
+    return _ask("models", timeout=60)["models"]
+
+
+def delete_model(mid: str, files: bool = False) -> dict:
+    return _ask("model_delete", {"id": mid, "files": files})["removed"]
+
+
+# ---------------------------------------------------------------------------------------------- spend
+DAY_LEDGER = "tharavu_day_"
+
+
+def _ledger_dir() -> Path | None:
+    try:
+        return Path(llmdyno_bridge.paths()["data"]) / "ledgers"
+    except Exception:
+        return None
+
+
+def ledger_total(name: str) -> float:
+    d = _ledger_dir()
+    if d is None or not d.is_dir():
+        return 0.0
+    total = 0.0
+    for f in list(d.glob(f"{name}.json")) + list(d.glob(f"{name}__*.json")):
+        try:
+            total += float(json.loads(f.read_text()).get("spent_usd", 0))
+        except (OSError, ValueError):
+            continue
+    return total
+
+
+def day_ledger(t: float | None = None) -> str:
+    return DAY_LEDGER + time.strftime("%Y-%m-%d", time.localtime(t))
+
+
+def spent_today() -> float:
+    return ledger_total(day_ledger())
+
+
+def spend(providers: list[dict] | None = None) -> dict:
+    s = config.settings()
+    return {"today_usd": round(spent_today(), 4), "daily_limit_usd": float(s.get("daily_max_cost_usd") or 0),
+            "providers": [{"id": p["id"], "name": p["name"], "spent_usd": round(float(p.get("spent_usd") or 0), 4),
+                           "budget_usd": float(p.get("budget_usd") or 0)} for p in providers or []]}
+
+
+def ledgers_for_turn(desc: dict) -> list[dict]:
+    """The spend ledgers the proxy enforces while a cloud model runs: the provider's own budget, and today's limit."""
+    out = list(desc.get("ledgers") or [])
+    priced = desc.get("kind") == "cloud" and any(v for v in (desc.get("prices") or {}).values())
+    prov = (desc.get("profile") or {}).get("provider") or {}
+    if priced and not out and prov.get("budget_usd") and not is_local_url(desc.get("upstream") or ""):
+        out.append({"name": f"provider_{prov['id']}", "budget": float(prov["budget_usd"])})       # Azure, Bedrock, Vertex, a custom endpoint
+    limit = float(config.settings().get("daily_max_cost_usd") or 0)
+    if priced:
+        out.append({"name": day_ledger(), "budget": limit if limit > 0 else 0})
+    return out
+
+
+def blocked_reason(desc: dict) -> str | None:
+    """Why a turn on this model must not start now (a limit already reached), or None."""
+    if desc.get("kind") != "cloud" or not any(v for v in (desc.get("prices") or {}).values()):
+        return None                                  # a model with no price costs nothing as far as anyone here can tell
+    limit = float(config.settings().get("daily_max_cost_usd") or 0)
+    if limit > 0 and spent_today() >= limit:
+        return (f"today's limit on spend for cloud models (${limit:,.2f}) has been reached. Raise it under Models → Limits, "
+                "or switch this chat to a model on this computer")
+    prov = (desc.get("profile") or {}).get("provider") or {}
+    if prov.get("budget_usd") and float(prov.get("spent_usd") or 0) >= float(prov["budget_usd"]):
+        return (f"the budget of {prov['name']} (${float(prov['budget_usd']):,.2f}) is used up. Raise it or reset its spend under "
+                "Models → Providers")
+    return None

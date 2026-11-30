@@ -57,6 +57,10 @@ class Watch:
         self.nudge_calls = int(s.get("nudge_tool_calls") or 0)
         self.repeat_limit = max(2, int(s.get("loop_repeat_limit") or 4))
         self.grace_s = int(s.get("wrap_up_grace_seconds") or GRACE_S)
+        self.max_cost = float(s.get("turn_max_cost_usd") or 0)          # dollars one request may cost (cloud models)
+        self.max_tokens = int(s.get("turn_max_tokens") or 0)            # output tokens of one request
+        self.cost = 0.0
+        self.tokens = 0
         self.size: str | None = None
         self.harness_pid_file = harness_pid_file
         self.t0 = self.last_activity = time.time()
@@ -99,6 +103,16 @@ class Watch:
     # ------------------------------------------------------------------ what the turn reports
     def activity(self) -> None:
         self.last_activity = time.time()
+
+    def spend(self, cost_usd: float | None, output_tokens: int | None) -> None:
+        """A response came back: what it cost and how much it wrote. At a limit the analyst is told to wrap up; well
+        past it (the answer it writes on the way out also costs) the turn is stopped."""
+        self.cost += float(cost_usd or 0)
+        self.tokens += int(output_tokens or 0)
+        if self.max_cost and self.cost >= self.max_cost:
+            self._wrap_up(f"the cost limit of ${self.max_cost:,.2f} for one request was reached (${self.cost:,.2f} spent)")
+        if self.max_tokens and self.tokens >= self.max_tokens:
+            self._wrap_up(f"the limit of {self.max_tokens:,} output tokens for one request was reached")
 
     def _nudge(self, key: str, to_analyst: str, to_user: str | None = None, level: str = "warn") -> None:
         with self._lock:
@@ -214,6 +228,8 @@ class Watch:
             self._poll(list_processes())
         if self.wrap_up_at is not None and now >= self.wrap_up_at:
             return self.stop_reason
+        if self.max_cost and self.cost >= self.max_cost * 1.5:
+            return f"the cost limit of ${self.max_cost:,.2f} for one request was passed by half again (${self.cost:,.2f} spent)"
         # A tool call with no process in the sandbox runs inside the harness itself (its built-in read, write, edit).
         # Those take milliseconds. One that has not come back is stuck where there is no process to end: the only
         # remedy is to stop the turn, and to say what hung. (Found in UC-16: the harness's `read` on a named pipe
@@ -278,4 +294,6 @@ class Watch:
         with self._lock:
             return {"elapsed_s": int(time.time() - self.t0), "tool_calls": self.calls, "processes": list(self.procs),
                     "wrapping_up": self.wrap_up_at is not None, "reason": self.stop_reason,
-                    "limits": {"turn_max_s": self.turn_max_s, "tool_max_s": self.tool_max_s, "max_tool_calls": self.max_calls}}
+                    "limits": {"turn_max_s": self.turn_max_s, "tool_max_s": self.tool_max_s, "max_tool_calls": self.max_calls,
+                               "max_cost_usd": self.max_cost, "max_tokens": self.max_tokens},
+                    "cost_usd": round(self.cost, 4), "output_tokens": self.tokens}
