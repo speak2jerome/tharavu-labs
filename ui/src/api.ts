@@ -118,6 +118,7 @@ export type ModelProfile = {
 export type ModelProvider = {
   id: string; name: string; vendor: string; base_url: string | null; api_style: string | null; budget_usd: number; spent_usd: number;
   has_key: boolean; models: string[]; last_test: { ok?: boolean; error?: string | null; at?: number } | null; on_this_computer: boolean; preset: string | null;
+  headers?: Record<string, string>;      // sent with every request besides the key: a workspace id, an API version (not secrets)
 };
 export type ModelVendor = { id: string; name: string; base_url: string | null; api_style: string | null; keys_url: string | null; notes: string | null; key_optional: boolean | null };
 export type ModelPreset = {
@@ -145,7 +146,7 @@ export type FitCheck = {
 };
 export type HubRepo = { repo: string; downloads: number; likes: number; updated: string; gated: boolean };
 export type HubVariant = { id: string; quant: string; size_bytes: number; mmproj: boolean; fits_hint: string };
-export type ProviderBody = { vendor?: string; preset?: string; values?: Record<string, string>; name?: string; api_key?: string; base_url?: string; api_style?: string; budget_usd?: number };
+export type ProviderBody = { vendor?: string; preset?: string; values?: Record<string, string>; name?: string; api_key?: string; base_url?: string; api_style?: string; budget_usd?: number; headers?: Record<string, string> };
 export type ModelBody = {
   kind?: "local" | "cloud"; name?: string; notes?: string; params?: Record<string, unknown>; provider?: string; model?: string;
   pricing?: { input?: number; output?: number; cached?: number } | null; model_id?: string; repo?: string; quant?: string; path?: string; exact?: boolean;

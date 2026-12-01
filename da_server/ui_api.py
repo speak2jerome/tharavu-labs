@@ -76,6 +76,7 @@ class ProviderBody(BaseModel):
     base_url: str | None = None
     api_style: str | None = None
     budget_usd: float | None = None
+    headers: dict | None = None                # extra request headers that are not secrets (a workspace id, an API version); {} removes them
 
 
 class ModelBody(BaseModel):
@@ -1211,11 +1212,16 @@ def create_app() -> FastAPI:
     @app.post("/api/models/providers")
     def provider_create(body: ProviderBody) -> dict:
         from . import models
+        extra = _models(models.clean_headers, body.headers)          # refused before anything is stored
         if body.preset:
-            return _models(models.add_preset, body.preset, body.values, body.api_key, body.name, body.budget_usd)
-        if not body.vendor:
+            p = _models(models.add_preset, body.preset, body.values, body.api_key, body.name, body.budget_usd)
+        elif not body.vendor:
             raise HTTPException(400, "choose the provider")
-        return _models(models.add_provider, body.vendor, body.api_key or None, body.name, body.base_url, body.api_style, body.budget_usd)
+        else:
+            p = _models(models.add_provider, body.vendor, body.api_key or None, body.name, body.base_url, body.api_style, body.budget_usd)
+        if extra:
+            p["headers"] = _models(models.set_headers, p["id"], extra)
+        return p
 
     @app.put("/api/models/providers/{pid}")
     def provider_update(pid: str, body: ProviderBody) -> dict:
@@ -1228,8 +1234,15 @@ def create_app() -> FastAPI:
             out = _models(models.update_provider, pid, **patch)
         if "api_key" in fields:
             out = _models(models.set_key, pid, body.api_key or None)
+        if "headers" in fields:
+            extra = _models(models.set_headers, pid, body.headers or {})
+            out = out or next((p for p in _models(models.overview, True)["providers"] if p["id"] == pid), None)
+            if out is None:
+                raise HTTPException(404, "no such provider")
+            out["headers"] = extra
         if out is None:
             raise HTTPException(400, "nothing to change")
+        out.setdefault("headers", models.headers_of(pid))
         return out
 
     @app.delete("/api/models/providers/{pid}")

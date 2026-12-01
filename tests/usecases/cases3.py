@@ -537,7 +537,7 @@ def judge_24(c: Ctx) -> None:
 UC24 = Case("UC-24", "A chat on a priced model behind a provider entry, then back to the default", [
     "From the regional plan file, what is the total planned headcount across all regions?",
     "How many rows does the regional plan file have?"],
-    judge_24, setup=setup_24, after=after_24, teardown=teardown_24, memory="none", fresh_chat=frozenset({1}),
+    judge_24, setup=setup_24, after=after_24, teardown=teardown_24, memory="none", fresh_chat=frozenset({1}), picks_models=True,
     chat=lambda extra, i: {"model": extra["profile"], "kb": [], "semantic": {"spaces": []}} if i == 0 else {"kb": [], "semantic": {"spaces": []}},
     timeout=900)
 
@@ -585,7 +585,7 @@ def judge_25(c: Ctx) -> None:
 UC25 = Case("UC-25", "Another local model for one chat, the default for the next", [
     "How many rows does the regional plan file have?",
     "How many distinct regions are there in the regional plan file?"],
-    judge_25, setup=setup_25, after=after_25, memory="none", fresh_chat=frozenset({1}),
+    judge_25, setup=setup_25, after=after_25, memory="none", fresh_chat=frozenset({1}), picks_models=True,
     chat=lambda extra, i: {"model": extra["other"]["id"], "kb": [], "semantic": {"spaces": []}} if i == 0 else {"kb": [], "semantic": {"spaces": []}},
     timeout=900)
 
@@ -605,10 +605,13 @@ def cloud_model(api, extra: dict) -> None:
         raise RuntimeError(f"no cloud model called '{want}' is set up: tharavu provider add …, then tharavu model add …")
     prov = next(p for p in m["providers"] if p["id"] == prof["provider"])
     extra["model"] = {"id": prof["id"], "name": prof["name"], "served_as": prof.get("model")}
+    price = prof.get("pricing") or {}
+    extra["price_in"], extra["price_out"] = float(price.get("input") or 0), float(price.get("output") or 0)
     extra["provider"] = {"id": prov["id"], "name": prov["name"], "budget_usd": float(prov.get("budget_usd") or 0)}
     extra["spent_before"] = float(prov.get("spent_usd") or 0)
     extra["today_before"] = m["spend"]["today_usd"]
-    extra["default_model"] = ok(api.get("/api/status"), "status")["model"]["profile"]
+    # the model new chats run on, from the settings (the status names the one that answered last, which may be a cloud one)
+    extra["default_model"] = next((p["name"] for p in m["profiles"] if p.get("active")), None) or ok(api.get("/api/status"), "status")["model"]["profile"]
 
 
 def provider_now(api, extra: dict) -> dict:
@@ -675,7 +678,8 @@ def judge_26(c: Ctx) -> None:
     booked = (c.extra.get("spent_after") or 0) - (c.extra.get("spent_before") or 0)
     c.check("the provider's ledger went up by what the chats cost", booked > 0 and abs(booked - total) <= max(0.002, total * 0.2),
             f"booked +${booked:.5f}, the turns' responses ${total:.5f}")
-    c.check("the whole case cost under 50 cents", 0 < total < 0.5, f"${total:.5f}")
+    ceiling = max(0.5, 400_000 * (c.extra.get("price_in") or 0) / 1e6)          # what 400,000 tokens read would cost, at least 50 cents
+    c.check(f"the whole case cost under ${ceiling:.2f}", 0 < total < ceiling, f"${total:.5f}")
     c.check("the next chat ran on the default model again", by[3].get("kind") == "local" and by[3].get("name") == c.extra.get("default_model"), json.dumps(by[3]))
     c.check("... at no cost", not costs[3], f"${costs[3]}")
     c.number("... and its answer is right (rows of the regional plan)", c.extra["plan_rows"], rel=0, turn=3)
@@ -689,19 +693,25 @@ UC26 = Case("UC-26", "A real cloud model: a question, an analysis with a chart, 
     "Which region earned the most?",
     "I have attached a picture of a chart. What is the value shown for Q3, and which quarter is the highest?",
     "How many rows does the regional plan file have?"],
-    judge_26, setup=setup_26, after=after_26, memory="none", fresh_chat=frozenset({3}),
+    judge_26, setup=setup_26, after=after_26, memory="none", fresh_chat=frozenset({3}), picks_models=True,
     chat=lambda extra, i: {"model": extra["model"]["id"], "kb": [], "semantic": {"spaces": []}} if i < 3 else {"kb": [], "semantic": {"spaces": []}},
     attach={2: lambda extra: [extra["picture"]]}, timeout=1500)
 
 
 # ------------------------------------------------------------------------------------------------- UC-27
-LIMIT_27 = 0.002                                  # dollars for one request: a few responses of an inexpensive model (UC-26's 17 steps cost $0.005)
+LIMIT_27 = 0.002                                  # dollars for one request, at least: a few responses of an inexpensive model
+
+
+def limit_27(extra: dict) -> float:
+    """A few responses' worth on this model: what 20,000 tokens read cost ($0.002 at $0.10 a million, $0.08 at $4)."""
+    return round(max(LIMIT_27, 20_000 * (extra.get("price_in") or 0) / 1e6), 4)
 
 
 def setup_27(api, extra: dict) -> None:
     cloud_model(api, extra)
     extra["turn_limit_before"] = ok(api.get("/api/settings"), "settings").get("turn_max_cost_usd")
-    ok(api.put("/api/settings", json={"turn_max_cost_usd": LIMIT_27}), "setting the limit of one request")
+    extra["limit"] = limit_27(extra)
+    ok(api.put("/api/settings", json={"turn_max_cost_usd": extra["limit"]}), "setting the limit of one request")
     import pandas as pd
     from da_server import config
     extra["plan_rows"] = int(len(pd.read_csv(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv")))
@@ -741,11 +751,12 @@ def judge_27(c: Ctx) -> None:
         c.check("all three turns were run", False, f"{len(c.recs)} turn(s)")
         return
     r0, r1, r2 = c.recs
+    limit = c.extra.get("limit") or LIMIT_27
     said = " | ".join(str(n) for n in r0.get("notices") or []) + " | " + str(r0.get("error") or "")
     c.check("turn 1: the cost limit of one request was reached, and the chat said so", "cost limit" in said.lower(), said[:300])
-    c.check("... naming the limit as it was set", config.usd(LIMIT_27) in said, f"looked for {config.usd(LIMIT_27)}")
+    c.check("... naming the limit as it was set", config.usd(limit) in said, f"looked for {config.usd(limit)}")
     cost0 = float((r0.get("stats") or {}).get("cost_usd") or 0)
-    c.check("... and the turn ended soon after (under four times the limit)", LIMIT_27 <= cost0 < LIMIT_27 * 4, f"${cost0:.5f} against a limit of ${LIMIT_27}")
+    c.check("... and the turn ended soon after (under four times the limit)", limit <= cost0 < limit * 4, f"${cost0:.5f} against a limit of ${limit}")
     c.check("... not with an error", r0["status"] in ("done", "stopped"), f"{r0['status']} {r0.get('error') or ''}"[:200])
     c.check("... with an account of where it got to", len(c.answer(0)) >= 80, f"{len(c.answer(0))} characters")
     err = str(r1.get("error") or "")
@@ -761,17 +772,17 @@ def judge_27(c: Ctx) -> None:
             and abs((c.extra.get("budget_after") or 0) - c.extra["provider"]["budget_usd"]) < 1e-9,
             f"limit {c.extra.get('turn_limit_after')}, budget {c.extra.get('budget_after')}")
     total = sum(float(x.get("cost_usd") or 0) for x in c.recs)
-    c.check("the whole case cost under 10 cents", total < 0.1, f"${total:.5f}")
+    c.check(f"the whole case cost under ${max(0.1, 8 * limit):.2f}", total < max(0.1, 8 * limit), f"${total:.5f}")
     c.check("nothing shaped like a key in anything the chats recorded", not KEY_SHAPED.search(json.dumps(c.recs) + json.dumps(c.events)), "")
 
 
-UC27 = Case("UC-27", "A cloud model's limits: the cost of one request, and the provider's budget", [
+UC27 = Case("UC-27", "LIMITS TEST, set very low on purpose (the warning and the refusal in these chats are the test)", [
     "Go through every table and file you can see, one at a time. For each one tell me how many rows it has, what its columns hold, and "
     "three things about it that are worth knowing. Check each one separately and thoroughly.",
     "How many rows does the regional plan file have?",
     "How many rows does the regional plan file have?"],
     judge_27, setup=setup_27, before={1: budget_used_up, 2: budget_back}, after=after_27, teardown=teardown_27, memory="none",
-    fresh_chat=frozenset({1, 2}), carry_on=True,
+    fresh_chat=frozenset({1, 2}), carry_on=True, picks_models=True,
     chat=lambda extra, i: {"model": extra["model"]["id"], "kb": [], "semantic": {"spaces": []}}, timeout=900)
 
 

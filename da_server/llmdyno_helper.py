@@ -29,7 +29,9 @@ ever returns one, to the gateway process, for the proxy container's environment.
 from __future__ import annotations
 
 import json
+import re
 import sys
+import time
 from pathlib import Path
 
 
@@ -52,6 +54,53 @@ def _find_profile(ref: str) -> dict:
         raise LookupError(f"there is no model '{ref}' any more (models: "
                           + (", ".join(p["name"] for p in rows if not str(p["id"]).startswith("prof_sample")) or "none") + ")")
     return hit[0]
+
+
+# ---------------------------------------------------------------------------------------------- how a Claude model thinks
+_CLAUDE = re.compile(r"claude-(opus|sonnet|haiku)-(\d{1,2})(?:-(\d+))?(?:-|$)")
+_ADAPTIVE_FROM = {"opus": (4, 7), "sonnet": (5, 0), "haiku": (5, 0)}
+
+
+def thinks_adaptively_by_name(model: str) -> bool | None:
+    """From the model's name alone: True (adaptive only), False (takes a budget), None (not a name known here)."""
+    m = str(model or "").lower().rsplit("/", 1)[-1]
+    if re.match(r"claude-(fable|mythos)", m):
+        return True
+    hit = _CLAUDE.match(m)
+    if not hit:                                         # claude-3-5-sonnet-…: older naming, older thinking
+        return None if not m.startswith("claude-") else False
+    minor = hit.group(3) or "0"                         # claude-opus-5 is 5.0; claude-opus-4-20250514 is 4.0 with a date
+    return (int(hit.group(2)), int(minor) if len(minor) <= 2 else 0) >= _ADAPTIVE_FROM[hit.group(1)]
+
+
+def takes_thinking_budget(upstream: str, model: str, key: str, headers: dict | None = None) -> bool:
+    """Does this model accept thinking with a token budget? That is what the harnesses send for a reasoning level.
+    Claude's current models refuse it ("thinking.type.enabled is not supported for this model"): they think
+    adaptively, steered by an effort level in a field the harnesses do not write. The provider's Models API is asked
+    and the answer kept for a week; when it cannot be asked, the model's name decides."""
+    from llmdyno import config
+    cache = Path(config.DATA) / "cache" / "tharavu_thinking.json"
+    try:
+        known = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = {}
+    hit = known.get(model)
+    if isinstance(hit, dict) and time.time() - float(hit.get("at") or 0) < 7 * 86400:
+        return bool(hit.get("budget"))
+    try:
+        import httpx
+        from llmdyno.providers import registry
+        base = registry.host_url(upstream).rstrip("/")
+        url = f"{base}/models/{model}" if base.endswith("/v1") else f"{base}/v1/models/{model}"
+        r = httpx.get(url, headers={"x-api-key": key, "anthropic-version": "2023-06-01", **(headers or {})}, timeout=10)
+        r.raise_for_status()
+        budget = bool(r.json()["capabilities"]["thinking"]["types"]["enabled"]["supported"])
+        known[model] = {"at": time.time(), "budget": budget}
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(known), encoding="utf-8")
+        return budget
+    except Exception:  # noqa: BLE001 - no Models API there, no network, another shape: the name decides
+        return thinks_adaptively_by_name(model) is not True
 
 
 # ---------------------------------------------------------------------------------------------- running a profile
@@ -101,15 +150,24 @@ def describe(req: dict) -> dict:
         from llmdyno.providers import registry
         if not key and vendor not in registry.KEYLESS:
             return {"ok": False, "error": f"no API key is saved for {prov['name']}: add it under Models → Providers"}
+        extra = (req.get("provider_headers") or {}).get(prov["id"]) or {}
+        thinking = None
+        if style == "anthropic" and not takes_thinking_budget(upstream, model_name, key or "", extra):
+            # the harness is given no reasoning level, so it writes no thinking field; the model then thinks adaptively
+            # at its own default effort
+            prof = {**prof, "params": {**p, "reasoning_effort": None}}
+            thinking = "adaptive"
         rc = executor.run_ctx(prof, style, model_name, proxy, req.get("session_id") or "localda")
         ledgers = [{"name": f"provider_{prov['id']}", "budget": prov["budget_usd"]}] if prov and vendor != "custom" else []
         out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "cloud", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": prof["remote_model"],
-                            "params": p, "vendor": vendor, "pricing": prof.get("pricing") or {},
+                            "params": p, "vendor": vendor, "pricing": prof.get("pricing") or {}, "thinking": thinking,
                             "provider": {"id": prov["id"], "name": prov["name"], "vendor": vendor, "budget_usd": prov["budget_usd"],
                                          "spent_usd": llm.ledger_spent(prov["id"])}},
                    upstream=upstream, api_style=style, model_name=model_name, key=key or "", prices=prof.get("pricing") or {}, ledgers=ledgers,
                    ledger_dir=str(llm.ledger_dir()),
-                   extra_headers={"HTTP-Referer": "https://github.com/speak2jerome/tharavu-labs", "X-Title": "Tharavu Labs"} if vendor == "openrouter" else {})
+                   # what the proxy adds to every request besides the key: the provider's own extra headers (a workspace id …)
+                   extra_headers={**({"HTTP-Referer": "https://github.com/speak2jerome/tharavu-labs", "X-Title": "Tharavu Labs"} if vendor == "openrouter" else {}),
+                                  **extra})
     out["harness"] = {"id": harness.id, "name": harness.name, "version": harness.version, "image": harness.image(), "api_style": style,
                       "multi_stage": harness.multi_stage, "tool_style": harness.tool_style, "files": harness.files(rc), "env": harness.env(rc),
                       "home": catalog.HOME, "command_first": harness.command(rc, 1, 2), "command_continue": harness.command(rc, 2, 2)}
@@ -125,6 +183,8 @@ def _public_profile(p: dict, providers: dict, models: dict) -> dict:
     if p["kind"] == "cloud":
         prov = providers.get(p.get("provider_id")) or {}
         out.update(model=p.get("remote_model"), provider=prov.get("id"), provider_name=prov.get("name"), vendor=prov.get("vendor"))
+        if prov.get("api_style") == "anthropic" and thinks_adaptively_by_name(p.get("remote_model")):
+            out["thinking"] = "adaptive"             # the effort setting is not sent to it: it thinks at its own default
     else:
         m = models.get(p.get("model_id")) or {}
         out.update(model=m.get("name"), quant=m.get("quant"), size_bytes=m.get("size_bytes"), model_id=m.get("id"), model_status=m.get("status"),
@@ -233,6 +293,11 @@ def provider_key(req: dict) -> dict:
 
 def provider_test(req: dict) -> dict:
     p = _provider(req["id"])
+    extra = {str(k): str(v) for k, v in (req.get("headers") or {}).items()}
+    if extra:                                        # LLMDyno's own test, with the provider's extra headers on the request
+        from llmdyno.providers import registry
+        plain = registry.auth_headers
+        registry.auth_headers = lambda style, key: {**plain(style, key), **extra}
     r = p.test()
     return {"ok": True, "test": {"ok": bool(r.get("ok")), "error": r.get("error"), "latency_ms": r.get("latency_ms"), "models": list(r.get("models") or [])[:400]},
             "provider": _public_provider(p.to_dict())}

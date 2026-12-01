@@ -7,7 +7,7 @@
     tharavu open                open the Studio in the browser
     tharavu doctor              check what it needs on this computer and say what is missing
     tharavu use <model>         choose the model new chats run on (and the harness)
-    tharavu provider [list | add <vendor> --key-file <file> --budget 3 | test <name> | models <name>]
+    tharavu provider [list | add <vendor> --key-file <file> --budget 3 | test <name> | models <name> | header <name> --header k=v]
     tharavu model add <provider> <model id> [--name …] [--ctx …] [--max-output …]
     tharavu autostart install | remove | status      start at sign-in
     tharavu plugins [list | enable <id> | disable <id> | new <id>]
@@ -73,9 +73,13 @@ def cmd_start(args) -> int:
             webbrowser.open(_url())
         return 0
     keeper.OFF.unlink(missing_ok=True)
-    if autostart.installed() and autostart.trigger():
+    by_system = autostart.installed() and autostart.trigger()
+    if by_system:
         print(f"Starting Tharavu Labs in the background (its {autostart.status()['kind']} keeps it running; stop it with: tharavu stop)")
-    else:
+        # The entry that starts it at sign-in may belong to another installation (another home folder, other ports):
+        # then nothing comes up here, and this one is started directly. The keeper allows one of itself per home.
+        by_system = _wait(True, 20)
+    if not by_system:
         py = Path(sys.executable)
         if hostos.IS_WIN and (py.parent / "pythonw.exe").exists():
             py = py.parent / "pythonw.exe"
@@ -363,15 +367,20 @@ def cmd_provider(args) -> int:
                 return 1
             key = read_key(args.key_file, args.key_env, args.key_name) if (args.key_file or args.key_env) else None
             presets = {p["id"] for p in models.PRESETS}
-            body = {"api_key": key, "name": args.name, "budget_usd": args.budget}
+            extra = models.clean_headers(dict(h.split("=", 1) for h in args.header or [] if "=" in h))
+            body = {"api_key": key, "name": args.name, "budget_usd": args.budget, "headers": extra or None}
             if args.ref in presets:
                 body.update(preset=args.ref, values=dict(v.split("=", 1) for v in args.value or []))
             else:
                 body.update(vendor=args.ref, base_url=args.base_url, api_style=args.api_style)
             body = {k: v for k, v in body.items() if v is not None}
-            p = _studio("POST", "/api/models/providers", body) if running() else (
-                models.add_preset(body["preset"], body.get("values"), key, args.name, args.budget) if "preset" in body
-                else models.add_provider(args.ref, key, args.name, args.base_url, args.api_style, args.budget))
+            if running():
+                p = _studio("POST", "/api/models/providers", body)
+            else:
+                p = (models.add_preset(body["preset"], body.get("values"), key, args.name, args.budget) if "preset" in body
+                     else models.add_provider(args.ref, key, args.name, args.base_url, args.api_style, args.budget))
+                if extra:
+                    models.set_headers(p["id"], extra)
             print(f"{p['name']} added (id {p['id']}), budget ${p['budget_usd']:.2f}; " + ("its key is stored encrypted." if p["has_key"] else "no key was given."))
             return 0
         if args.action in ("test", "models"):
@@ -392,6 +401,20 @@ def cmd_provider(args) -> int:
             key = read_key(args.key_file, args.key_env, args.key_name)
             _studio("PUT", f"/api/models/providers/{p['id']}", {"api_key": key}) if running() else models.set_key(p["id"], key)
             print(f"The key of {p['name']} was replaced.")
+            return 0
+        if args.action == "header":
+            p = _provider(args.ref or "")
+            given = dict(h.split("=", 1) for h in args.header or [] if "=" in h)
+            if not given:
+                now = models.headers_of(p["id"])
+                print("\n".join(f"{k}: {v}" for k, v in now.items()) or f"{p['name']} is sent no extra headers. To set one: tharavu provider header \"{p['name']}\" --header name=value")
+                return 0
+            merged = models.clean_headers({**models.headers_of(p["id"]), **given})        # name= (empty) takes one away
+            if running():
+                _studio("PUT", f"/api/models/providers/{p['id']}", {"headers": merged})
+            else:
+                models.set_headers(p["id"], merged)
+            print(f"{p['name']} is now sent: " + (", ".join(f"{k}: {v}" for k, v in merged.items()) or "no extra headers"))
             return 0
         if args.action == "budget":
             p = _provider(args.ref or "")
@@ -544,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--harness", help="the agent harness (default: pi)")
     p.set_defaults(fn=cmd_use)
     p = sub.add_parser("provider", help="cloud providers: list | add <vendor> | test <name> | models <name> | key <name> | budget <name>")
-    p.add_argument("action", nargs="?", choices=["list", "add", "test", "models", "key", "budget"], default="list")
+    p.add_argument("action", nargs="?", choices=["list", "add", "test", "models", "key", "budget", "header"], default="list")
     p.add_argument("ref", nargs="?", help="add: the vendor (openai, anthropic, google, deepseek, …) or a preset (azure, bedrock, vertex); otherwise a provider's name")
     p.add_argument("--key-file", help="a file that holds the key (NAME = value lines, or just the key); it is read, never printed")
     p.add_argument("--key-env", help="the environment variable that holds the key")
@@ -555,6 +578,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--api-style", choices=["openai-chat", "openai-responses", "anthropic"])
     p.add_argument("--value", action="append", help="a preset's field, e.g. --value resource=contoso (repeatable)")
     p.add_argument("--like", help="models: only ids that contain this")
+    p.add_argument("--header", action="append", help="an extra request header that is not a secret, name=value (repeatable; name= removes it), "
+                                                       "e.g. --header anthropic-workspace-id=wrkspc_…")
     p.set_defaults(fn=cmd_provider)
     p = sub.add_parser("model", help="models: list | add <provider> <model id>")
     p.add_argument("action", nargs="?", choices=["list", "add"], default="list")

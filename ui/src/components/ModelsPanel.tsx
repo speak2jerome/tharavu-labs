@@ -20,6 +20,16 @@ function Back({ title, onBack }: { title: string; onBack: () => void }) {
 }
 
 // ---------------------------------------------------------------------------------------------- a provider
+const headersText = (h?: Record<string, string>) => Object.entries(h ?? {}).map(([k, v]) => `${k}: ${v}`).join("\n");
+export function parseHeaders(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.split("\n").map((l) => l.trim()).filter(Boolean)) {
+    const i = line.search(/[:=]/);
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim();
+  }
+  return out;
+}
+
 function ProviderForm({ state, id, onDone }: { state: ModelsState; id?: string; onDone: () => void }) {
   const old = state.providers.find((p) => p.id === id);
   const [pick, setPick] = useState(old ? old.vendor : "anthropic");
@@ -29,6 +39,7 @@ function ProviderForm({ state, id, onDone }: { state: ModelsState; id?: string; 
   const [url, setUrl] = useState(old?.base_url ?? "");
   const [style, setStyle] = useState(old?.api_style ?? "openai-chat");
   const [budget, setBudget] = useState(String(old?.budget_usd ?? 5));
+  const [headers, setHeaders] = useState(headersText(old?.headers));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
@@ -39,13 +50,15 @@ function ProviderForm({ state, id, onDone }: { state: ModelsState; id?: string; 
 
   const save = async () => {
     setBusy("save"); setError(null);
+    const extra = headers.trim() ? { headers: parseHeaders(headers) } : {};
     try {
       if (old) {
-        await api.saveProvider({ name: name.trim() || undefined, budget_usd: num(budget), ...(old.vendor === "custom" && url.trim() !== (old.base_url ?? "") ? { base_url: url.trim() } : {}), ...(key ? { api_key: key } : {}) }, old.id);
+        await api.saveProvider({ name: name.trim() || undefined, budget_usd: num(budget), ...(old.vendor === "custom" && url.trim() !== (old.base_url ?? "") ? { base_url: url.trim() } : {}), ...(key ? { api_key: key } : {}),
+          ...(headers.trim() !== headersText(old.headers) ? { headers: parseHeaders(headers) } : {}) }, old.id);
       } else if (preset) {
-        await api.saveProvider({ preset: preset.id, values, name: name.trim() || undefined, api_key: key || undefined, budget_usd: num(budget) });
+        await api.saveProvider({ preset: preset.id, values, name: name.trim() || undefined, api_key: key || undefined, budget_usd: num(budget), ...extra });
       } else {
-        await api.saveProvider({ vendor: pick, name: name.trim() || undefined, api_key: key || undefined, budget_usd: num(budget), ...(custom ? { base_url: url.trim(), api_style: style } : {}) });
+        await api.saveProvider({ vendor: pick, name: name.trim() || undefined, api_key: key || undefined, budget_usd: num(budget), ...(custom ? { base_url: url.trim(), api_style: style } : {}), ...extra });
       }
       onDone();
     } catch (e) { setError(errText(e)); } finally { setBusy(null); }
@@ -86,6 +99,11 @@ function ProviderForm({ state, id, onDone }: { state: ModelsState; id?: string; 
           <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder={preset?.name.split(" (")[0] ?? vendor?.name ?? ""} className={inputCls} /></Field>
           <Field label="Budget (US dollars)" help="Requests are refused once this much has been spent. 0: no limit."><input type="number" min={0} step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} className={inputCls} /></Field>
         </div>
+        <Field label="Extra headers (rarely needed)"
+          help={<>One per line, <span className="font-mono text-[11px]">name: value</span>. For what a provider needs besides the key and is not a secret: an Anthropic key that works across
+            workspaces needs <span className="select-all font-mono text-[11px]">anthropic-workspace-id: wrkspc_…</span> (the Console shows the ID under Settings → Workspaces). A key is refused here.</>}>
+          <textarea value={headers} onChange={(e) => setHeaders(e.target.value)} rows={headers.split("\n").length > 1 ? 3 : 1} spellCheck={false} aria-label="Extra headers"
+            className={cn(inputCls, "h-auto resize-y py-1.5 font-mono text-[12.5px]")} /></Field>
         {error && <ErrorNote>{error}</ErrorNote>}
         {test && <p className={cn("text-[12px] leading-snug", test.ok ? "text-ok" : "text-err")}>{test.text}</p>}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -199,7 +217,8 @@ const VERDICT: Record<string, { tone: "ok" | "warn" | "err"; text: string; short
 };
 function Fit({ check, onFix }: { check: FitCheck; onFix?: (params: Record<string, unknown>) => void }) {
   const v = VERDICT[check.verdict] ?? { tone: "warn" as const, text: check.verdict, short: check.verdict };
-  const total = check.gpu?.total_mib ?? 0, need = check.memory.gpu_total;
+  const memory = check.memory ?? { gpu_total: 0, cpu_total: 0, gpu_layers: 0, n_layer: 0 };      // an answer without it must not take the page down
+  const total = check.gpu?.total_mib ?? 0, need = memory.gpu_total ?? 0;
   const pct = total ? Math.min(100, Math.round((need / total) * 100)) : 0;
   return (
     <div className={cn("rounded-md border p-2.5", v.tone === "ok" ? "border-ok/25 bg-ok-soft" : v.tone === "warn" ? "border-warn/30 bg-warn-soft" : "border-err/30 bg-err-soft")}>
@@ -209,13 +228,13 @@ function Fit({ check, onFix }: { check: FitCheck; onFix?: (params: Record<string
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div className={cn("h-full rounded-full", v.tone === "ok" ? "bg-ok" : v.tone === "warn" ? "bg-warn" : "bg-err")} style={{ width: `${pct}%` }} /></div>
           <div className="mt-1 text-[11.5px] text-muted">
             Needs {(need / 1024).toFixed(1)} GB of {(total / 1024).toFixed(1)} GB on {check.gpu?.name}
-            {check.memory.cpu_total > 200 && `, and ${(check.memory.cpu_total / 1024).toFixed(1)} GB of system memory`}
-            {check.memory.n_layer > 0 && check.memory.gpu_layers < check.memory.n_layer && ` · ${check.memory.gpu_layers} of ${check.memory.n_layer} layers on the card`}
+            {memory.cpu_total > 200 && `, and ${(memory.cpu_total / 1024).toFixed(1)} GB of system memory`}
+            {memory.n_layer > 0 && memory.gpu_layers < memory.n_layer && ` · ${memory.gpu_layers} of ${memory.n_layer} layers on the card`}
             {check.decode_tps_estimate ? ` · about ${Math.round(check.decode_tps_estimate)} tokens a second` : ""}
           </div>
         </>
       )}
-      {check.warnings.map((w) => (
+      {(check.warnings ?? []).map((w) => (
         <div key={w.code + w.text} className="mt-1.5 text-[12px] leading-snug text-fg">
           {w.text}
           {w.fix && onFix && <button type="button" onClick={() => onFix(w.fix!.params)} className="ml-1.5 font-medium text-accent hover:underline">{w.fix.label}</button>}
@@ -228,7 +247,10 @@ function Fit({ check, onFix }: { check: FitCheck; onFix?: (params: Record<string
 // ---------------------------------------------------------------------------------------------- a local model
 function LocalForm({ state, id, modelId, onDone }: { state: ModelsState; id?: string; modelId?: string; onDone: () => void }) {
   const old = state.profiles.find((p) => p.id === id);
-  const file = state.models.find((m) => m.id === (old?.model_id ?? modelId));
+  // a file downloaded a moment ago is not in the list this panel read when it opened: ask for the files as they are now
+  const files = useLoad(() => (state.models.some((m) => m.id === (old?.model_id ?? modelId)) ? Promise.resolve(state.models) : api.modelFiles().then((r) => r.models)), [modelId]);
+  const fileId = old?.model_id ?? modelId;
+  const file = state.models.find((m) => m.id === fileId) ?? files.data?.find((m) => m.id === fileId);
   const p0 = (old?.params ?? {}) as Record<string, unknown>;
   const s0 = (p0.sampling ?? {}) as Record<string, unknown>;
   const [name, setName] = useState(old?.name ?? "");
@@ -250,9 +272,9 @@ function LocalForm({ state, id, modelId, onDone }: { state: ModelsState; id?: st
   });
   const run = async (what: string, fn: () => Promise<void>) => { setBusy(what); setError(null); try { await fn(); } catch (e) { setError(errText(e)); } finally { setBusy(null); } };
   // checked with the settings as they are in the form, saved or not
-  const doCheck = () => run("check", async () => { setCheck(await api.checkModel({ model_id: file?.id ?? old?.model_id ?? undefined, params: params() })); });
-  useEffect(() => { if (file || old) void doCheck(); /* once, on opening */ }, []);     // eslint-disable-line react-hooks/exhaustive-deps
-  const save = () => run("save", async () => { await api.saveModel({ kind: "local", model_id: file?.id, name: name.trim() || undefined, params: params() }, old?.id); onDone(); });
+  const doCheck = () => run("check", async () => { setCheck(await api.checkModel({ model_id: fileId ?? undefined, params: params() })); });
+  useEffect(() => { if (fileId) void doCheck(); /* once, on opening */ }, []);     // eslint-disable-line react-hooks/exhaustive-deps
+  const save = () => run("save", async () => { await api.saveModel({ kind: "local", model_id: fileId, name: name.trim() || undefined, params: params() }, old?.id); onDone(); });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

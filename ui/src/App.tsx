@@ -1,5 +1,6 @@
-import { ArrowLeft, BarChart3, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Cpu, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Cpu, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type NewChat, type Session, type SessionPatch, type Settings, type Status, type StreamState, type Workspace } from "./api";
 import { Composer, STARTERS } from "./components/Composer";
 import { LibraryPanel } from "./components/LibraryPanel";
@@ -92,7 +93,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
   return (
     <aside style={{ width }} className={cn("flex h-full shrink-0 flex-col", overlay ? "absolute inset-y-0 left-0 z-40 border-r border-line bg-sunken shadow-2xl" : "bg-sunken/60")}>
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
-        <span className="flex size-7 items-center justify-center rounded-md bg-fg text-bg"><BarChart3 className="size-4" /></span>
+        <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0 rounded-[7px]" />
         <span className="min-w-0 truncate text-[14.5px] font-semibold tracking-tight">Tharavu <span className="font-normal text-muted">Labs</span></span>
         {isMock && <Badge tone="warn">mock</Badge>}
       </div>
@@ -441,8 +442,10 @@ export default function App() {
               {notice && <button type="button" onClick={() => setNotice(null)} className="font-medium hover:underline">Dismiss</button>}
             </div>
           )}
-          <Transcript state={transcript} live={running} onOpenFile={showFile} detail={detail} waiting={waitingHere} onCancelWaiting={cancelWaiting}
-            empty={<Welcome onPick={setDraft} status={status} settings={settings} onOpen={showTab} />} />
+          <ErrorBoundary key={current ?? "none"} what="This conversation">
+            <Transcript state={transcript} live={running} onOpenFile={showFile} detail={detail} waiting={waitingHere} onCancelWaiting={cancelWaiting}
+              empty={<Welcome onPick={setDraft} status={status} settings={settings} onOpen={showTab} />} />
+          </ErrorBoundary>
           <Composer compact={narrow} status={status} running={running} onSend={(t, files) => void send(t, files)} onStop={stop} onStart={start} draft={draft} setDraft={setDraft}
             ensureSession={ensureSession}
             session={session} sessions={sessions} memoryDefault={(settings?.memory_default as MemoryMode | undefined) ?? "facts"}
@@ -469,6 +472,7 @@ export default function App() {
                 </div>
               </div>
             )}
+            <ErrorBoundary key={tab} what={`The ${RAIL.find((t) => t.id === tab)?.label ?? "side"} panel`} compact>
             {tab === "files" && <FilesPanel key={workspace} open={openFile} setOpen={setOpenFile} refreshKey={refreshKey} workspace={workspaces.length > 1 || workspace !== "main" ? workspaceName : null} onWorkspaces={() => setDialog("workspaces")} />}
             {tab === "data" && <DataPanel key={workspace} refreshKey={refreshKey} />}
             {tab === "connections" && <ConnectionsPanel />}
@@ -479,6 +483,7 @@ export default function App() {
             {tab === "models" && <ModelsPanel status={status} refreshKey={refreshKey} />}
             {tab === "settings" && <SettingsPanel status={status} onChanged={onSettings} />}
             {tab === "system" && <SystemPanel status={status} />}
+            </ErrorBoundary>
           </aside>
         )}
         {!narrow && <nav aria-label="Side panels" style={{ width: RAIL_W }} className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-l border-line bg-sunken/60 py-1.5">

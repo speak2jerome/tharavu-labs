@@ -1,82 +1,213 @@
 name: CI
 
+# Every push to main and every pull request:
+#
+#   version   one version number in all five places (scripts/release.py)
+#   studio    the Studio's tests and build, the npm package's tests
+#   test      the test suite on Linux, Windows and macOS (what runs anywhere: no Docker, no GPU model)
+#   sandbox   the whole suite on Linux with Docker Engine and LLMDyno: a real harness in the real sandbox
+#   package   the wheel, the source archive and the npm tarball, and what is in them
+#   install   the wheel installed on each system: the Studio starts, serves its pages, starts at sign-in, stops
+#
+# What no hosted runner has, and so is not run here: a GPU model, Power BI Desktop, Microsoft Office, the test
+# databases. Those run on a developer's machine (CONTRIBUTING.md) and are recorded in ledger/TESTS.md.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
+env:
+  FORCE_COLOR: "0"
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  ANYWHERE: "not sandbox and not sources and not model and not powerbi and not office and not web"
+
 jobs:
-  python:
-    name: Python tests (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  version:
+    name: One version everywhere
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install
-        run: uv pip install --system -e ".[test]"
-      # What runs anywhere: no Docker sandbox, no test databases, no GPU model, no Power BI, no Office, no internet.
-      # Those are run on a developer's machine (CONTRIBUTING.md) and recorded in ledger/TESTS.md.
-      - name: Tests
-        run: python -m pytest -m "not sandbox and not sources and not model and not powerbi and not office and not web"
-        env:
-          THARAVU_VAULT_KEY: file        # CI runners have no unlocked keyring
+      - run: python scripts/release.py check
 
   studio:
     name: Studio and npm package
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            js/package-lock.json
       - run: npm --prefix ui ci
       - run: npm --prefix ui test
+      - name: Types
+        run: npx tsc --noEmit
+        working-directory: ui
       - run: npm --prefix ui run build
       - run: npm --prefix js ci
       - run: npm --prefix js test
-
-  package:
-    name: Wheel and tarball
-    runs-on: ubuntu-latest
-    needs: [python, studio]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # the built pages go into the Python package; the other jobs take them from here
+      - uses: actions/upload-artifact@v7
         with:
-          node-version: "22"
-      - uses: astral-sh/setup-uv@v5
+          name: studio
+          path: da_server/_assets/studio
+          if-no-files-found: error
+          retention-days: 3
+
+  test:
+    name: Tests · ${{ matrix.os }} · Python ${{ matrix.python }}
+    needs: studio
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.12"]
+        include:
+          - os: ubuntu-latest
+            python: "3.13"
+    env:
+      THARAVU_VAULT_KEY: file        # a runner has no unlocked keyring for the tests; the install job tries the real one
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: studio
+          path: da_server/_assets/studio
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: astral-sh/setup-uv@v10
+      - name: Install
+        run: uv pip install --system -e ".[test]"
+      - name: Tests
+        run: python -m pytest -m "${{ env.ANYWHERE }}"
+
+  sandbox:
+    name: Whole suite with Docker Engine and LLMDyno (Linux)
+    needs: studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      THARAVU_VAULT_KEY: file
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: studio
+          path: da_server/_assets/studio
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: npm --prefix ui ci && npm --prefix ui run build
+      - uses: astral-sh/setup-uv@v10
+      - name: Docker Engine, as it is on this runner
+        run: |
+          docker version --format 'client {{.Client.Version}} · server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})'
+          docker info --format '{{.OperatingSystem}} · {{.Driver}} · cgroup {{.CgroupVersion}}'
+          ip -4 addr show docker0 | grep inet || true
+      - name: LLMDyno and its images (the sandbox and the Pi harness; no model, no llama.cpp)
+        run: |
+          uv tool install llmdyno
+          llmdyno --version
+          llmdyno setup --harnesses pi --no-quality --no-llama-cpp
+          docker images --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | sort
+      - name: Install
+        run: uv pip install --system -e ".[test]"
+      - name: What tharavu doctor says here
+        run: tharavu doctor || true
+      - name: Tests (a real harness in the real sandbox, against a stand-in for the model)
+        run: python -m pytest -m "not sources and not model and not powerbi and not office and not web" -o addopts= -q -p no:cacheprovider -rs
+      - name: Containers and logs, if it failed
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}}  {{.Status}}  {{.Image}}'
+          for c in $(docker ps -a --format '{{.Names}}' | grep '^localda-test' || true); do echo "=== $c"; docker logs --tail 60 "$c" 2>&1 || true; done
+
+  package:
+    name: Wheel, source archive, npm tarball
+    needs: [version, studio]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: studio
+          path: da_server/_assets/studio
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10
       - run: uv build
-      - name: The wheel carries the Studio, the sandbox client and the Dockerfile
-        run: |
-          python - <<'PY'
-          import glob, zipfile
-          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
-          for need in ("da_server/_assets/studio/index.html", "da_server/_assets/docker/agent/Dockerfile", "da_client/da.py",
-                       "da_server/llmdyno_helper.py", "tharavu_labs/cli.py"):
-              assert need in names, f"missing from the wheel: {need}"
-          assert not any(n.startswith(("state/", "workspace/", "ledger/", "tests/")) for n in names)
-          print(len(names), "files")
-          PY
-      - name: It installs and runs from the wheel alone
-        run: |
-          uv venv /tmp/w && uv pip install --python /tmp/w/bin/python dist/*.whl
-          cd /tmp && THARAVU_HOME=/tmp/home THARAVU_VAULT_KEY=file /tmp/w/bin/tharavu version && THARAVU_HOME=/tmp/home THARAVU_VAULT_KEY=file /tmp/w/bin/tharavu where
+      - name: What is in them, and what must not be
+        run: python scripts/check_packages.py
+      - name: The metadata is what PyPI accepts
+        run: uvx twine check --strict dist/*
       - run: cp LICENSE js/LICENSE && npm --prefix js ci && (cd js && npm pack)
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: packages
           path: |
-            dist/*
+            dist/*.whl
+            dist/*.tar.gz
             js/*.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+  install:
+    name: Installs and runs · ${{ matrix.os }}
+    needs: package
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts      # only the smoke script: the package under test is the installed one
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install the wheel, and nothing from the checkout
+        run: |
+          python -m pip install --quiet dist/*.whl
+          python -c "import da_server, pathlib; p = pathlib.Path(da_server.__file__); assert 'site-packages' in p.parts, p; print('installed', da_server.__version__, 'at', p.parent)"
+      - name: It starts, serves the Studio, keeps a vault with this system's own key, and stops
+        run: python scripts/smoke.py --keyring
+      - name: It starts at sign-in the way this system does it (a scheduled task, a launchd agent, a systemd user unit)
+        run: python scripts/smoke.py --autostart
+      - name: The npm package starts the same program
+        run: |
+          npm install --global js/tharavu-labs-*.tgz
+          tharavu-labs --runner
+          tharavu-labs version

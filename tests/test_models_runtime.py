@@ -78,6 +78,8 @@ def cloud(tmp_path_factory):
     claude_prov = models.add_provider("custom", KEY, "Mock Anthropic", f"http://127.0.0.1:{PORT}", "anthropic", 5.0)
     claude = models.add_cloud("claude-mock", provider=claude_prov["id"], name="Mock Claude", pricing={"input": 5.0, "output": 25.0, "cached": 0.5},
                               params={"ctx": 200000, "max_output_tokens": 8000})
+    signing = models.add_cloud("claude-opus-5-5", provider=claude_prov["id"], name="Mock Opus 5.5", pricing={"input": 4.0, "output": 20.0, "cached": 0.2},
+                               params={"ctx": 200000, "max_output_tokens": 8000})
     config.save_settings({"profile": "Mock Large", "harness": HARNESS, "turn_max_cost_usd": 0, "daily_max_cost_usd": 50.0, "turn_max_tokens": 0,
                           "size_requests": False})
     rt = Runtime()
@@ -90,7 +92,7 @@ def cloud(tmp_path_factory):
         detail = rt.detail
         runtime_mod._runtime = old_rt
         pytest.fail(f"runtime did not start: {rt.state}: {detail}")
-    yield {"rt": rt, "provider": provider, "prov": prov, "large": large, "small": small, "claude": claude}
+    yield {"rt": rt, "provider": provider, "prov": prov, "large": large, "small": small, "claude": claude, "signing": signing}
     rt.stop()
     sandbox.sh(["docker", "network", "rm", sandbox.NET])
     for s in servers:
@@ -234,6 +236,104 @@ def test_a_turn_over_anthropics_messages_api(cloud):
     r = llm.complete("You write short titles.", "Regional plan by headcount", max_tokens=30)
     assert r["text"] == "Regional plan summary" and provider.state.keys[-1] == KEY
     assert provider.state.paths[-1].startswith("/v1/messages")
+
+
+def test_a_turn_the_provider_refuses_ends_as_an_error_that_says_why(cloud):
+    """The first real run on Claude Haiku 5.5: the provider answered 400 to every request, and the turn ended "done"
+    with nothing in it. A turn in which no request was answered is an error, in the provider's own words."""
+    rt = cloud["rt"]
+    sid = store().create("Refused", model=cloud["claude"]["id"])["id"]
+    evs, _ = run_turn(rt, sid, "BADREQUEST: summarise the regional plan", timeout=300)
+    end = end_of(evs)
+    assert end["status"] == "error", end
+    assert end["error"].startswith("Mock Anthropic refused the request for Mock Claude: ") and "thinking.type.enabled" in end["error"], end["error"]
+    assert KEY not in json.dumps(evs) and end["stats"]["tool_calls"] == 0
+    # the same chat works when the provider takes the request
+    evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it")
+    assert end_of(evs)["status"] == "done", end_of(evs)
+
+
+def system_of(body: dict) -> str:
+    s = body.get("system")
+    return s if isinstance(s, str) else "".join(b.get("text", "") for b in s or [] if isinstance(b, dict))
+
+
+def test_a_chat_on_a_model_that_signs_its_reasoning_survives_a_change_of_its_instructions(cloud):
+    """UC-18 on Claude Opus 5.5: a definition was edited between two messages, and the third was refused: "Invalid
+    `signature` in `thinking` block … The `system` prompt differs from the one this block was created with." The
+    stand-in provider signs its reasoning with the system prompt and checks it on the way back, as Anthropic does."""
+    rt, provider = cloud["rt"], cloud["provider"]
+    notes = config.WORKSPACE / "notes" / "README.md"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+    before = notes.read_text(encoding="utf-8") if notes.exists() else None
+    sid = store().create("Signed reasoning", model=cloud["signing"]["id"])["id"]
+    try:
+        evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it")
+        assert end_of(evs)["status"] == "done", end_of(evs)
+        first = system_of(next(r for r in reversed(provider.state.requests) if r.get("model") == "claude-opus-5-5"))
+        assert any(b.get("type") == "thinking" for r in provider.state.requests if r.get("model") == "claude-opus-5-5"
+                   for m in r.get("messages") or [] if isinstance(m.get("content"), list) for b in m["content"]), "its reasoning was sent back to it"
+
+        # the standing instructions change (the user's notes are part of them)
+        notes.write_text((before or "") + "\n\nThe fiscal year starts in April: quarter one is April to June.\n", encoding="utf-8")
+        n0 = len(provider.state.requests)
+        evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it again")
+        end = end_of(evs)
+        assert end["status"] == "done", end
+        mine = [r for r in provider.state.requests[n0:] if r.get("model") == "claude-opus-5-5" and r.get("tools")]
+        assert mine and all(system_of(r) == first for r in mine), "the system prompt is the one its reasoning was signed under"
+        asked = json.dumps(mine[0]["messages"][-1])
+        assert "standing instructions (AGENTS.md) have changed" in asked and "The fiscal year starts in April" in asked, "what changed came with the message"
+        assert any(e["type"] == "notice" and "standing instructions have changed" in e["text"] for e in evs)
+        assert not any(e["type"] == "notice" and "sent again" in e["text"] for e in evs), "nothing was refused: nothing had to be recovered"
+        n1 = len(provider.state.requests)
+        evs, _ = run_turn(rt, sid, "And once more")
+        assert end_of(evs)["status"] == "done" and "have changed" not in json.dumps([r["messages"][-1] for r in provider.state.requests[n1:] if r.get("tools")][0]), \
+            "a change is told once"
+
+        # a chat from before this rule (or a history the harness rewrote): the provider refuses, the notes are set aside, the message goes again
+        for f in (config.SANDBOX_HOME / sid / ".turn").glob("standing_*.md"):
+            f.unlink()
+        notes.write_text((before or "") + "\n\nThe fiscal year starts in January after all.\n", encoding="utf-8")
+        n2 = len(provider.state.requests)
+        evs, _ = run_turn(rt, sid, "Summarise it one last time", timeout=300)
+        end = end_of(evs)
+        assert end["status"] == "done", end
+        assert any(e["type"] == "notice" and "sent again" in e["text"] for e in evs), [e["text"] for e in evs if e["type"] == "notice"]
+        after = [r for r in provider.state.requests[n2:] if r.get("model") == "claude-opus-5-5" and r.get("tools")]
+        assert system_of(after[-1]) != first and "January after all" in system_of(after[-1])
+        old_sigs = {b.get("signature") for r in mine for m in r["messages"] if isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"}
+        sent_again = {b.get("signature") for m in after[-1]["messages"] if isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"}
+        assert old_sigs and not (old_sigs & sent_again), "the notes that were refused are not sent again"
+        assert sum(1 for m in after[-1]["messages"] if m.get("role") == "user" and "one last time" in json.dumps(m)) == 1, "the message is in the history once"
+    finally:
+        if before is None:
+            notes.unlink(missing_ok=True)
+        else:
+            notes.write_text(before, encoding="utf-8")
+
+
+def test_a_model_that_does_not_sign_gets_fresh_instructions_as_before(cloud):
+    rt, provider = cloud["rt"], cloud["provider"]
+    notes = config.WORKSPACE / "notes" / "README.md"
+    notes.parent.mkdir(parents=True, exist_ok=True)
+    before = notes.read_text(encoding="utf-8") if notes.exists() else None
+    sid = store().create("Plain model", model=cloud["claude"]["id"])["id"]
+    try:
+        evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it")
+        assert end_of(evs)["status"] == "done"
+        notes.write_text((before or "") + "\n\nAmounts are in rupees.\n", encoding="utf-8")
+        n0 = len(provider.state.requests)
+        evs, _ = run_turn(rt, sid, "Summarise the regional plan and chart it again")
+        assert end_of(evs)["status"] == "done"
+        mine = [r for r in provider.state.requests[n0:] if r.get("model") == "claude-mock" and r.get("tools")]
+        assert mine and "Amounts are in rupees." in system_of(mine[0]) and "have changed" not in json.dumps(mine[0]["messages"][-1])
+        assert not (config.SANDBOX_HOME / sid / ".turn" / "standing_first.md").exists()
+    finally:
+        if before is None:
+            notes.unlink(missing_ok=True)
+        else:
+            notes.write_text(before, encoding="utf-8")
 
 
 def test_a_changed_key_is_used_from_the_next_message(cloud):

@@ -3932,7 +3932,7 @@
    "detail": "limit 0.75, budget 3.0"
   },
   {
-   "name": "the whole case cost under 10 cents",
+   "name": "the whole case cost under $0.10",
    "ok": true,
    "detail": "$0.00558"
   },

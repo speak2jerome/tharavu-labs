@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
+import os
 import sys
 import threading
 import time
@@ -183,7 +185,21 @@ def main() -> int:
     ap.add_argument("--rejudge", action="store_true", help="judge the saved record again; do not call the model")
     ap.add_argument("--quiet", action="store_true", help="do not print the steps while they happen")
     ap.add_argument("--port", type=int, default=8790)
+    ap.add_argument("--room", type=float, metavar="USD",
+                    help="while these cases run, let one request cost up to this much (and a day four times it), so that a test of "
+                         "something else does not end at a spending limit; the limits are put back afterwards. Not for UC-27")
+    ap.add_argument("--model", help="run the cases' chats on this model (its name in the Studio) instead of the default; "
+                                    "the record is kept as UC-n@<model>.json. UC-26 and UC-27 take it as the cloud model they test")
     a = ap.parse_args()
+    model, tag = None, ""
+    if a.model:
+        os.environ["THARAVU_CLOUD_MODEL"] = a.model
+        tag = "@" + re.sub(r"[^a-z0-9.]+", "-", a.model.lower()).strip("-")
+        if not a.rejudge:
+            with httpx.Client(base_url=f"http://127.0.0.1:{a.port}", timeout=60) as h:
+                model = next((m for m in h.get("/api/models/choices").json() if a.model.lower() in (m["name"].lower(), str(m.get("model") or "").lower())), None)
+            if model is None:
+                ap.error(f"the Studio has no model called '{a.model}' (tharavu model)")
     ids = list(CASES) if a.cases == ["all"] else [c.upper() for c in a.cases]
     unknown = [i for i in ids if i not in CASES]
     if unknown:
@@ -194,8 +210,26 @@ def main() -> int:
     say = (lambda *x: None) if a.quiet else (lambda *x: print(*x, flush=True))
     OUT.mkdir(parents=True, exist_ok=True)
     totals = []
+    limits_before = None
+    if a.room and not a.rejudge:
+        with httpx.Client(base_url=f"http://127.0.0.1:{a.port}", timeout=60) as h:
+            s = h.get("/api/settings").json()
+            limits_before = {k: s.get(k) for k in ("turn_max_cost_usd", "daily_max_cost_usd")}
+            spent = h.get("/api/models").json()["spend"]["today_usd"]
+            h.put("/api/settings", json={"turn_max_cost_usd": a.room, "daily_max_cost_usd": max(float(limits_before["daily_max_cost_usd"] or 0), spent + 4 * a.room)})
+        print(f"(limits for this run: ${a.room:g} a request; ${spent:.2f} spent today so far; they are put back at the end: {limits_before})", flush=True)
+    try:
+        return _run(a, ids, truth, say, totals, model, tag)
+    finally:
+        if limits_before:
+            with httpx.Client(base_url=f"http://127.0.0.1:{a.port}", timeout=60) as h:
+                h.put("/api/settings", json=limits_before)
+            print(f"(limits put back: {limits_before})", flush=True)
+
+
+def _run(a, ids, truth, say, totals, model, tag) -> int:
     for cid in ids:
-        case, path = CASES[cid], OUT / f"{cid}.json"
+        case, path = CASES[cid], OUT / f"{cid}{tag}.json"
         if a.rejudge:
             saved = json.loads(path.read_text(encoding="utf-8"))
             recs, events, extra = saved["turns"], saved.get("events", []), saved.get("extra", {})
@@ -224,6 +258,8 @@ def main() -> int:
                         sid = None
                     say(f"\n>>> {prompt}\n")
                     init = (case.chat(extra, i) if callable(case.chat) else case.chat) if sid is None else None
+                    if sid is None and model and not case.picks_models:          # --model: every new chat of the case runs on it
+                        init = {**(init or {}), "model": model["id"]}
                     files = case.attach.get(i)
                     files = files(extra) if callable(files) else files
                     rec = run_turn(prompt, session=sid, title=f"{case.id} · {case.title}", timeout=case.timeout,
@@ -262,21 +298,21 @@ def main() -> int:
                     except Exception as e:
                         print(f"{cid}: tidying up failed: {type(e).__name__}: {e}", file=sys.stderr)
             extra["gpu"] = gpu.result()
-            saved = {"id": cid, "title": case.title, "session": sid, "sessions": sids, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            saved = {"id": cid, "title": case.title, "model": a.model, "session": sid, "sessions": sids, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
                      "wall_s": round(time.time() - t0, 1), "turns": recs, "events": events, "extra": extra}
         results = judge(case, recs, events, truth, extra)
         if extra.get("hook_error"):
             results.append(("the host-side steps of the case ran", False, extra["hook_error"]))
         saved["checks"] = [{"name": n, "ok": ok, "detail": d} for n, ok, d in results]
         path.write_text(scrub(json.dumps(saved, indent=1, ensure_ascii=False)), encoding="utf-8")
-        totals.append((cid, *report(case, results, recs)))
+        totals.append((cid + tag, *report(case, results, recs)))
         g = (extra or {}).get("gpu") or {}
         if g.get("peak_mib"):
             print(f"  video memory: peak {g['peak_mib'] / 1024:.1f} of {g['total_mib'] / 1024:.1f} GB"
                   + (f"; with Power BI Desktop open {g['peak_with_power_bi_open_mib'] / 1024:.1f} GB" if g.get("peak_with_power_bi_open_mib") else ""))
     print(f"\n{'=' * 100}\nSUMMARY")
     for cid, p, n in totals:
-        print(f"  {cid:<6} {p}/{n}  {'PASS' if p == n else 'PARTIAL' if p else 'FAIL'}  {CASES[cid].title}")
+        print(f"  {cid:<6} {p}/{n}  {'PASS' if p == n else 'PARTIAL' if p else 'FAIL'}  {CASES[cid.split('@')[0]].title}")
     return 0 if all(p == n for _, p, n in totals) else 1
 
 

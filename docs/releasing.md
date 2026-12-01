@@ -1,0 +1,94 @@
+# Versions and releases
+
+One version number covers everything that ships: the Python package `tharavu-labs` (PyPI), the npm package
+`tharavu-labs`, and the Studio inside the Python package. They are always released together.
+
+## The number
+
+**Semantic versioning: MAJOR.MINOR.PATCH.**
+
+| Part | Goes up when | Example |
+|---|---|---|
+| PATCH | something is fixed and nothing that worked stops working | 0.4.0 → 0.4.1 |
+| MINOR | something is added; while MAJOR is 0, also when something changes in a way that can break a set-up, and the changelog says so | 0.4.1 → 0.5.0 |
+| MAJOR | a promise is broken: the HTTP API in [api.md](api.md), the `tharavu` command, `tharavu_labs.sdk` and `tharavu_labs.client`, the npm client, the plugin interface, or where an installation keeps its files | 0.9.2 → 1.0.0 |
+
+A **release candidate** is `MAJOR.MINOR.PATCH-rc.N` (npm, git tags, the changelog). Python writes the same version as
+`MAJOR.MINOR.PATCHrcN`; the script below writes each place in its own spelling. A candidate is published to npm under
+the tag `next` and to PyPI as a pre-release, so `pip install tharavu-labs` and `npm install tharavu-labs` keep giving
+the last full release.
+
+The number is written in five places, and `scripts/release.py` is the only thing that writes it:
+
+| Where | Read by |
+|---|---|
+| `da_server/__init__.py` (`__version__`) | the wheel's metadata (hatchling), `tharavu version`, `/api/status` |
+| `js/package.json`, `js/package-lock.json` | npm |
+| `ui/package.json`, `ui/package-lock.json` | the Studio's build |
+| `CHANGELOG.md` | people; the text of the GitHub release |
+
+## Day to day
+
+```sh
+python scripts/release.py show          # the version, and each place it is written
+python scripts/release.py check         # do they agree, and has the changelog a section for it (CI runs this on every push)
+python scripts/release.py sync          # one place has drifted: write the version everywhere again
+```
+
+Every change that a user would notice gets a line in `CHANGELOG.md`, under the section `## <version> — unreleased`,
+in the pull request that makes the change.
+
+## Making a release
+
+```sh
+python scripts/release.py bump minor    # or: patch, major, rc, release, or a version such as 0.5.0-rc.1
+#   … fill in the new section of CHANGELOG.md, commit …
+python scripts/release.py tag --push    # dates the section, commits "Release x.y.z", tags vx.y.z, pushes both
+```
+
+`tag` refuses when anything is uncommitted, when the branch is not `main`, when the section is empty, or when the tag
+exists already (a released version is never changed: fix it in the next one).
+
+Pushing the tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml):
+
+1. **check**: the tag is the version in the files; the changelog section is dated and says something.
+2. **build**: the Studio, the wheel, the source archive, the npm tarball; `scripts/check_packages.py` looks through
+   them for what must be there and for what must never be (anything of one installation, anything shaped like a key).
+3. **verify**: on Linux, Windows and macOS the wheel is installed by itself, the test suite runs from the installed
+   package, and the Studio is started and stopped.
+4. **pypi** and **npm**: published, each in its own environment.
+5. **github**: a release with that version's changelog section and the three files.
+
+Nothing is published unless every earlier step passed. To rehearse without publishing, run the workflow by hand
+(Actions → Release → Run workflow): it builds and verifies and stops there.
+
+## Set up once (the repository's owner)
+
+**PyPI, no token.** On pypi.org → *Your account → Publishing → Add a new pending publisher*:
+project `tharavu-labs`, owner `speak2jerome`, repository `tharavu-labs`, workflow `release.yml`, environment `pypi`.
+The first release creates the project.
+
+**npm.** Either of:
+* the first release with a token: on npmjs.com → *Access Tokens → Generate → Granular* with publish rights, saved in the
+  repository as the secret `NPM_TOKEN` (Settings → Secrets and variables → Actions);
+* after the package exists: npmjs.com → the package → *Settings → Trusted publisher*: GitHub Actions, repository
+  `speak2jerome/tharavu-labs`, workflow `release.yml`, environment `npm`; then delete the secret.
+
+**Approval before publishing (recommended).** Settings → Environments → `pypi` and `npm` → *Required reviewers*: the
+publish jobs then wait until a person approves them. A package version cannot be taken back once it is out.
+
+## Continuous integration
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `main` and every pull request:
+
+| Job | What it proves |
+|---|---|
+| version | the five places agree |
+| studio | the Studio's tests, its types and its build; the npm package's tests |
+| test | the suite on Linux, Windows and macOS (Python 3.12; 3.13 on Linux): what runs without Docker or a model |
+| sandbox | the whole suite on Linux with Docker Engine and LLMDyno: a real harness in the real sandbox against a stand-in model |
+| package | the wheel, the source archive and the npm tarball build, and hold what they should and nothing they should not |
+| install | the wheel installed on each system: the Studio starts, serves its pages, keeps a vault with the system's own key, starts at sign-in, stops; the npm launcher starts the same program |
+
+What no hosted runner has is not run there: a model on a GPU, Power BI Desktop, Microsoft Office, the test databases,
+real provider accounts. Those are run on a developer's machine and recorded in `ledger/TESTS.md`.

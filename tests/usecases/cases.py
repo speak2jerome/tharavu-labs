@@ -117,6 +117,7 @@ class Case:
     chat: Callable | dict | None = None               # what a new chat starts with: a dict, or a function (extra, turn index) -> dict
     attach: dict[int, Callable | list] = field(default_factory=dict)   # files attached to turn i: a list of paths, or a function (extra) -> list
     carry_on: bool = False                            # go on to the next turn after one that ended in an error (a refusal the case expects)
+    picks_models: bool = False                        # the case chooses its chats' models itself (the runner's --model does not override them)
 
 
 def docker(*args: str) -> None:

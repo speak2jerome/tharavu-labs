@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/speak2jerome/tharavu-labs/main/docs/brand/logo-256.png" width="112" height="112" alt="Tharavu Labs">
+</p>
+
 # tharavu-labs (npm)
 
 [Tharavu Labs](https://github.com/speak2jerome/tharavu-labs) is a local AI data analyst: a sandboxed agent on a model

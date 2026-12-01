@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.25"]
+requires = ["hatchling>=1.25", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "tharavu-labs"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "A local AI data analyst: a sandboxed agent on a local or cloud model, an encrypted source vault, a semantic layer, a knowledge base, and deliverables (Power BI, decks, documents, workbooks) from a web Studio, Python, TypeScript or the command line."
-readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE.md"]
@@ -81,6 +80,25 @@ LLMDyno = "https://github.com/speak2jerome/llmdyno"
 
 [tool.hatch.version]
 path = "da_server/__init__.py"
+
+# The README as PyPI shows it: the same text, with pictures and links that are relative in the repository made absolute.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '!\[([^\]]*)\]\((?!https?://)([^)]+)\)'
+replacement = '![\1](https://raw.githubusercontent.com/speak2jerome/tharavu-labs/main/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?<!!)\[([^\]]+)\]\((?!https?://|#|mailto:)([^)]+)\)'
+replacement = '[\1](https://github.com/speak2jerome/tharavu-labs/blob/main/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '<a href="(?!https?://|#|mailto:)([^"]+)">'
+replacement = '<a href="https://github.com/speak2jerome/tharavu-labs/blob/main/\1">'
 
 [tool.hatch.build]
 # The Studio's pages are built by `npm --prefix ui run build` into da_server/_assets/studio, which git ignores:

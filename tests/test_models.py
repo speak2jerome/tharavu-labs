@@ -388,6 +388,145 @@ def test_limits_are_settings(client):
     client.put("/api/settings", json={"turn_max_cost_usd": 2.0, "daily_max_cost_usd": 20.0, "turn_max_tokens": 0})
 
 
+# ---------------------------------------------------------------------------------------------- headers that are not keys
+def test_a_provider_can_be_sent_headers_that_are_not_keys(client, provider, anthropic_mock, monkeypatch):
+    """R-014: a key that works across an organisation's workspaces is refused by Anthropic unless each request names
+    the workspace in a header. A workspace id is not a secret; it is kept with the provider and sent with every request.
+    A key must never get in by this door."""
+    ws = {"anthropic-workspace-id": "wrkspc_01TESTtest0000000000000"}
+    for bad in ({"Authorization": "x"}, {"x-api-key": "abc"}, {"X-Upstream-Token": "abc"}, {"anthropic-workspace-id": "sk-ant-api03-abcdef"},
+                {"x-org": "Bearer abc"}, {"bad name": "x"}, {"x-a": "two\nlines"}, {f"x-{i}": "v" for i in range(9)}):
+        with pytest.raises(ValueError):
+            models.clean_headers(bad)
+    assert models.clean_headers({"anthropic-workspace-id": "  wrkspc_01TESTtest0000000000000 ", "x-gone": ""}) == ws
+
+    g = models.generation()
+    assert models.set_headers(provider["id"], ws) == ws
+    assert models.generation() > g, "the proxy must be started again with the header"
+    mine = next(p for p in models.overview()["providers"] if p["id"] == provider["id"])
+    assert mine["headers"] == ws and models.all_headers()[provider["id"]] == ws
+
+    # what the runtime is given to start the proxy with
+    p = models.add_cloud("mock-large", provider=provider["id"], name="Mock With Header", pricing={"input": 1.0, "output": 2.0})
+    d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm",
+                                        "provider_headers": models.all_headers()})
+    assert d["extra_headers"] == ws and KEY not in json.dumps(d["extra_headers"])
+    models.delete_profile(p["id"])
+
+    # the test of the provider (its list of models) carries the header too
+    there = models.add_provider("custom", KEY, "Mock with a workspace", "http://127.0.0.1:18184/v1", "openai-chat", 1.0)
+    models.set_headers(there["id"], ws)
+    n = len(anthropic_mock.state.listed_with)
+    t = models.test_provider(there["id"])
+    assert t["ok"] and "mock-large" in t["models"], t
+    assert anthropic_mock.state.listed_with[n:] and anthropic_mock.state.listed_with[-1].get("anthropic-workspace-id") == ws["anthropic-workspace-id"]
+    assert models.set_headers(there["id"], {}) == {} and there["id"] not in models.all_headers()
+    n = len(anthropic_mock.state.listed_with)
+    assert models.test_provider(there["id"])["ok"] and "anthropic-workspace-id" not in anthropic_mock.state.listed_with[-1]
+
+    # through the Studio's API: set, shown, removed; a key is refused with the reason
+    r = client.put(f"/api/models/providers/{there['id']}", json={"headers": ws})
+    assert r.status_code == 200 and r.json()["headers"] == ws, r.text
+    assert next(x for x in client.get("/api/models", params={"fresh": True}).json()["providers"] if x["id"] == there["id"])["headers"] == ws
+    r = client.put(f"/api/models/providers/{there['id']}", json={"headers": {"x-api-key": "sk-test-0000000000000000"}})
+    assert r.status_code == 400 and "stored encrypted" in r.json()["detail"]
+    assert client.put(f"/api/models/providers/{there['id']}", json={"headers": {}}).json()["headers"] == {}
+    made = client.post("/api/models/providers", json={"vendor": "custom", "name": "With a header from the start", "base_url": "http://127.0.0.1:18184/v1",
+                                                      "api_style": "openai-chat", "api_key": KEY, "headers": ws})
+    assert made.status_code == 200 and made.json()["headers"] == ws, made.text
+    assert client.post("/api/models/providers", json={"vendor": "custom", "name": "No", "base_url": "http://127.0.0.1:18184/v1",
+                                                      "api_style": "openai-chat", "headers": {"cookie": "a=b"}}).status_code == 400
+    models.delete_provider(made.json()["id"])
+    models.delete_provider(there["id"])
+    assert there["id"] not in models._tags(), "nothing is kept about a provider that is gone"
+    models.set_headers(provider["id"], None)
+
+    # the provider's own words for the missing workspace become what to do about it
+    monkeypatch.setattr(models, "_ask", lambda *a, **k: {"test": {"ok": False, "error": "400 from https://api.anthropic.com/v1/models: {\"type\":\"error\","
+                                                                   "\"error\":{\"message\":\"This API key is not scoped to a workspace, so this request must include\"}}"}})
+    said = models.test_provider(provider["id"])["error"]
+    assert "anthropic-workspace-id" in said and "wrkspc_" in said and said[0].isupper()
+
+
+def test_the_provider_command_sets_and_shows_headers(dyno, provider, capsys, monkeypatch):
+    from tharavu_labs import cli
+    monkeypatch.setattr(cli, "running", lambda: False)
+    assert cli.main(["provider", "header", "Mock cloud"]) == 0 and "no extra headers" in capsys.readouterr().out
+    assert cli.main(["provider", "header", "Mock cloud", "--header", "anthropic-workspace-id=wrkspc_01CLI", "--header", "x-team=data"]) == 0
+    assert models.headers_of(provider["id"]) == {"anthropic-workspace-id": "wrkspc_01CLI", "x-team": "data"}
+    assert cli.main(["provider", "header", "Mock cloud"]) == 0 and "anthropic-workspace-id: wrkspc_01CLI" in capsys.readouterr().out
+    assert cli.main(["provider", "header", "Mock cloud", "--header", "x-team="]) == 0                      # an empty value takes one away
+    assert models.headers_of(provider["id"]) == {"anthropic-workspace-id": "wrkspc_01CLI"}
+    assert cli.main(["provider", "header", "Mock cloud", "--header", "authorization=Bearer x"]) == 1
+    assert "stored encrypted" in capsys.readouterr().out and models.headers_of(provider["id"]) == {"anthropic-workspace-id": "wrkspc_01CLI"}
+    models.set_headers(provider["id"], None)
+
+
+# ---------------------------------------------------------------------------------------------- will it fit, before downloading
+REAL_ESTIMATE = {     # what LLMDyno answered for Qwen/Qwen2.5-1.5B-Instruct-GGUF Q4_K_M on this machine (2026-12-01), shortened
+    "meta": {"arch": "qwen2", "name": "qwen2.5-1.5b-instruct", "size_label": "1.8B", "n_params": 1777088000, "n_layer": 28, "ctx_train": 32768,
+             "total_bytes": 1111370240, "chat_template_tools": True, "tensor_types": {"Q4_K": 756781056}},
+    "params": {"ctx": 32768, "gpu_layers": "all"},
+    "check": {"verdict": "tight", "memory": {"gpu_total": 2024, "cpu_total": 518, "gpu_layers": 28, "n_layer": 28, "source": "estimate"},
+              "gpu": {"name": "NVIDIA GeForce RTX 5080", "total_mib": 16303.0, "free_mib": 2147.0}, "headroom_mib": 123, "decode_tps_estimate": 607.3,
+              "warnings": [{"level": "warning", "code": "tight", "text": "Only 123 MiB of VRAM would remain.", "fix": {"label": "Offload 18 layers to CPU", "params": {"gpu_layers": 10}}}]},
+    "contexts": [{"ctx": 4096, "gpu_total": 1580, "kv": 60}, {"ctx": 32768, "gpu_total": 2024, "kv": 476}],
+}
+
+
+def test_the_fit_of_a_file_not_yet_downloaded_has_the_shape_of_every_other_fit(monkeypatch, client):
+    """Clicking "Check" beside a file on Hugging Face blanked the whole Studio (2026-12-01): LLMDyno nests the verdict
+    under "check", the page read `memory.gpu_total` at the top, and nothing caught the error. The Studio's own stand-in
+    had the flat shape, so no test saw it."""
+    fit = models.fit_of(REAL_ESTIMATE)
+    assert fit["verdict"] == "tight" and fit["memory"]["gpu_total"] == 2024 and fit["gpu"]["total_mib"] == 16303.0 and fit["headroom_mib"] == 123
+    assert fit["warnings"][0]["fix"]["params"] == {"gpu_layers": 10}
+    assert [c["ctx"] for c in fit["contexts"]] == [4096, 32768] and fit["meta"]["size_label"] == "1.8B" and "tensor_types" not in fit["meta"]
+    empty = models.fit_of({})                          # an answer with nothing in it still has what the page reads
+    assert empty["verdict"] == "unknown" and empty["memory"]["gpu_total"] == 0 and empty["warnings"] == [] and empty["contexts"] == []
+    monkeypatch.setattr(models, "_ask", lambda action, req=None, timeout=0: {"estimate": REAL_ESTIMATE} if action == "hub_estimate" else {})
+    r = client.post("/api/models/hub/estimate", json={"repo": "Qwen/Qwen2.5-1.5B-Instruct-GGUF", "quant": "Q4_K_M"})
+    assert r.status_code == 200 and r.json()["memory"]["gpu_total"] == 2024 and "check" not in r.json(), r.text
+
+
+# ---------------------------------------------------------------------------------------------- how a Claude model thinks
+def test_a_claude_model_that_only_thinks_adaptively_is_not_sent_a_budget(dyno, anthropic_mock):
+    """The first real run on Claude Haiku 5.5 (R-014): every request came back 400, "thinking.type.enabled is not
+    supported for this model". The harness writes a thinking budget whenever it is given a reasoning level; the
+    current Claude models think adaptively and refuse one. The provider's Models API says which is which."""
+    from da_server import llmdyno_helper as helper
+    by_name = helper.thinks_adaptively_by_name
+    assert all(by_name(m) is True for m in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-opus-4-7",
+                                             "claude-sonnet-5", "claude-fable-5-2", "anthropic/claude-opus-5-5"))
+    assert all(by_name(m) is False for m in ("claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5-20251001", "claude-opus-4-5-20251101",
+                                              "claude-3-5-sonnet-20241022"))
+    assert by_name("gpt-6-luna") is None and by_name("") is None
+
+    prov = models.add_provider("custom", KEY, "Mock Anthropic for thinking", "http://127.0.0.1:18184", "anthropic", 1.0)
+    new = models.add_cloud("claude-opus-5-5", provider=prov["id"], name="Opus that thinks by itself", pricing={"input": 4.0, "output": 20.0},
+                           params={"reasoning_effort": "high"})
+    old = models.add_cloud("claude-sonnet-4-6", provider=prov["id"], name="Sonnet that takes a budget", pricing={"input": 3.0, "output": 15.0},
+                           params={"reasoning_effort": "high"})
+    ask = lambda p: llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})   # noqa: E731
+    d_new, d_old = ask(new), ask(old)
+    assert d_new["profile"]["thinking"] == "adaptive" and "--thinking" not in d_new["harness"]["command_first"], d_new["harness"]["command_first"]
+    assert '"reasoning": false' in json.dumps(d_new["harness"]["files"]).replace('\\"', '"'), "the harness is told the model takes no reasoning level"
+    assert d_old["profile"]["thinking"] is None and "--thinking high" in d_old["harness"]["command_first"]
+    # what the Studio shows beside the effort setting
+    shown = {p["name"]: p.get("thinking") for p in models.overview(fresh=True)["profiles"]}
+    assert shown["Opus that thinks by itself"] == "adaptive" and shown["Sonnet that takes a budget"] is None
+    # the answer is remembered: the provider is not asked again for a week
+    cache = json.loads((config.LLMDYNO_DATA / "cache" / "tharavu_thinking.json").read_text(encoding="utf-8"))
+    assert cache["claude-opus-5-5"]["budget"] is False and cache["claude-sonnet-4-6"]["budget"] is True
+    # a provider that has no Models API (a gateway): the model's name decides
+    blind = models.add_provider("custom", KEY, "A gateway with no list", "http://127.0.0.1:9/nothing", "anthropic", 1.0)
+    via = models.add_cloud("claude-haiku-5-5", provider=blind["id"], name="Haiku through a gateway", pricing={"input": 0.1, "output": 0.5},
+                           params={"reasoning_effort": "medium"})
+    assert ask(via)["profile"]["thinking"] == "adaptive"
+    for p in (prov, blind):
+        models.delete_provider(p["id"])
+
+
 # ---------------------------------------------------------------------------------------------- Claude, through Anthropic's SDK
 @pytest.fixture(scope="module")
 def anthropic_mock():

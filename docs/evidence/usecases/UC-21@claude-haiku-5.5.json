@@ -1,0 +1,2646 @@
+{
+ "id": "UC-21",
+ "title": "An Excel workbook that calculates",
+ "model": "Claude Haiku 5.5",
+ "session": "s_4f182a29",
+ "sessions": [
+  "s_4f182a29"
+ ],
+ "at": "2026-12-01 01:12:56",
+ "wall_s": 60.1,
+ "turns": [
+  {
+   "session": "s_4f182a29",
+   "prompt": "Build an Excel workbook of fee income by region and month for the first half of 2026: one sheet with the data, and a summary sheet with each region's total, its share of the overall total and the monthly totals as live formulas, with a chart. I want to change a number and see the totals follow.",
+   "model": {
+    "name": "claude-haiku-5-5",
+    "profile": "Claude Haiku 5.5",
+    "profile_id": "prof_b510a5b5ac",
+    "kind": "cloud",
+    "provider": "Anthropic (Claude)",
+    "ctx": 100000,
+    "loaded": true,
+    "decode_tps": 56.6
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da workbook guide 2>&1 | head -150; echo ---; da find fee 2>&1 | head -60",
+     "result": "ok: guide: workbook\n\n# Excel workbooks\n\nA workbook someone will work in, not a dump: data, formulas over it, inputs they can change, charts.\nWrite a JSON spec, then `da workbook build <spec.json>`. The builder writes the file, calculates it, stores the\nvalues and reports every formula that ends in an error. `da workbook check <file.xlsx>` does the same for any\nworkbook (one you wrote with openpyxl, or the user's); `da workbook read <file.xlsx> --sheet S --cells A1:F20`\nshows values and formulas.\n\n{\"title\": \"Fee income model\", \"theme\": \"ocean\", \"notes\": [\"Inputs are on Assumptions, in blue.\"], \"sheets\": [\n {\"name\": \"Assumptions\", \"cells\": [\n   {\"at\": \"A1\", \"value\": \"Assumptions\", \"style\": \"title\"},\n   {\"at\": \"A3\", \"value\": \"Growth rate\"}, {\"at\": \"B3\", \"value\": 0.05, \"format\": \"0.0%\", \"name\": \"growth\", \"style\": \"input\",\n                                           \"validation\": {\"min\": -0.5, \"max\": 1}}]},\n {\"name\": \"Data\", \"tables\": [{\"name\": \"Fees\", \"source\": \"cache.fees_by_region\", \"formats\": {\"fee_income\": \"#,##0\", \"target\": \"#,##0\"},\n   \"add\": [{\"name\": \"Attainment\", \"formula\": \"=[@fee_income]/[@target]\", \"format\": \"0.0%\"},\n           {\"name\": \"Share\", \"formula\": \"=[@fee_income]/SUM([fee_income])\", \"format\": \"0.0%\"}],\n   \"totals\": {\"fee_income\": \"sum\", \"target\": \"sum\", \"Attainment\": \"=Fees[[#Totals],[fee_income]]/Fees[[#Totals],[target]]\"},\n   \"conditional\": [{\"column\": \"Attainment\", \"rule\": \"<\", \"value\": 1, \"style\": \"bad\"}, {\"column\": \"fee_income\", \"rule\": \"databar\"}]}]},\n {\"name\": \"Summary\", \"gridlines\": false, \"cells\": [\n   {\"at\": \"A1\", \"value\": \"Fee income model\", \"style\": \"title\"},\n   {\"at\": \"A3\", \"value\": \"Total fee income\"}, {\"at\": \"B3\", \"formula\": \"=SUM(Fees[fee_income])\", \"format\": \"#,##0\", \"name\": \"total_fees\", \"style\": \"total\"},\n   {\"at\": \"A4\", \"value\": \"Next year at the growth rate\"}, {\"at\": \"B4\", \"formula\": \"=total_fees*(1+growth)\", \"format\": \"#,##0\"},\n   {\"at\": \"A5\", \"value\": \"Check: shares add to 100%\"}, {\"at\": \"B5\", \"formula\": \"=SUM(Fees[Share])\", \"format\": \"0.0%\", \"style\": \"note\"}],\n  \"grids\": [{\"at\": \"A8\", \"header\": [\"Region\", \"Fee income\", \"Next year\"], \"formats\": [\"\", \"#,##0\", \"#,##0\"],\n    \"rows\": [[\"West\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}*(1+growth)\"], [\"East\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}*(1+growth)\"]],\n    \"total\": [\"Total\", \"=SUM(B{first}:B{last})\", \"=SUM(C{first}:C{last})\"]}],\n  \"charts\": [{\"type\": \"bar\", \"title\": \"Fee income by region\", \"at\": \"E3\", \"categories\": \"Fees[region]\", \"series\": [{\"name\": \"Fee income\", \"values\": \"Fees[fee_income]\"}]}]}]}\n\n**What goes in a sheet**\n- \"tables\": [{\"name\" (one word), \"at\" (default A1), and its data: \"source\" (outputs/x.csv, or cache.x / files.x), or \"sql\": \"SELECT …\",\n  or \"columns\" + \"rows\"; \"columns\" (which, in what order), \"formats\", \"add\" (calculated columns), \"totals\" (sum | average | count |\n  min | max | a formula), \"conditional\" (rule: < <= > >= = <> between databar colorscale top bottom; style: good | bad | warn)}]\n- \"cells\": [{\"at\", \"value\" or \"formula\", \"format\", \"name\", \"style\": title | heading | label | input | total | note | good | bad | warn |\n  muted | bold, \"validation\": {\"list\": […]} or {\"min\", \"max\"}, \"comment\", \"merge\": \"A1:D1\"}]\n- \"grids\": [{\"at\", \"header\", \"rows\" (values or formulas), \"formats\", \"total\"}]; in a grid {r} is this row, {first} and {last} its body\n- \"charts\": [{\"type\": column | bar | line | area | pie | scatter | stacked_column | stacked_bar, \"title\", \"at\", \"categories\",\n  \"series\": [{\"name\", \"values\"}], \"x_title\", \"y_title\", \"number_format\"}]; scatter series also take \"x\"\n- \"widths\": {\"A\": 30}, \"freeze\": \"A2\", \"gridlines\": false, \"tab\": \"accent\"\n\n**Rules for a workbook that can be trusted**\n1. Anything derived is a formula. A number typed into a formula (\"=B3*1.05\") is a hidden assumption: put it in a\n   named input cell and refer to the name.\n2. Inputs on a sheet of their own, styled \"input\" and named. Data on its own sheet, untouched. Results on a summary.\n3. Refer to table columns (`Fees[fee_income]`), not to typed ranges: the formula follows the data.\n4. Totals are formulas, and a model carries its own checks (parts add to the total; a share column adds to 100%).\n5. Number formats carry the units: \"#,##0\", \"#,##0.00\", \"0.0%\", \"yyyy-mm-dd\". Percentages are stored as fractions.\n6. Read the build's report: an error value is named with its cell. Compare the named results with what your analysis\n   found before you hand the workbook over.\n---\nok: 12 match(es) for 'fee'\ntable | where | what\nfiles.product_master__feeschedule | table name | \nfiles.product_master__feeschedule | column | Fee Per Txn (DOUBLE)\nfiles.product_master__products | column | Monthly Fee (DOUBLE)\nfin.FIN.FEE_SCHEDULE | table name | \nfin.FIN.FEE_SCHEDULE | column | FEE_PER_TXN (NUMBER(8,2))\nfin.FIN.FEE_TARGETS | table name | \nfin.FIN.FEE_TARGETS | column | TARGET_FEE_INCOME (NUMBER(18,2))\nfin.FIN.PRODUCTS | column | MONTHLY_FEE (NUMBER(10,2))\ncrm.crm.complaints | value | category = Fees\ncrm.crm.complaints | value | text = The fee for the cheque book was debited twice from my accoun\ncrm.crm.complaints | value | text = I was charged a non-maintenance fee although my balance was \nerp.core.transactions | value | txn_type = fee\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da know erp.core.transactions 2>&1 | head -60; echo ---; da know files.branch_master 2>&1 | head -60; echo ---; da keys --help 2>&1 | head -20",
+     "result": "ok: erp.core.transactions: 300,276 rows, 8 columns\ncolumn | type | nulls | distinct | values | notes\ntxn_id | BIGINT |  | 50000 | 1 … 50000 (mean 25,000) | unique\naccount_id | VARCHAR |  | 6500 | e.g. A0000743, A0004218, A0002514 | \nbranch_code | VARCHAR |  | 60 | e.g. BR006, BR019, BR038 | \ntxn_ts | TIMESTAMP |  | 49708 | 2025-01-01 03:00:18 … 2025-04-14 12:19:45 | \ntxn_type | VARCHAR |  | 7 | deposit (30%), withdrawal (27%), transfer_in (12%), transfer_out (12%), fee (10%), loan_repayment (6%), … 7 va | \namount | DECIMAL(10,2) |  | 49794 | 14.55 … 84598800.38 (mean 186,342) | \nchannel | VARCHAR |  | 5 | Branch (31%), ATM (25%), MobileApp (18%), UPI (15%), NetBanking (11%) | \nstatus | VARCHAR |  | 3 | posted (95%), reversed (3%), pending (2%) | \nnote: profiled 2 h ago from the first 50,000 rows; --refresh reads the source again\nnote: unique, never null (possible keys): txn_id\nnote: sample row 1: 1 | A0004973 | BR010 | 2025-01-01 03:00:18 | transfer_in | 10101.06 | Branch | reversed\nnote: sample row 2: 2 | A0000601 | BR029 | 2025-01-01 03:21:22 | transfer_out | 19436.31 | Branch | posted\n---\nok: files.branch_master: 66 rows, 10 columns\ncolumn | type | nulls | distinct | values | notes\nbranch_code | VARCHAR |  | 66 | text, 5–7 characters | 27 value(s) with leading or trailing spaces; 9 value(s) differ only by case or spaces; 9 row(s) repeat a key t\nbranch_name | VARCHAR |  | 50 | e.g. Kolkata Civil Lines, Ahmedabad Lake View, Chandigarh Ring Road | \nregion | VARCHAR |  | 10 | East (21%), North (18%), SOUTH (14%), West (14%), South (9%), CENTRAL (6%), … 10 values | 5 value(s) differ only by case or spaces\ncity | VARCHAR |  | 20 | Patna (11%), Hyderabad (9%), Kolkata (9%), Chandigarh (8%), Ahmedabad (6%), Chennai (6%), … 20 values | \ntier | VARCHAR |  | 4 | Urban (39%), Semi-Urban (26%), Metro (18%), Rural (17%) | \nopened_on | DATE |  | 56 | 2005-04-22 … 2023-08-17 | \nmanager | VARCHAR |  | 64 | text, 9–17 characters | \nstaff_count | BIGINT |  | 34 | 6 … 45 (mean 26.45) | \nsqft | BIGINT |  | 57 | 1013 … 6460 (mean 3,634) | \nupdated_on | DATE |  | 41 | 2024-07-25 … 2026-06-14 | \nnote: profiled 2 h ago; --refresh reads the source again\nnote: sample row 1: br036 | Jaipur Old Town | North | Jaipur | Rural | 2010-12-14 | Lakshmi Fernandes | 28 | 3069 | 2026-05-21\nnote: sample row 2: br027 | Chennai Main | South | Chennai | Metro | 2010-11-12 | Meera Khan | 15 | 1013 | 2026-06-14\n---\nusage: da keys <left> <right> [--on <on>] [--left-key <left_key>] [--right-key <right_key>]\n\nCheck a join before relying on it: how many keys match between two tables, duplicates on each side, keys found on one side only, and keys that would match if case and spaces were ignored.\n\n  left         the left table (or a SELECT in quotes)\n  right        the right table\n  --on         the key column when it has the same name on both sides\n  --left-key   key column on the left\n  --right-key  key column on the right\n\nexamples:\n  da keys cache.txns files.branch_master --on branch_code\n  da keys erp.core.accounts crm.crm.customers --left-key customer_id --right-key customer_id\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da sql <<'SQL'\nSELECT strftime(txn_ts,'%Y-%m') m, status, count(*) n, round(sum(amount),2) amt\nFROM erp.core.transactions WHERE txn_type='fee' GROUP BY 1,2 ORDER BY 1,2\nSQL\nda keys erp.core.transactions files.branch_master --on branch_code 2>&1 | head -30\nda sql <<'SQL'\nSELECT upper(trim(region)) r, count(*) FROM files.branch_master GROUP BY 1 ORDER BY 1\nSQL",
+     "result": "ok: 54 row(s) × 4 column(s) · 32 ms\nm | status | n | amt\n2025-01 | pending | 25 | 16511.63\n2025-01 | posted | 1430 | 969258.21\n2025-01 | reversed | 46 | 28144.48\n2025-02 | pending | 25 | 16960.06\n2025-02 | posted | 1293 | 907583.18\n2025-02 | reversed | 26 | 16713.55\n2025-03 | pending | 47 | 23557.52\n2025-03 | posted | 1447 | 990245.51\n2025-03 | reversed | 34 | 32101.12\n2025-04 | pending | 33 | 25394.02\n2025-04 | posted | 1377 | 921139.66\n2025-04 | reversed | 40 | 20852.8\n2025-05 | pending | 29 | 14492.17\n2025-05 | posted | 1546 | 1059102.83\n2025-05 | reversed | 39 | 29033.49\n2025-06 | pending | 37 | 24704.67\n2025-06 | posted | 1476 | 969927.46\n2025-06 | reversed | 41 | 25130.97\n2025-07 | pending | 35 | 24156.4\n2025-07 | posted | 1595 | 1070219.86\n(showing 20 of 54 rows)\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nsaved: cache/results/r_615db31d98.parquet\nok: branch_code ↔ branch_code: check the notes before joining\n | left | right\nrows | 300276 | 66\ndistinct keys | 60 | 66\nrows with an empty key | 0 | 0\nkeys that appear more than once | 60 | 0\nkeys found on the other side | 22 | 22\nkeys not found on the other side | 38 | 44\nnote: an inner join keeps 153,274 of 300,276 left rows (51.0%) and returns 153,274 rows\nnote: case and spaces matter here: with clean_key() on both sides 57 keys match instead of 22; the left has 0 and the right 9 keys that differ only by case or spaces\nnote: left only (rows): BR016 (12246), BR052 (10902), BR040 (10697), BR025 (8962), BR013 (8808), BR046 (7344), BR037 (6470), BR051 (6333)\nnote: right only (rows): ' BR002 ' (1), ' BR009 ' (1), ' BR013 ' (1), ' BR014 ' (1), ' BR018 ' (1), ' BR025 ' (1), ' BR026 ' (1), ' BR034 ' (1)\nok: 5 row(s) × 2 column(s) · 9 ms\nr | count_star()\nCENTRAL | 7\nEAST | 16\nNORTH | 15\nSOUTH | 15\nWEST | 13\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da sql <<'SQL'\nWITH b AS (SELECT upper(trim(branch_code)) k, upper(trim(region)) r, count(*) n, count(DISTINCT upper(trim(region))) nr FROM files.branch_master GROUP BY 1,2)\nSELECT k, string_agg(r, ',') regions, sum(n) rows FROM b GROUP BY k HAVING count(*)>1 OR max(nr)>1 ORDER BY k\nSQL\nda sql <<'SQL'\nSELECT strftime(txn_ts,'%Y-%m') m, status, count(*) n, round(sum(amount),2) amt\nFROM erp.core.transactions WHERE txn_type='fee' AND txn_ts >= '2026-01-01' AND txn_ts < '2026-07-01' GROUP BY 1,2 ORDER BY 1,2\nSQL\nda sql <<'SQL'\nSELECT count(*) fee_rows, count(b.k) matched FROM erp.core.transactions t LEFT JOIN (SELECT DISTINCT upper(trim(branch_code)) k FROM files.branch_master) b ON upper(trim(t.branch_code))=b.k WHERE txn_type='fee' AND txn_ts >= '2026-01-01' AND txn_ts < '2026-07-01'\nSQL",
+     "result": "ok: 4 row(s) × 3 column(s) · 15 ms\nk | regions | rows\nBR014 | SOUTH,WEST | 2\nBR029 | NORTH,EAST | 2\nBR047 | NORTH,CENTRAL | 2\nBR058 | WEST,SOUTH | 2\nok: 18 row(s) × 4 column(s) · 28 ms\nm | status | n | amt\n2026-01 | pending | 33 | 18920.86\n2026-01 | posted | 1764 | 1087603.44\n2026-01 | reversed | 48 | 43077.19\n2026-02 | pending | 42 | 43869.81\n2026-02 | posted | 1592 | 1042269.28\n2026-02 | reversed | 41 | 29861.16\n2026-03 | pending | 35 | 21517.63\n2026-03 | posted | 1660 | 1141486.14\n2026-03 | reversed | 53 | 29477.41\n2026-04 | pending | 28 | 15794.64\n2026-04 | posted | 1623 | 1075675.74\n2026-04 | reversed | 47 | 29718.77\n2026-05 | pending | 41 | 21998.78\n2026-05 | posted | 1764 | 1157379.05\n2026-05 | reversed | 42 | 34572.14\n2026-06 | pending | 38 | 25519.28\n2026-06 | posted | 1725 | 1177309.4\n2026-06 | reversed | 43 | 29817.07\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nok: 1 row(s) × 2 column(s) · 44 ms\nfee_rows | matched\n10619 | 10061\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da sql <<'SQL'\nSELECT '\"'||branch_code||'\"' bc, region, branch_name, city, tier, updated_on FROM files.branch_master WHERE upper(trim(branch_code)) IN ('BR014','BR029','BR047','BR058') ORDER BY 1,updated_on\nSQL\nda sql <<'SQL'\nSELECT upper(trim(branch_code)) k, count(*) n, round(sum(amount),2) amt FROM erp.core.transactions t WHERE txn_type='fee' AND status='posted' AND txn_ts >= '2026-01-01' AND txn_ts < '2026-07-01' AND upper(trim(branch_code)) NOT IN (SELECT upper(trim(branch_code)) FROM files.branch_master) GROUP BY 1 ORDER BY 1\nSQL\nda sql <<'SQL'\nSELECT count(DISTINCT upper(trim(branch_code))) FROM erp.core.transactions\nSQL",
+     "result": "ok: 8 row(s) × 6 column(s) · 10 ms\nbc | region | branch_name | city | tier | updated_on\n\" BR014 \" | WEST | Hyderabad Main | Hyderabad | Urban | 2024-08-09\n\" BR058 \" | West | Hyderabad Lake View | Hyderabad | Semi-Urban | 2024-10-15\n\"BR014\" | South | Hyderabad Main | Hyderabad | Urban | 2026-05-04\n\"BR047\" | CENTRAL | Delhi Lake View | Delhi | Urban | 2025-09-03\n\"BR058\" | SOUTH | Hyderabad Lake View | Hyderabad | Semi-Urban | 2026-05-27\n\"Br029  \" | North | Guwahati Lake View | Guwahati | Urban | 2024-07-25\n\"Br047  \" | NORTH | Delhi Lake View | Delhi | Urban | 2026-05-25\n\"br029\" | East | Guwahati Lake View | Guwahati | Urban | 2026-06-08\nok: 3 row(s) × 3 column(s) · 39 ms\nk | n | amt\nBR035 | 45 | 24074.4\nBR052 | 322 | 219054.22\nBR054 | 160 | 103425.42\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nok: 1 row(s) × 1 column(s) · 37 ms\ncount(DISTINCT upper(\"trim\"(branch_code)))\n60\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da sql <<'SQL'\nWITH m AS (\n  SELECT upper(trim(branch_code)) k, upper(trim(region)) region,\n         row_number() OVER (PARTITION BY upper(trim(branch_code)) ORDER BY updated_on DESC) rn\n  FROM files.branch_master),\nbm AS (SELECT k, region FROM m WHERE rn=1)\nSELECT coalesce(bm.region,'UNMAPPED') region, strftime(t.txn_ts,'%Y-%m') month, round(sum(t.amount),2) fee_income, count(*) txns\nFROM erp.core.transactions t LEFT JOIN bm ON upper(trim(t.branch_code))=bm.k\nWHERE t.txn_type='fee' AND t.status='posted' AND t.txn_ts >= '2026-01-01' AND t.txn_ts < '2026-07-01'\nGROUP BY 1,2 ORDER BY 1,2\nSQL",
+     "result": "error: Parser Error: syntax error at or near \"month\"\n\n\nCommand exited with code 1",
+     "is_error": true
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da sql <<'SQL'\nWITH m AS (\n  SELECT upper(trim(branch_code)) k, upper(trim(region)) rg,\n         row_number() OVER (PARTITION BY upper(trim(branch_code)) ORDER BY updated_on DESC) rn\n  FROM files.branch_master),\nbm AS (SELECT k, rg FROM m WHERE rn=1)\nSELECT coalesce(bm.rg,'UNMAPPED') region, strftime(t.txn_ts,'%Y-%m') mth, round(sum(t.amount),2) fee_income, count(*) txns\nFROM erp.core.transactions t LEFT JOIN bm ON upper(trim(t.branch_code))=bm.k\nWHERE t.txn_type='fee' AND t.status='posted' AND t.txn_ts >= '2026-01-01' AND t.txn_ts < '2026-07-01'\nGROUP BY 1,2 ORDER BY 1,2\nSQL",
+     "result": "ok: 36 row(s) × 4 column(s) · 41 ms\nregion | mth | fee_income | txns\nCENTRAL | 2026-01 | 25547.96 | 46\nCENTRAL | 2026-02 | 34914.66 | 51\nCENTRAL | 2026-03 | 28451.29 | 47\nCENTRAL | 2026-04 | 17734.25 | 39\nCENTRAL | 2026-05 | 39123.61 | 46\nCENTRAL | 2026-06 | 42331.42 | 52\nEAST | 2026-01 | 206094.88 | 345\nEAST | 2026-02 | 190967.41 | 320\nEAST | 2026-03 | 208583.39 | 310\nEAST | 2026-04 | 163557.06 | 267\nEAST | 2026-05 | 139112.76 | 233\nEAST | 2026-06 | 132545.91 | 230\nNORTH | 2026-01 | 229545.43 | 391\nNORTH | 2026-02 | 229567.72 | 350\nNORTH | 2026-03 | 295217.41 | 399\nNORTH | 2026-04 | 251816.91 | 381\nNORTH | 2026-05 | 284612.91 | 432\nNORTH | 2026-06 | 279272.49 | 439\nSOUTH | 2026-01 | 150665.77 | 244\nSOUTH | 2026-02 | 138746.94 | 227\n(showing 20 of 36 rows)\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nsaved: cache/results/r_8444311447.parquet\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && mkdir -p outputs notes && python3 -c \"\nimport pandas as pd\ndf=pd.read_parquet('cache/results/r_8444311447.parquet')\nprint(len(df)); df['region']=df['region'].str.title().replace({'Unmapped':'Unmapped'})\ndf['region']=df['region'].replace({'Central':'Central'})\ndf=df.sort_values(['region','mth'])\ndf.rename(columns={'mth':'month','txns':'txn_count'}).to_csv('outputs/fee_income_region_month_2026H1.csv',index=False)\nprint(df.groupby('region').fee_income.sum().round(2)); print(df.fee_income.sum().round(2))\nprint(df.groupby('mth').fee_income.sum().round(2))\n\"; head -3 outputs/fee_income_region_month_2026H1.csv",
+     "result": "36\nregion\nCentral      188103.19\nEast        1040861.41\nNorth       1570032.87\nSouth        945272.37\nUnmapped     346554.04\nWest        2590899.17\nName: fee_income, dtype: object\nTraceback (most recent call last):\n  File \"<string>\", line 8, in <module>\nAttributeError: 'decimal.Decimal' object has no attribute 'round'\nregion,month,fee_income,txn_count\nCentral,2026-01,25547.96,46\nCentral,2026-02,34914.66,51\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da workbook build --help 2>&1 | head -20",
+     "result": "usage: da workbook build <spec> [--out <out>]\n\nBuild an Excel workbook from a JSON spec: data as tables, formulas over them, named inputs, charts. It is then calculated and checked: formulas that end in an error are listed with their cells.\n\n  spec         workspace path to the spec, e.g. outputs/fee_model.json\n  --out        target .xlsx (default: next to the spec, same name)\n\nexamples:\n  da workbook build outputs/fee_model.json\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && cat > outputs/fee_income_H1_2026.json <<'EOF'\n{\"title\": \"Fee income by region, H1 2026\", \"theme\": \"ocean\",\n \"sheets\": [\n  {\"name\": \"Summary\", \"gridlines\": false, \"widths\": {\"A\": 16, \"B\": 14, \"C\": 14, \"D\": 13, \"E\": 13, \"F\": 13, \"G\": 13, \"H\": 13, \"I\": 13},\n   \"cells\": [\n    {\"at\": \"A1\", \"value\": \"Fee income by region, January to June 2026\", \"style\": \"title\"},\n    {\"at\": \"A3\", \"value\": \"Total fee income\"}, {\"at\": \"B3\", \"formula\": \"=SUM(Fees[fee_income])\", \"format\": \"#,##0\", \"name\": \"total_fees\", \"style\": \"total\"},\n    {\"at\": \"A4\", \"value\": \"Check: regions and months add to total\"}, {\"at\": \"B4\", \"formula\": \"=IF(AND(ABS(SUM(B9:B14)-total_fees)<0.5,ABS(SUM(D15:I15)-total_fees)<0.5),\\\"OK\\\",\\\"CHECK\\\")\", \"style\": \"note\"},\n    {\"at\": \"A5\", \"value\": \"Fee income = posted fee transactions (reversed and pending excluded). Data sheet holds the figures every total uses.\"}\n   ],\n   \"grids\": [{\"at\": \"A8\",\n     \"header\": [\"Region\", \"Total\", \"Share of total\", \"Jan 2026\", \"Feb 2026\", \"Mar 2026\", \"Apr 2026\", \"May 2026\", \"Jun 2026\"],\n     \"formats\": [\"\", \"#,##0\", \"0.0%\", \"#,##0\", \"#,##0\", \"#,##0\", \"#,##0\", \"#,##0\", \"#,##0\"],\n     \"rows\": [\n       [\"Central\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"],\n       [\"East\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"],\n       [\"North\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"],\n       [\"South\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"],\n       [\"West\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"],\n       [\"Unmapped\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}/total_fees\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-01\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-02\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-03\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-04\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-05\\\")\", \"=SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\"2026-06\\\")\"]\n     ],\n     \"total\": [\"Total\", \"=SUM(B{first}:B{last})\", \"=SUM(C{first}:C{last})\", \"=SUM(D{first}:D{last})\", \"=SUM(E{first}:E{last})\", \"=SUM(F{first}:F{last})\", \"=SUM(G{first}:G{last})\", \"=SUM(H{first}:H{last})\", \"=SUM(I{first}:I{last})\"]}],\n   \"charts\": [{\"type\": \"bar\", \"title\": \"Fee income by region, H1 2026\", \"at\": \"A19\", \"categories\": \"Summary!A9:A14\", \"series\": [{\"name\": \"Fee income\", \"values\": \"Summary!B9:B14\"}], \"number_format\": \"#,##0\"}]},\n  {\"name\": \"Data\", \"tab\": \"accent\", \"cells\": [\n    {\"at\": \"A1\", \"value\": \"Fee income by region and month (posted fee transactions, Jan to Jun 2026)\", \"style\": \"title\"},\n    {\"at\": \"A2\", \"value\": \"Source: erp fee transactions, status posted, branch mapped to region through branch_master (latest record per branch). UNMAPPED = branches with no master record. Edit fee_income here and the Summary follows.\", \"style\": \"note\"}],\n   \"tables\": [{\"name\": \"Fees\", \"at\": \"A4\", \"source\": \"outputs/fee_income_region_month_2026H1.csv\", \"formats\": {\"fee_income\": \"#,##0.00\", \"txn_count\": \"#,##0\"}}],\n   \"widths\": {\"A\": 14, \"B\": 12, \"C\": 16, \"D\": 12}, \"freeze\": \"A5\"}\n ]}\nEOF\nda workbook build outputs/fee_income_H1_2026.json 2>&1 | tail -30",
+     "result": "ok: workbook built: 2 sheet(s), 1 table(s), 58 formula(s), 1 chart(s), no formula ends in an error\nnote: calculated by Excel; the values are stored in the file\nnote: named cells — total_fees = 6.68172e+06\nsaved: outputs/fee_income_h1_2026.xlsx\nhint: compare the named results with your analysis; da workbook read outputs/fee_income_h1_2026.xlsx --sheet <name> shows any range\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "cd /workspace && da workbook read outputs/fee_income_h1_2026.xlsx --sheet Summary --cells A3:I15 2>&1 | head -40; da workbook read outputs/fee_income_h1_2026.xlsx --sheet Data --cells A4:D7 2>&1 | head; da workbook check outputs/fee_income_h1_2026.xlsx 2>&1 | tail -5",
+     "result": "ok: Summary!A3:I15 (15 rows × 9 columns in the sheet; sheets: Summary, Data)\nrow | A | B | C | D | E | F | G | H | I\n3 | Total fee income | 6681723.05 |  |  |  |  |  |  | \n4 | Check: regions and months add to total | OK |  |  |  |  |  |  | \n5 | Fee income = posted fee transactions (reversed and pending excluded). Data sheet holds the figures every total uses. |  |  |  |  |  |  |  | \n6 |  |  |  |  |  |  |  |  | \n7 |  |  |  |  |  |  |  |  | \n8 | Region | Total | Share of total | Jan 2026 | Feb 2026 | Mar 2026 | Apr 2026 | May 2026 | Jun 2026\n9 | Central | 188103.19 | 0.0282 | 25547.96 | 34914.66 | 28451.29 | 17734.25 | 39123.61 | 42331.42\n10 | East | 1040861.41 | 0.1558 | 206094.88 | 190967.41 | 208583.39 | 163557.06 | 139112.76 | 132545.91\n11 | North | 1570032.87 | 0.235 | 229545.43 | 229567.72 | 295217.41 | 251816.91 | 284612.91 | 279272.49\n12 | South | 945272.37 | 0.1415 | 150665.77 | 138746.94 | 170379.13 | 144442.42 | 175866.84 | 165171.27\n13 | West | 2590899.17 | 0.3878 | 410673.32 | 384097.97 | 395187.72 | 439261.63 | 455913.28 | 505765.25\n14 | Unmapped | 346554.04 | 0.0519 | 65076.08 | 63974.58 | 43667.2 | 58863.47 | 62749.65 | 52223.06\n15 | Total | 6681723.05 | 1 | 1087603.44 | 1042269.28 | 1141486.14 | 1075675.74 | 1157379.05 | 1177309.4\nnote: B3: =SUM(Data!$C$5:$C$40)  → 6681723.05\nnote: B4: =IF(AND(ABS(SUM(B9:B14)-total_fees)<0.5,ABS(SUM(D15:I15)-total_fees)<0.5),\"OK\",\"CHECK\")  → OK\nnote: B9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A9)  → 188103.19\nnote: C9: =B9/total_fees  → 0.028151898633392177\nnote: D9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-01\")  → 25547.96\nnote: E9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-02\")  → 34914.66\nnote: F9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-03\")  → 28451.29\nnote: G9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-04\")  → 17734.25\nnote: H9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-05\")  → 39123.61\nnote: I9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-06\")  → 42331.42\nnote: B10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A10)  → 1040861.41\nnote: C10: =B10/total_fees  → 0.15577739487421588\nnote: D10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-01\")  → 206094.88\nnote: E10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-02\")  → 190967.41\nnote: F10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-03\")  → 208583.39\nnote: G10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-04\")  → 163557.06\nnote: H10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-05\")  → 139112.76\nnote: I10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-06\")  → 132545.91\nnote: B11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A11)  → 1570032.87\nnote: C11: =B11/total_fees  → 0.23497425114020554\nnote: D11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-01\")  → 229545.43\nnote: E11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-02\")  → 229567.72\nnote: F11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-03\")  → 295217.41\nnote: G11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-04\")  → 251816.91\nnote: H11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-05\")  → 284612.91\nok: Data!A4:D7 (40 rows × 4 columns in the sheet; sheets: Summary, Data)\nrow | A | B | C | D\n4 | Region | Month | Fee income | Txn count\n5 | Central | 2026-01 | 25547.96 | 46\n6 | Central | 2026-02 | 34914.66 | 51\n7 | Central | 2026-03 | 28451.29 | 47\nok: 58 formula(s), none ends in an error\nnote: calculated by Excel; the values are stored in the file\nnote: named cells — total_fees = 6.68172e+06\nnote: sheets — Summary (15×9, 58 formulas, 1 charts); Data (40×4, 0 formulas)\n",
+     "is_error": false
+    },
+    {
+     "text": "The workbook is at `outputs/fee_income_h1_2026.xlsx`. Total posted fee income for January to June 2026 is **6,681,723.05**.\n\n| Region | H1 total | Share |\n|---|---:|---:|\n| West | 2,590,899 | 38.8% |\n| North | 1,570,033 | 23.5% |\n| East | 1,040,861 | 15.6% |\n| South | 945,272 | 14.1% |\n| Unmapped | 346,554 | 5.2% |\n| Central | 188,103 | 2.8% |\n\n**Workbook layout**\n- **Data:** one table, `Fees`, with one row per region and month (36 rows): fee income and transaction count. Change any `fee_income` value and every total, share and chart updates.\n- **Summary:** each region's H1 total, its share, and Jan–Jun columns, all `SUMIFS` formulas over the Data table. A total row sums the months, and a check cell confirms the regions and months both add back to the total. It also has a bar chart of the regional totals.\n\n**Choices you should know about**\n- **Posted only.** I counted posted fee transactions. Reversed (about 197k) and pending (about 148k) fees in H1 are left out.\n- **Unmapped row.** Three branch codes (BR035, BR052, BR054) are not in the branch master, so their fees (346,554) sit in an \"Unmapped\" row rather than being dropped or forced into a region.\n- **Duplicate branch records.** Four branch codes have two conflicting region entries in the master. I used the record updated most recently.\n- **Not the targets.** I did not use `fin.FIN.FEE_TARGETS`, which holds targets, not actual income.\n- **Cache age.** The transaction data came from a cache that was 25 minutes old when I read it.\n\nThe spec behind the build is `outputs/fee_income_H1_2026.json`, and the Data table's source CSV is `outputs/fee_income_region_month_2026H1.csv`."
+    }
+   ],
+   "artifacts": [
+    {
+     "path": "outputs/fee_income_region_month_2026H1.csv",
+     "kind": "table",
+     "bytes": 1037
+    },
+    {
+     "path": "outputs/fee_income_H1_2026.json",
+     "kind": "table",
+     "bytes": 5304
+    },
+    {
+     "path": "outputs/fee_income_h1_2026.xlsx",
+     "kind": "table",
+     "bytes": 16732
+    }
+   ],
+   "final_text": "The workbook is at `outputs/fee_income_h1_2026.xlsx`. Total posted fee income for January to June 2026 is **6,681,723.05**.\n\n| Region | H1 total | Share |\n|---|---:|---:|\n| West | 2,590,899 | 38.8% |\n| North | 1,570,033 | 23.5% |\n| East | 1,040,861 | 15.6% |\n| South | 945,272 | 14.1% |\n| Unmapped | 346,554 | 5.2% |\n| Central | 188,103 | 2.8% |\n\n**Workbook layout**\n- **Data:** one table, `Fees`, with one row per region and month (36 rows): fee income and transaction count. Change any `fee_income` value and every total, share and chart updates.\n- **Summary:** each region's H1 total, its share, and Jan–Jun columns, all `SUMIFS` formulas over the Data table. A total row sums the months, and a check cell confirms the regions and months both add back to the total. It also has a bar chart of the regional totals.\n\n**Choices you should know about**\n- **Posted only.** I counted posted fee transactions. Reversed (about 197k) and pending (about 148k) fees in H1 are left out.\n- **Unmapped row.** Three branch codes (BR035, BR052, BR054) are not in the branch master, so their fees (346,554) sit in an \"Unmapped\" row rather than being dropped or forced into a region.\n- **Duplicate branch records.** Four branch codes have two conflicting region entries in the master. I used the record updated most recently.\n- **Not the targets.** I did not use `fin.FIN.FEE_TARGETS`, which holds targets, not actual income.\n- **Cache age.** The transaction data came from a cache that was 25 minutes old when I read it.\n\nThe spec behind the build is `outputs/fee_income_H1_2026.json`, and the Data table's source CSV is `outputs/fee_income_region_month_2026H1.csv`.",
+   "status": "done",
+   "wall_s": 59.4,
+   "stats": {
+    "requests": 12,
+    "tool_calls": 11,
+    "output_tokens": 10707,
+    "context_tokens": 27438,
+    "context_limit": 100000,
+    "cost_usd": 0.010204
+   },
+   "error": null,
+   "notices": [],
+   "peak_context": 27438,
+   "decode_tps": [],
+   "attached": [],
+   "answered_by": {
+    "name": "Claude Haiku 5.5",
+    "kind": "cloud",
+    "provider": "Anthropic (Claude)"
+   },
+   "cost_usd": 0.010204
+  }
+ ],
+ "events": [
+  {
+   "seq": 1,
+   "t": 1796067716.6986566,
+   "type": "turn_start",
+   "turn": 1,
+   "text": "Build an Excel workbook of fee income by region and month for the first half of 2026: one sheet with the data, and a summary sheet with each region's total, its share of the overall total and the monthly totals as live formulas, with a chart. I want to change a number and see the totals follow."
+  },
+  {
+   "seq": 2,
+   "t": 1796067716.7001572,
+   "type": "model",
+   "turn": 1,
+   "name": "Claude Haiku 5.5",
+   "kind": "cloud",
+   "provider": "Anthropic (Claude)"
+  },
+  {
+   "seq": 3,
+   "t": 1796067716.7343116,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m16",
+   "conv": "8cdd6e8e236c",
+   "aux": true,
+   "main": false
+  },
+  {
+   "seq": 4,
+   "t": 1796067717.4165754,
+   "type": "sized",
+   "turn": 1,
+   "size": "build",
+   "confidence": 1.0,
+   "by": "teacher"
+  },
+  {
+   "seq": 5,
+   "t": 1796067717.4210746,
+   "type": "block_start",
+   "msg": "t1m16",
+   "index": "0",
+   "kind": "text"
+  },
+  {
+   "seq": 6,
+   "t": 1796067717.426575,
+   "type": "block_delta",
+   "msg": "t1m16",
+   "index": "0",
+   "text": "C"
+  },
+  {
+   "seq": 7,
+   "t": 1796067717.4675782,
+   "type": "message_end",
+   "msg": "t1m16",
+   "finish": "end_turn",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 0.693,
+    "wall_s": 0.694
+   },
+   "usage": {
+    "input": 248,
+    "cached": 0,
+    "output": 3
+   },
+   "cost_usd": 2.6e-05
+  },
+  {
+   "seq": 8,
+   "t": 1796067719.2906036,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m17",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 9,
+   "t": 1796067720.8663414,
+   "type": "block_start",
+   "msg": "t1m17",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01UuhKPoZMVEDUeneF5dM6pX"
+  },
+  {
+   "seq": 10,
+   "t": 1796067720.9475787,
+   "type": "block_delta",
+   "msg": "t1m17",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da workbook guide 2>&1 | head -150"
+  },
+  {
+   "seq": 11,
+   "t": 1796067721.0288408,
+   "type": "block_delta",
+   "msg": "t1m17",
+   "index": "1",
+   "text": "; echo ---; da find fee 2>&1 | head -"
+  },
+  {
+   "seq": 12,
+   "t": 1796067721.075352,
+   "type": "block_delta",
+   "msg": "t1m17",
+   "index": "1",
+   "text": "60\"}"
+  },
+  {
+   "seq": 13,
+   "t": 1796067721.1163538,
+   "type": "message_end",
+   "msg": "t1m17",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.577,
+    "wall_s": 1.814
+   },
+   "usage": {
+    "input": 7113,
+    "cached": 1190,
+    "output": 313
+   },
+   "cost_usd": 0.000909
+  },
+  {
+   "seq": 14,
+   "t": 1796067721.3188555,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01UuhKPoZMVEDUeneF5dM6pX",
+   "name": "bash",
+   "text": "ok: guide: workbook\n\n# Excel workbooks\n\nA workbook someone will work in, not a dump: data, formulas over it, inputs they can change, charts.\nWrite a JSON spec, then `da workbook build <spec.json>`. The builder writes the file, calculates it, stores the\nvalues and reports every formula that ends in an error. `da workbook check <file.xlsx>` does the same for any\nworkbook (one you wrote with openpyxl, or the user's); `da workbook read <file.xlsx> --sheet S --cells A1:F20`\nshows values and formulas.\n\n{\"title\": \"Fee income model\", \"theme\": \"ocean\", \"notes\": [\"Inputs are on Assumptions, in blue.\"], \"sheets\": [\n {\"name\": \"Assumptions\", \"cells\": [\n   {\"at\": \"A1\", \"value\": \"Assumptions\", \"style\": \"title\"},\n   {\"at\": \"A3\", \"value\": \"Growth rate\"}, {\"at\": \"B3\", \"value\": 0.05, \"format\": \"0.0%\", \"name\": \"growth\", \"style\": \"input\",\n                                           \"validation\": {\"min\": -0.5, \"max\": 1}}]},\n {\"name\": \"Data\", \"tables\": [{\"name\": \"Fees\", \"source\": \"cache.fees_by_region\", \"formats\": {\"fee_income\": \"#,##0\", \"target\": \"#,##0\"},\n   \"add\": [{\"name\": \"Attainment\", \"formula\": \"=[@fee_income]/[@target]\", \"format\": \"0.0%\"},\n           {\"name\": \"Share\", \"formula\": \"=[@fee_income]/SUM([fee_income])\", \"format\": \"0.0%\"}],\n   \"totals\": {\"fee_income\": \"sum\", \"target\": \"sum\", \"Attainment\": \"=Fees[[#Totals],[fee_income]]/Fees[[#Totals],[target]]\"},\n   \"conditional\": [{\"column\": \"Attainment\", \"rule\": \"<\", \"value\": 1, \"style\": \"bad\"}, {\"column\": \"fee_income\", \"rule\": \"databar\"}]}]},\n {\"name\": \"Summary\", \"gridlines\": false, \"cells\": [\n   {\"at\": \"A1\", \"value\": \"Fee income model\", \"style\": \"title\"},\n   {\"at\": \"A3\", \"value\": \"Total fee income\"}, {\"at\": \"B3\", \"formula\": \"=SUM(Fees[fee_income])\", \"format\": \"#,##0\", \"name\": \"total_fees\", \"style\": \"total\"},\n   {\"at\": \"A4\", \"value\": \"Next year at the growth rate\"}, {\"at\": \"B4\", \"formula\": \"=total_fees*(1+growth)\", \"format\": \"#,##0\"},\n   {\"at\": \"A5\", \"value\": \"Check: shares add to 100%\"}, {\"at\": \"B5\", \"formula\": \"=SUM(Fees[Share])\", \"format\": \"0.0%\", \"style\": \"note\"}],\n  \"grids\": [{\"at\": \"A8\", \"header\": [\"Region\", \"Fee income\", \"Next year\"], \"formats\": [\"\", \"#,##0\", \"#,##0\"],\n    \"rows\": [[\"West\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}*(1+growth)\"], [\"East\", \"=SUMIFS(Fees[fee_income],Fees[region],A{r})\", \"=B{r}*(1+growth)\"]],\n    \"total\": [\"Total\", \"=SUM(B{first}:B{last})\", \"=SUM(C{first}:C{last})\"]}],\n  \"charts\": [{\"type\": \"bar\", \"title\": \"Fee income by region\", \"at\": \"E3\", \"categories\": \"Fees[region]\", \"series\": [{\"name\": \"Fee income\", \"values\": \"Fees[fee_income]\"}]}]}]}\n\n**What goes in a sheet**\n- \"tables\": [{\"name\" (one word), \"at\" (default A1), and its data: \"source\" (outputs/x.csv, or cache.x / files.x), or \"sql\": \"SELECT …\",\n  or \"columns\" + \"rows\"; \"columns\" (which, in what order), \"formats\", \"add\" (calculated columns), \"totals\" (sum | average | count |\n  min | max | a formula), \"conditional\" (rule: < <= > >= = <> between databar colorscale top bottom; style: good | bad | warn)}]\n- \"cells\": [{\"at\", \"value\" or \"formula\", \"format\", \"name\", \"style\": title | heading | label | input | total | note | good | bad | warn |\n  muted | bold, \"validation\": {\"list\": […]} or {\"min\", \"max\"}, \"comment\", \"merge\": \"A1:D1\"}]\n- \"grids\": [{\"at\", \"header\", \"rows\" (values or formulas), \"formats\", \"total\"}]; in a grid {r} is this row, {first} and {last} its body\n- \"charts\": [{\"type\": column | bar | line | area | pie | scatter | stacked_column | stacked_bar, \"title\", \"at\", \"categories\",\n  \"series\": [{\"name\", \"values\"}], \"x_title\", \"y_title\", \"number_format\"}]; scatter series also take \"x\"\n- \"widths\": {\"A\": 30}, \"freeze\": \"A2\", \"gridlines\": false, \"tab\": \"accent\"\n\n**Rules for a workbook that can be trusted**\n1. Anything derived is a formula. A number typed into a formula (\"=B3*1.05\") is a hidden assumption: put it in a\n   named input cell and refer to the name.\n2. Inputs on a sheet of their own, styled \"input\" and named. Data on its own sheet, untouched. Results on a summary.\n3. Refer to table columns (`Fees[fee_income]`), not to typed ranges: the formula follows the data.\n4. Totals are formulas, and a model carries its own checks (parts add to the total; a share column adds to 100%).\n5. Number formats carry the units: \"#,##0\", \"#,##0.00\", \"0.0%\", \"yyyy-mm-dd\". Percentages are stored as fractions.\n6. Read the build's report: an error value is named with its cell. Compare the named results with what your analysis\n   found before you hand the workbook over.\n---\nok: 12 match(es) for 'fee'\ntable | where | what\nfiles.product_master__feeschedule | table name | \nfiles.product_master__feeschedule | column | Fee Per Txn (DOUBLE)\nfiles.product_master__products | column | Monthly Fee (DOUBLE)\nfin.FIN.FEE_SCHEDULE | table name | \nfin.FIN.FEE_SCHEDULE | column | FEE_PER_TXN (NUMBER(8,2))\nfin.FIN.FEE_TARGETS | table name | \nfin.FIN.FEE_TARGETS | column | TARGET_FEE_INCOME (NUMBER(18,2))\nfin.FIN.PRODUCTS | column | MONTHLY_FEE (NUMBER(10,2))\ncrm.crm.complaints | value | category = Fees\ncrm.crm.complaints | value | text = The fee for the cheque book was debited twice from my accoun\ncrm.crm.complaints | value | text = I was charged a non-maintenance fee although my balance was \nerp.core.transactions | value | txn_type = fee\n",
+   "is_error": false
+  },
+  {
+   "seq": 15,
+   "t": 1796067721.3198571,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m18",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 16,
+   "t": 1796067722.4115262,
+   "type": "block_start",
+   "msg": "t1m18",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01BNm5JB74ZqSbLBjimFjMiK"
+  },
+  {
+   "seq": 17,
+   "t": 1796067722.493124,
+   "type": "block_delta",
+   "msg": "t1m18",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da know erp.core.transactions 2>&1 | head -"
+  },
+  {
+   "seq": 18,
+   "t": 1796067722.5745351,
+   "type": "block_delta",
+   "msg": "t1m18",
+   "index": "1",
+   "text": "60; echo ---; da know files.branch_master 2>&1 | head -60; echo ---; da"
+  },
+  {
+   "seq": 19,
+   "t": 1796067722.6560476,
+   "type": "block_delta",
+   "msg": "t1m18",
+   "index": "1",
+   "text": " keys --help 2>&1 | head -20"
+  },
+  {
+   "seq": 20,
+   "t": 1796067722.6968646,
+   "type": "block_delta",
+   "msg": "t1m18",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 21,
+   "t": 1796067722.7378972,
+   "type": "message_end",
+   "msg": "t1m18",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.103,
+    "wall_s": 1.406
+   },
+   "usage": {
+    "input": 9753,
+    "cached": 7109,
+    "output": 226
+   },
+   "cost_usd": 0.000515
+  },
+  {
+   "seq": 22,
+   "t": 1796067722.981597,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01BNm5JB74ZqSbLBjimFjMiK",
+   "name": "bash",
+   "text": "ok: erp.core.transactions: 300,276 rows, 8 columns\ncolumn | type | nulls | distinct | values | notes\ntxn_id | BIGINT |  | 50000 | 1 … 50000 (mean 25,000) | unique\naccount_id | VARCHAR |  | 6500 | e.g. A0000743, A0004218, A0002514 | \nbranch_code | VARCHAR |  | 60 | e.g. BR006, BR019, BR038 | \ntxn_ts | TIMESTAMP |  | 49708 | 2025-01-01 03:00:18 … 2025-04-14 12:19:45 | \ntxn_type | VARCHAR |  | 7 | deposit (30%), withdrawal (27%), transfer_in (12%), transfer_out (12%), fee (10%), loan_repayment (6%), … 7 va | \namount | DECIMAL(10,2) |  | 49794 | 14.55 … 84598800.38 (mean 186,342) | \nchannel | VARCHAR |  | 5 | Branch (31%), ATM (25%), MobileApp (18%), UPI (15%), NetBanking (11%) | \nstatus | VARCHAR |  | 3 | posted (95%), reversed (3%), pending (2%) | \nnote: profiled 2 h ago from the first 50,000 rows; --refresh reads the source again\nnote: unique, never null (possible keys): txn_id\nnote: sample row 1: 1 | A0004973 | BR010 | 2025-01-01 03:00:18 | transfer_in | 10101.06 | Branch | reversed\nnote: sample row 2: 2 | A0000601 | BR029 | 2025-01-01 03:21:22 | transfer_out | 19436.31 | Branch | posted\n---\nok: files.branch_master: 66 rows, 10 columns\ncolumn | type | nulls | distinct | values | notes\nbranch_code | VARCHAR |  | 66 | text, 5–7 characters | 27 value(s) with leading or trailing spaces; 9 value(s) differ only by case or spaces; 9 row(s) repeat a key t\nbranch_name | VARCHAR |  | 50 | e.g. Kolkata Civil Lines, Ahmedabad Lake View, Chandigarh Ring Road | \nregion | VARCHAR |  | 10 | East (21%), North (18%), SOUTH (14%), West (14%), South (9%), CENTRAL (6%), … 10 values | 5 value(s) differ only by case or spaces\ncity | VARCHAR |  | 20 | Patna (11%), Hyderabad (9%), Kolkata (9%), Chandigarh (8%), Ahmedabad (6%), Chennai (6%), … 20 values | \ntier | VARCHAR |  | 4 | Urban (39%), Semi-Urban (26%), Metro (18%), Rural (17%) | \nopened_on | DATE |  | 56 | 2005-04-22 … 2023-08-17 | \nmanager | VARCHAR |  | 64 | text, 9–17 characters | \nstaff_count | BIGINT |  | 34 | 6 … 45 (mean 26.45) | \nsqft | BIGINT |  | 57 | 1013 … 6460 (mean 3,634) | \nupdated_on | DATE |  | 41 | 2024-07-25 … 2026-06-14 | \nnote: profiled 2 h ago; --refresh reads the source again\nnote: sample row 1: br036 | Jaipur Old Town | North | Jaipur | Rural | 2010-12-14 | Lakshmi Fernandes | 28 | 3069 | 2026-05-21\nnote: sample row 2: br027 | Chennai Main | South | Chennai | Metro | 2010-11-12 | Meera Khan | 15 | 1013 | 2026-06-14\n---\nusage: da keys <left> <right> [--on <on>] [--left-key <left_key>] [--right-key <right_key>]\n\nCheck a join before relying on it: how many keys match between two tables, duplicates on each side, keys found on one side only, and keys that would match if case and spaces were ignored.\n\n  left         the left table (or a SELECT in quotes)\n  right        the right table\n  --on         the key column when it has the same name on both sides\n  --left-key   key column on the left\n  --right-key  key column on the right\n\nexamples:\n  da keys cache.txns files.branch_master --on branch_code\n  da keys erp.core.accounts crm.crm.customers --left-key customer_id --right-key customer_id\n",
+   "is_error": false
+  },
+  {
+   "seq": 23,
+   "t": 1796067722.9820964,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m19",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 24,
+   "t": 1796067724.2746549,
+   "type": "block_start",
+   "msg": "t1m19",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01NmJmRo9bLZsHRWakeaBa95"
+  },
+  {
+   "seq": 25,
+   "t": 1796067724.3562005,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da sql <<'SQL'\\nS"
+  },
+  {
+   "seq": 26,
+   "t": 1796067724.4379795,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "ELECT strftime(txn_ts,"
+  },
+  {
+   "seq": 27,
+   "t": 1796067724.5189285,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "'%Y-%m') m, status, count(*) n"
+  },
+  {
+   "seq": 28,
+   "t": 1796067724.600519,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": ", round(sum(amount),2) amt"
+  },
+  {
+   "seq": 29,
+   "t": 1796067724.6849332,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "\\nFROM erp.core.transactions WHERE txn_type='fee' GROUP BY 1"
+  },
+  {
+   "seq": 30,
+   "t": 1796067724.806685,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": ",2 ORDER BY 1,2\\nSQL\\nda keys erp.core.transact"
+  },
+  {
+   "seq": 31,
+   "t": 1796067724.887501,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "ions files.branch_master --on branch_code 2>&1 | head -30"
+  },
+  {
+   "seq": 32,
+   "t": 1796067724.968626,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "\\nda sql <<'SQL'\\nSELECT upper(trim(region)) r, count(*) F"
+  },
+  {
+   "seq": 33,
+   "t": 1796067725.0497496,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "ROM files.branch_master GROUP BY 1 ORDER BY 1\\nSQL"
+  },
+  {
+   "seq": 34,
+   "t": 1796067725.0909657,
+   "type": "block_delta",
+   "msg": "t1m19",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 35,
+   "t": 1796067725.09147,
+   "type": "message_end",
+   "msg": "t1m19",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.31,
+    "wall_s": 2.126
+   },
+   "usage": {
+    "input": 11519,
+    "cached": 9751,
+    "output": 397
+   },
+   "cost_usd": 0.000517
+  },
+  {
+   "seq": 36,
+   "t": 1796067725.5778537,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01NmJmRo9bLZsHRWakeaBa95",
+   "name": "bash",
+   "text": "ok: 54 row(s) × 4 column(s) · 32 ms\nm | status | n | amt\n2025-01 | pending | 25 | 16511.63\n2025-01 | posted | 1430 | 969258.21\n2025-01 | reversed | 46 | 28144.48\n2025-02 | pending | 25 | 16960.06\n2025-02 | posted | 1293 | 907583.18\n2025-02 | reversed | 26 | 16713.55\n2025-03 | pending | 47 | 23557.52\n2025-03 | posted | 1447 | 990245.51\n2025-03 | reversed | 34 | 32101.12\n2025-04 | pending | 33 | 25394.02\n2025-04 | posted | 1377 | 921139.66\n2025-04 | reversed | 40 | 20852.8\n2025-05 | pending | 29 | 14492.17\n2025-05 | posted | 1546 | 1059102.83\n2025-05 | reversed | 39 | 29033.49\n2025-06 | pending | 37 | 24704.67\n2025-06 | posted | 1476 | 969927.46\n2025-06 | reversed | 41 | 25130.97\n2025-07 | pending | 35 | 24156.4\n2025-07 | posted | 1595 | 1070219.86\n(showing 20 of 54 rows)\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nsaved: cache/results/r_615db31d98.parquet\nok: branch_code ↔ branch_code: check the notes before joining\n | left | right\nrows | 300276 | 66\ndistinct keys | 60 | 66\nrows with an empty key | 0 | 0\nkeys that appear more than once | 60 | 0\nkeys found on the other side | 22 | 22\nkeys not found on the other side | 38 | 44\nnote: an inner join keeps 153,274 of 300,276 left rows (51.0%) and returns 153,274 rows\nnote: case and spaces matter here: with clean_key() on both sides 57 keys match instead of 22; the left has 0 and the right 9 keys that differ only by case or spaces\nnote: left only (rows): BR016 (12246), BR052 (10902), BR040 (10697), BR025 (8962), BR013 (8808), BR046 (7344), BR037 (6470), BR051 (6333)\nnote: right only (rows): ' BR002 ' (1), ' BR009 ' (1), ' BR013 ' (1), ' BR014 ' (1), ' BR018 ' (1), ' BR025 ' (1), ' BR026 ' (1), ' BR034 ' (1)\nok: 5 row(s) × 2 column(s) · 9 ms\nr | count_star()\nCENTRAL | 7\nEAST | 16\nNORTH | 15\nSOUTH | 15\nWEST | 13\n",
+   "is_error": false
+  },
+  {
+   "seq": 37,
+   "t": 1796067725.5783515,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m20",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 38,
+   "t": 1796067726.836598,
+   "type": "block_start",
+   "msg": "t1m20",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01WMFkY95BJ8vbxXYYTHZo8d"
+  },
+  {
+   "seq": 39,
+   "t": 1796067726.9214869,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da sql <<'SQL'\\nWIT"
+  },
+  {
+   "seq": 40,
+   "t": 1796067727.043123,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "H b AS (SELECT upper(trim(branch_code)) k, upper(trim(region))"
+  },
+  {
+   "seq": 41,
+   "t": 1796067727.1248462,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": " r, count(*) n, count(DISTINCT up"
+  },
+  {
+   "seq": 42,
+   "t": 1796067727.2063527,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "per(trim(region))) nr FROM files.branch_master GROUP BY"
+  },
+  {
+   "seq": 43,
+   "t": 1796067727.287853,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": " 1,2)\\nSELECT k, string"
+  },
+  {
+   "seq": 44,
+   "t": 1796067727.3693366,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "_agg(r, ',') regions, sum(n) rows FROM b GROU"
+  },
+  {
+   "seq": 45,
+   "t": 1796067727.4508345,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "P BY k HAVING count(*)>1 OR max"
+  },
+  {
+   "seq": 46,
+   "t": 1796067727.5322063,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "(nr)>1 ORDER BY k\\nSQL\\nda sql <<'SQL'\\nSEL"
+  },
+  {
+   "seq": 47,
+   "t": 1796067727.61329,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "ECT strftime(txn_ts,'%Y-%m') m, status, count(*) n, round("
+  },
+  {
+   "seq": 48,
+   "t": 1796067727.7344668,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "sum(amount),2) amt\\nFROM erp.core.transactions WHERE tx"
+  },
+  {
+   "seq": 49,
+   "t": 1796067727.816047,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "n_type='fee' AND txn_ts >= '2026-01-01' AND txn_ts "
+  },
+  {
+   "seq": 50,
+   "t": 1796067727.8971395,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "< '2026-07-01' GROUP BY 1,2 ORDER BY 1,2\\nSQ"
+  },
+  {
+   "seq": 51,
+   "t": 1796067727.9780133,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "L\\nda sql <<'SQL'\\nSELECT count(*) fee_rows, count(b"
+  },
+  {
+   "seq": 52,
+   "t": 1796067728.0592723,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": ".k) matched FROM erp.core.transactions t LEF"
+  },
+  {
+   "seq": 53,
+   "t": 1796067728.1411903,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "T JOIN (SELECT DISTINCT upper(trim(branch_code)"
+  },
+  {
+   "seq": 54,
+   "t": 1796067728.222714,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": ") k FROM files.branch_master) b ON upper(trim(t.branch_code))"
+  },
+  {
+   "seq": 55,
+   "t": 1796067728.3042145,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "=b.k WHERE txn_type='fee' AND txn_ts >"
+  },
+  {
+   "seq": 56,
+   "t": 1796067728.3872283,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "= '2026-01-01' AND txn_ts < '2026-07-01'\\nSQL"
+  },
+  {
+   "seq": 57,
+   "t": 1796067728.4312491,
+   "type": "block_delta",
+   "msg": "t1m20",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 58,
+   "t": 1796067728.4722922,
+   "type": "message_end",
+   "msg": "t1m20",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.289,
+    "wall_s": 2.885
+   },
+   "usage": {
+    "input": 12882,
+    "cached": 11517,
+    "output": 640
+   },
+   "cost_usd": 0.000606
+  },
+  {
+   "seq": 59,
+   "t": 1796067728.8374867,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01WMFkY95BJ8vbxXYYTHZo8d",
+   "name": "bash",
+   "text": "ok: 4 row(s) × 3 column(s) · 15 ms\nk | regions | rows\nBR014 | SOUTH,WEST | 2\nBR029 | NORTH,EAST | 2\nBR047 | NORTH,CENTRAL | 2\nBR058 | WEST,SOUTH | 2\nok: 18 row(s) × 4 column(s) · 28 ms\nm | status | n | amt\n2026-01 | pending | 33 | 18920.86\n2026-01 | posted | 1764 | 1087603.44\n2026-01 | reversed | 48 | 43077.19\n2026-02 | pending | 42 | 43869.81\n2026-02 | posted | 1592 | 1042269.28\n2026-02 | reversed | 41 | 29861.16\n2026-03 | pending | 35 | 21517.63\n2026-03 | posted | 1660 | 1141486.14\n2026-03 | reversed | 53 | 29477.41\n2026-04 | pending | 28 | 15794.64\n2026-04 | posted | 1623 | 1075675.74\n2026-04 | reversed | 47 | 29718.77\n2026-05 | pending | 41 | 21998.78\n2026-05 | posted | 1764 | 1157379.05\n2026-05 | reversed | 42 | 34572.14\n2026-06 | pending | 38 | 25519.28\n2026-06 | posted | 1725 | 1177309.4\n2026-06 | reversed | 43 | 29817.07\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nok: 1 row(s) × 2 column(s) · 44 ms\nfee_rows | matched\n10619 | 10061\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\n",
+   "is_error": false
+  },
+  {
+   "seq": 60,
+   "t": 1796067728.8379874,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m21",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 61,
+   "t": 1796067730.2537935,
+   "type": "block_start",
+   "msg": "t1m21",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01RxZ7CXERuydTcSWptVYjy3"
+  },
+  {
+   "seq": 62,
+   "t": 1796067730.3349924,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da sql <<'SQL'\\nSEL"
+  },
+  {
+   "seq": 63,
+   "t": 1796067730.4161823,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "ECT '\\\"'||branch_code||'\\\"' bc, region, branch_name, city, tier, updated"
+  },
+  {
+   "seq": 64,
+   "t": 1796067730.4969535,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "_on FROM files.branch_master WHERE upper(trim(branch_code)) IN ('B"
+  },
+  {
+   "seq": 65,
+   "t": 1796067730.5782166,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "R014','BR029','BR047','BR058') ORDER BY 1,upd"
+  },
+  {
+   "seq": 66,
+   "t": 1796067730.7003434,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "ated_on\\nSQL\\nda sql <<'SQL'\\nSELECT upper(trim(branch_"
+  },
+  {
+   "seq": 67,
+   "t": 1796067730.7813933,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "code)) k, count(*) n, round(sum(amount),2) amt FROM erp.core.trans"
+  },
+  {
+   "seq": 68,
+   "t": 1796067730.862684,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "actions t WHERE txn_type='fee' AND status='posted' AND txn"
+  },
+  {
+   "seq": 69,
+   "t": 1796067730.9456809,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "_ts >= '2026-01-01' AND txn_ts < '2026-07-01' AND upper(trim(branch_"
+  },
+  {
+   "seq": 70,
+   "t": 1796067731.067449,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "code)) NOT IN (SELECT upper(trim(branch_code)) FROM files.branch"
+  },
+  {
+   "seq": 71,
+   "t": 1796067731.1486013,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "_master) GROUP BY 1 ORDER BY 1\\nSQL\\nda sql <<'SQ"
+  },
+  {
+   "seq": 72,
+   "t": 1796067731.230016,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "L'\\nSELECT count(DISTINCT upper(trim(branch_code))"
+  },
+  {
+   "seq": 73,
+   "t": 1796067731.3125548,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": ") FROM erp.core.transactions\\nSQL"
+  },
+  {
+   "seq": 74,
+   "t": 1796067731.3575838,
+   "type": "block_delta",
+   "msg": "t1m21",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 75,
+   "t": 1796067731.398596,
+   "type": "message_end",
+   "msg": "t1m21",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.416,
+    "wall_s": 2.545
+   },
+   "usage": {
+    "input": 14151,
+    "cached": 12880,
+    "output": 554
+   },
+   "cost_usd": 0.000565
+  },
+  {
+   "seq": 76,
+   "t": 1796067731.76351,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01RxZ7CXERuydTcSWptVYjy3",
+   "name": "bash",
+   "text": "ok: 8 row(s) × 6 column(s) · 10 ms\nbc | region | branch_name | city | tier | updated_on\n\" BR014 \" | WEST | Hyderabad Main | Hyderabad | Urban | 2024-08-09\n\" BR058 \" | West | Hyderabad Lake View | Hyderabad | Semi-Urban | 2024-10-15\n\"BR014\" | South | Hyderabad Main | Hyderabad | Urban | 2026-05-04\n\"BR047\" | CENTRAL | Delhi Lake View | Delhi | Urban | 2025-09-03\n\"BR058\" | SOUTH | Hyderabad Lake View | Hyderabad | Semi-Urban | 2026-05-27\n\"Br029  \" | North | Guwahati Lake View | Guwahati | Urban | 2024-07-25\n\"Br047  \" | NORTH | Delhi Lake View | Delhi | Urban | 2026-05-25\n\"br029\" | East | Guwahati Lake View | Guwahati | Urban | 2026-06-08\nok: 3 row(s) × 3 column(s) · 39 ms\nk | n | amt\nBR035 | 45 | 24074.4\nBR052 | 322 | 219054.22\nBR054 | 160 | 103425.42\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nok: 1 row(s) × 1 column(s) · 37 ms\ncount(DISTINCT upper(\"trim\"(branch_code)))\n60\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\n",
+   "is_error": false
+  },
+  {
+   "seq": 77,
+   "t": 1796067731.7640162,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m22",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 78,
+   "t": 1796067737.0545511,
+   "type": "block_start",
+   "msg": "t1m22",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01PUaaxkzcf83EguJefjoG8z"
+  },
+  {
+   "seq": 79,
+   "t": 1796067737.1766522,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da sql <<'SQL'\\nWITH m AS (\\n  SELECT upper(trim(branch_code)) k, upper(trim(region)) region,\\n         row_number() OVER (PARTITION BY upper(trim(branch_code)) ORDER BY updated_on DESC) rn\\n  FROM files.branch_master),\\nbm AS (SELECT k, region FROM m WHERE rn=1)"
+  },
+  {
+   "seq": 80,
+   "t": 1796067737.2579699,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "\\nSELECT coalesce(bm.region,'U"
+  },
+  {
+   "seq": 81,
+   "t": 1796067737.3393211,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "NMAPPED') region, strftime(t.txn_ts,'%Y-%m')"
+  },
+  {
+   "seq": 82,
+   "t": 1796067737.4205914,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": " month, round(sum(t.amount),2) fee_income, count(*) txns\\nFROM erp."
+  },
+  {
+   "seq": 83,
+   "t": 1796067737.5020506,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "core.transactions t LEFT JOIN bm ON upper(trim(t.branch_code))="
+  },
+  {
+   "seq": 84,
+   "t": 1796067737.5835884,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "bm.k\\nWHERE t.txn_type='fee' AND t.status='posted' AND t."
+  },
+  {
+   "seq": 85,
+   "t": 1796067737.6647494,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "txn_ts >= '2026-01-01' AND t.txn_ts < '2026-07-01"
+  },
+  {
+   "seq": 86,
+   "t": 1796067737.7459958,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "'\\nGROUP BY 1,2 ORDER BY 1,2\\nSQL"
+  },
+  {
+   "seq": 87,
+   "t": 1796067737.826965,
+   "type": "block_delta",
+   "msg": "t1m22",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 88,
+   "t": 1796067737.8274684,
+   "type": "message_end",
+   "msg": "t1m22",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 5.303,
+    "wall_s": 6.052
+   },
+   "usage": {
+    "input": 15276,
+    "cached": 14149,
+    "output": 1286
+   },
+   "cost_usd": 0.000925
+  },
+  {
+   "seq": 89,
+   "t": 1796067737.9495447,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01PUaaxkzcf83EguJefjoG8z",
+   "name": "bash",
+   "text": "error: Parser Error: syntax error at or near \"month\"\n\n\nCommand exited with code 1",
+   "is_error": true
+  },
+  {
+   "seq": 90,
+   "t": 1796067737.9500453,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m23",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 91,
+   "t": 1796067738.6371937,
+   "type": "block_start",
+   "msg": "t1m23",
+   "index": "0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01YMJTm2YN82yaxqfZf86grt"
+  },
+  {
+   "seq": 92,
+   "t": 1796067738.7189794,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "{\"command\": \"cd /workspace && da sql <<'SQL'\\nWITH m AS (\\n  SELECT upper(trim(branch_code)) k, upper(trim(region)) r"
+  },
+  {
+   "seq": 93,
+   "t": 1796067738.800002,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "g,\\n         row_number() OVER (PARTITION BY upper(trim(bran"
+  },
+  {
+   "seq": 94,
+   "t": 1796067738.880828,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "ch_code)) ORDER BY updated_on DESC) rn\\n  FROM files.branch_master"
+  },
+  {
+   "seq": 95,
+   "t": 1796067738.9619455,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "),\\nbm AS (SELECT k, rg FROM m WHERE rn=1)\\nSELEC"
+  },
+  {
+   "seq": 96,
+   "t": 1796067739.0466268,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "T coalesce(bm.rg,'UNMAPPED') region, strftime(t.tx"
+  },
+  {
+   "seq": 97,
+   "t": 1796067739.1318445,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "n_ts,'%Y-%m') mth, round(sum(t.amount),2) fee_"
+  },
+  {
+   "seq": 98,
+   "t": 1796067739.2185955,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "income, count(*) txns\\nFROM erp.core.transactions t LEFT JOIN bm "
+  },
+  {
+   "seq": 99,
+   "t": 1796067739.3046167,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "ON upper(trim(t.branch_code))=bm.k\\nWHERE t.txn_type='f"
+  },
+  {
+   "seq": 100,
+   "t": 1796067739.3899224,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": "ee' AND t.status='posted' AND t.txn_ts >= '2026-01-01' AND"
+  },
+  {
+   "seq": 101,
+   "t": 1796067739.4747617,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": " t.txn_ts < '2026-07-01'\\nGROUP BY 1,2 ORDER"
+  },
+  {
+   "seq": 102,
+   "t": 1796067739.5957584,
+   "type": "block_delta",
+   "msg": "t1m23",
+   "index": "0",
+   "text": " BY 1,2\\nSQL\"}"
+  },
+  {
+   "seq": 103,
+   "t": 1796067739.5962625,
+   "type": "message_end",
+   "msg": "t1m23",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 0.703,
+    "wall_s": 1.658
+   },
+   "usage": {
+    "input": 16600,
+    "cached": 15274,
+    "output": 389
+   },
+   "cost_usd": 0.000513
+  },
+  {
+   "seq": 104,
+   "t": 1796067739.7585077,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01YMJTm2YN82yaxqfZf86grt",
+   "name": "bash",
+   "text": "ok: 36 row(s) × 4 column(s) · 41 ms\nregion | mth | fee_income | txns\nCENTRAL | 2026-01 | 25547.96 | 46\nCENTRAL | 2026-02 | 34914.66 | 51\nCENTRAL | 2026-03 | 28451.29 | 47\nCENTRAL | 2026-04 | 17734.25 | 39\nCENTRAL | 2026-05 | 39123.61 | 46\nCENTRAL | 2026-06 | 42331.42 | 52\nEAST | 2026-01 | 206094.88 | 345\nEAST | 2026-02 | 190967.41 | 320\nEAST | 2026-03 | 208583.39 | 310\nEAST | 2026-04 | 163557.06 | 267\nEAST | 2026-05 | 139112.76 | 233\nEAST | 2026-06 | 132545.91 | 230\nNORTH | 2026-01 | 229545.43 | 391\nNORTH | 2026-02 | 229567.72 | 350\nNORTH | 2026-03 | 295217.41 | 399\nNORTH | 2026-04 | 251816.91 | 381\nNORTH | 2026-05 | 284612.91 | 432\nNORTH | 2026-06 | 279272.49 | 439\nSOUTH | 2026-01 | 150665.77 | 244\nSOUTH | 2026-02 | 138746.94 | 227\n(showing 20 of 36 rows)\nnote: erp.core.transactions: from the cache (25 min old; da refresh src_erp__core__transactions to re-read)\nsaved: cache/results/r_8444311447.parquet\n",
+   "is_error": false
+  },
+  {
+   "seq": 105,
+   "t": 1796067739.7590106,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m24",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 106,
+   "t": 1796067741.2117593,
+   "type": "block_start",
+   "msg": "t1m24",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_019Ug1rscMxKUWztWTLJed28"
+  },
+  {
+   "seq": 107,
+   "t": 1796067741.2933197,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && mkdir -p outputs not"
+  },
+  {
+   "seq": 108,
+   "t": 1796067741.3745139,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "es && python3 -c \\\"\\nimport pandas as pd\\ndf=pd.read_parquet('cache/results"
+  },
+  {
+   "seq": 109,
+   "t": 1796067741.4558098,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "/r_8444311447.parquet')\\nprint(len(df)); df"
+  },
+  {
+   "seq": 110,
+   "t": 1796067741.5371249,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "['region']=df['region'].str.title()."
+  },
+  {
+   "seq": 111,
+   "t": 1796067741.618506,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "replace({'Unmapped':'Unmapped'})\\ndf['region"
+  },
+  {
+   "seq": 112,
+   "t": 1796067741.7003143,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "']=df['region'].replace({'Central':'Central'})\\ndf=df.sort_values(['"
+  },
+  {
+   "seq": 113,
+   "t": 1796067741.785317,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "region','mth'])\\ndf.rename(columns={'m"
+  },
+  {
+   "seq": 114,
+   "t": 1796067741.9073973,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "th':'month','txns':'txn_count'}).to_csv('outputs/fee"
+  },
+  {
+   "seq": 115,
+   "t": 1796067741.9893708,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "_income_region_month_2026H1.csv',index=False)\\nprint(df.groupby('region').fee"
+  },
+  {
+   "seq": 116,
+   "t": 1796067742.0706847,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "_income.sum().round(2)); print(df.fee_income.sum().round(2"
+  },
+  {
+   "seq": 117,
+   "t": 1796067742.1527517,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "))\\nprint(df.groupby('mth').fee_income.sum().round("
+  },
+  {
+   "seq": 118,
+   "t": 1796067742.2342875,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "2))\\n\\\"; head -3 outputs/fee_income_region_month_2026H1.csv"
+  },
+  {
+   "seq": 119,
+   "t": 1796067742.3158436,
+   "type": "block_delta",
+   "msg": "t1m24",
+   "index": "1",
+   "text": "\"}"
+  },
+  {
+   "seq": 120,
+   "t": 1796067742.3177078,
+   "type": "message_end",
+   "msg": "t1m24",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 1.459,
+    "wall_s": 2.557
+   },
+   "usage": {
+    "input": 17554,
+    "cached": 16598,
+    "output": 486
+   },
+   "cost_usd": 0.000528
+  },
+  {
+   "seq": 121,
+   "t": 1796067742.6829097,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_019Ug1rscMxKUWztWTLJed28",
+   "name": "bash",
+   "text": "36\nregion\nCentral      188103.19\nEast        1040861.41\nNorth       1570032.87\nSouth        945272.37\nUnmapped     346554.04\nWest        2590899.17\nName: fee_income, dtype: object\nTraceback (most recent call last):\n  File \"<string>\", line 8, in <module>\nAttributeError: 'decimal.Decimal' object has no attribute 'round'\nregion,month,fee_income,txn_count\nCentral,2026-01,25547.96,46\nCentral,2026-02,34914.66,51\n",
+   "is_error": false
+  },
+  {
+   "seq": 122,
+   "t": 1796067742.683409,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m25",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 123,
+   "t": 1796067752.5410364,
+   "type": "block_start",
+   "msg": "t1m25",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_015v9cFMYagg6tHKCZB57yhN"
+  },
+  {
+   "seq": 124,
+   "t": 1796067752.6624901,
+   "type": "block_delta",
+   "msg": "t1m25",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da workbook build --help 2>&1 | head -20\"}"
+  },
+  {
+   "seq": 125,
+   "t": 1796067752.6629958,
+   "type": "message_end",
+   "msg": "t1m25",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 9.845,
+    "wall_s": 9.984
+   },
+   "usage": {
+    "input": 18213,
+    "cached": 17552,
+    "output": 1965
+   },
+   "cost_usd": 0.001241
+  },
+  {
+   "seq": 126,
+   "t": 1796067752.7446024,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_015v9cFMYagg6tHKCZB57yhN",
+   "name": "bash",
+   "text": "usage: da workbook build <spec> [--out <out>]\n\nBuild an Excel workbook from a JSON spec: data as tables, formulas over them, named inputs, charts. It is then calculated and checked: formulas that end in an error are listed with their cells.\n\n  spec         workspace path to the spec, e.g. outputs/fee_model.json\n  --out        target .xlsx (default: next to the spec, same name)\n\nexamples:\n  da workbook build outputs/fee_model.json\n",
+   "is_error": false
+  },
+  {
+   "seq": 127,
+   "t": 1796067752.7451088,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m26",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 128,
+   "t": 1796067753.6751487,
+   "type": "block_start",
+   "msg": "t1m26",
+   "index": "0",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_01Dc6JRqosHdtL4KyjxaH7Uq"
+  },
+  {
+   "seq": 129,
+   "t": 1796067753.796843,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{\"command\": \"cd /workspace && cat > outputs/fee_income_H1_2026.json <<'EOF'\\n{\\\"title\\\": \\\"Fee income by region, H1 2026\\\", \\\"theme\\\": \\\"ocean\\\",\\n \\\"sheets\\\": [\\n  {\\\"name\\\": \\\"Summary\\\", \\\"gridlines\\\": false, \\\"widths\\\": {\\\"A\\\": 16, \\\"B\\\": 14, \\\"C\\\": 14, \\\"D\\\": 13, \\\"E\\\": 13, \\\"F\\\": 13, \\\"G\\\": 13, \\\"H\\\": 13"
+  },
+  {
+   "seq": 130,
+   "t": 1796067753.877943,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": ", \\\"I\\\": 13},\\n   \\\"cells\\\": [\\n    {\\\"at\\\": \\\"A1\\\", \\\"value\\\": \\\"Fee income"
+  },
+  {
+   "seq": 131,
+   "t": 1796067753.9589477,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " by region, January to June 2026\\\", \\\"style\\\": \\\"title\\\"},\\n    {\\\"at\\\": \\\"A3\\\", \\\"value\\\": \\\""
+  },
+  {
+   "seq": 132,
+   "t": 1796067754.04043,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Total fee income\\\"}, {\\\"at\\\": \\\"B3\\\", \\\"formula\\\": \\\"=SUM(Fees[fee_"
+  },
+  {
+   "seq": 133,
+   "t": 1796067754.122092,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "income])\\\", \\\"format\\\": \\\"#,##0\\\", \\\"name\\\": \\\"total_fees\\\", \\\"style\\\": \\\"total\\\"},\\n    {\\\""
+  },
+  {
+   "seq": 134,
+   "t": 1796067754.2034433,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "at\\\": \\\"A4\\\", \\\"value\\\": \\\"Check: regions and months add to total\\\"}, {\\\""
+  },
+  {
+   "seq": 135,
+   "t": 1796067754.2880821,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "at\\\": \\\"B4\\\", \\\"formula\\\": \\\"=IF(AND(ABS(SUM(B9:B14)"
+  },
+  {
+   "seq": 136,
+   "t": 1796067754.3723824,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "-total_fees)<0.5,ABS(SUM(D15:I15)-"
+  },
+  {
+   "seq": 137,
+   "t": 1796067754.4945602,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "total_fees)<0.5),\\\\\\\"OK\\\\\\\",\\\\\\\"CHECK\\\\\\\")\\\", \\\"style"
+  },
+  {
+   "seq": 138,
+   "t": 1796067754.5756555,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\": \\\"note\\\"},\\n    {\\\"at\\\": \\\"A5\\\", \\\"value\\\": \\\"Fee income ="
+  },
+  {
+   "seq": 139,
+   "t": 1796067754.656533,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " posted fee transactions (reversed and pending excluded"
+  },
+  {
+   "seq": 140,
+   "t": 1796067754.7377853,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "). Data sheet holds the fig"
+  },
+  {
+   "seq": 141,
+   "t": 1796067754.8190207,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ures every total uses.\\\"}\\n   ],\\n   \\\"grids\\\": [{"
+  },
+  {
+   "seq": 142,
+   "t": 1796067754.900453,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\"at\\\": \\\"A8\\\",\\n     \\\"header\\\": [\\\"Region\\\", \\\"Total\\\", \\\"Share of total\\\", \\\"Jan"
+  },
+  {
+   "seq": 143,
+   "t": 1796067754.9819062,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " 2026\\\", \\\"Feb 2026\\\", \\\"Mar 2026\\\", \\\"Apr 2026\\\", \\\"May 2"
+  },
+  {
+   "seq": 144,
+   "t": 1796067755.0631752,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "026\\\", \\\"Jun 2026\\\"],\\n     \\\"formats\\\": [\\\"\\\", \\\"#,##0\\\", \\\"0.0%\\\","
+  },
+  {
+   "seq": 145,
+   "t": 1796067755.14483,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " \\\"#,##0\\\", \\\"#,##0\\\", \\\"#,##0\\\", \\\"#,##0\\\", \\\"#,##0\\\", \\\"#"
+  },
+  {
+   "seq": 146,
+   "t": 1796067755.2300968,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": ",##0\\\"],\\n     \\\"rows\\\": [\\n       [\\\"Central\\\", \\\"=SUMIFS(Fees["
+  },
+  {
+   "seq": 147,
+   "t": 1796067755.3517866,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "fee_income],Fees[region],A{r})\\\", \\\"=B{r}/total_fees\\\", \\\"=SU"
+  },
+  {
+   "seq": 148,
+   "t": 1796067755.433096,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "MIFS(Fees[fee_income],Fees[region],$A{r},"
+  },
+  {
+   "seq": 149,
+   "t": 1796067755.5147026,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[month],\\\\\\\"2026-01\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],"
+  },
+  {
+   "seq": 150,
+   "t": 1796067755.5961163,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[region],$A{r},Fees[month],\\\\\\\"2026-02\\\\\\\")\\\", \\\"=SUMI"
+  },
+  {
+   "seq": 151,
+   "t": 1796067755.6776512,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "FS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2"
+  },
+  {
+   "seq": 152,
+   "t": 1796067755.758938,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "026-03\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A"
+  },
+  {
+   "seq": 153,
+   "t": 1796067755.8404698,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{r},Fees[month],\\\\\\\"2026-04\\\\\\\")\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 154,
+   "t": 1796067755.9225264,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"="
+  },
+  {
+   "seq": 155,
+   "t": 1796067756.003908,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month"
+  },
+  {
+   "seq": 156,
+   "t": 1796067756.0884533,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],\\\\\\\"2026-06\\\\\\\")\\\"],\\n       [\\\"East\\\", \\\"=SUMIFS(Fees[fee"
+  },
+  {
+   "seq": 157,
+   "t": 1796067756.210276,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "_income],Fees[region],A{r})\\\", \\\"=B{r}/total_fees\\\", \\\"=SUMI"
+  },
+  {
+   "seq": 158,
+   "t": 1796067756.2914166,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "FS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2"
+  },
+  {
+   "seq": 159,
+   "t": 1796067756.3731105,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "026-01\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A"
+  },
+  {
+   "seq": 160,
+   "t": 1796067756.4545543,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{r},Fees[month],\\\\\\\"2026-02\\\\\\\")\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 161,
+   "t": 1796067756.5356119,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-03\\\\\\\")\\\", \\\"="
+  },
+  {
+   "seq": 162,
+   "t": 1796067756.616548,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month"
+  },
+  {
+   "seq": 163,
+   "t": 1796067756.697626,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],\\\\\\\"2026-04\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees["
+  },
+  {
+   "seq": 164,
+   "t": 1796067756.7784715,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "region],$A{r},Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"=SUMIFS("
+  },
+  {
+   "seq": 165,
+   "t": 1796067756.8618336,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-06\\\\"
+  },
+  {
+   "seq": 166,
+   "t": 1796067756.983431,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\")\\\"],\\n       [\\\"North\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region"
+  },
+  {
+   "seq": 167,
+   "t": 1796067757.0647087,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],A{r})\\\", \\\"=B{r}/total_fees\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 168,
+   "t": 1796067757.145657,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-01\\\\\\\")\\\", \\\"="
+  },
+  {
+   "seq": 169,
+   "t": 1796067757.2271569,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month"
+  },
+  {
+   "seq": 170,
+   "t": 1796067757.3084624,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],\\\\\\\"2026-02\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees["
+  },
+  {
+   "seq": 171,
+   "t": 1796067757.3893657,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "region],$A{r},Fees[month],\\\\\\\"2026-03\\\\\\\")\\\", \\\"=SUMIFS("
+  },
+  {
+   "seq": 172,
+   "t": 1796067757.470486,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-04\\\\"
+  },
+  {
+   "seq": 173,
+   "t": 1796067757.5514717,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A{r},"
+  },
+  {
+   "seq": 174,
+   "t": 1796067757.6354337,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],"
+  },
+  {
+   "seq": 175,
+   "t": 1796067757.7202797,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[region],$A{r},Fees[month],\\\\\\\"2026-06\\\\\\\")\\\"],\\n       [\\\"South"
+  },
+  {
+   "seq": 176,
+   "t": 1796067757.8423707,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],A{r})\\\", \\\"="
+  },
+  {
+   "seq": 177,
+   "t": 1796067757.9237852,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "B{r}/total_fees\\\", \\\"=SUMIFS(Fees[fee_income],Fees["
+  },
+  {
+   "seq": 178,
+   "t": 1796067758.0053606,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "region],$A{r},Fees[month],\\\\\\\"2026-01\\\\\\\")\\\", \\\"=SUMIFS("
+  },
+  {
+   "seq": 179,
+   "t": 1796067758.0864384,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-02\\\\"
+  },
+  {
+   "seq": 180,
+   "t": 1796067758.1700072,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A{r},"
+  },
+  {
+   "seq": 181,
+   "t": 1796067758.292518,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[month],\\\\\\\"2026-03\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A"
+  },
+  {
+   "seq": 182,
+   "t": 1796067758.3740835,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{r},Fees[month],\\\\\\\"2026-04\\\\\\\")\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 183,
+   "t": 1796067758.4556277,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"="
+  },
+  {
+   "seq": 184,
+   "t": 1796067758.5370362,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month"
+  },
+  {
+   "seq": 185,
+   "t": 1796067758.618361,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],\\\\\\\"2026-06\\\\\\\")\\\"],\\n       [\\\"West\\\", \\\"=SUMIFS(Fees[fee"
+  },
+  {
+   "seq": 186,
+   "t": 1796067758.7001662,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "_income],Fees[region],A{r})\\\", \\\"=B{r}/total_fees\\\", \\\"=SUMI"
+  },
+  {
+   "seq": 187,
+   "t": 1796067758.7816484,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "FS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2"
+  },
+  {
+   "seq": 188,
+   "t": 1796067758.8630733,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "026-01\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A"
+  },
+  {
+   "seq": 189,
+   "t": 1796067758.9442058,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{r},Fees[month],\\\\\\\"2026-02\\\\\\\")\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 190,
+   "t": 1796067759.0653865,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-03\\\\\\\")\\\", \\\"="
+  },
+  {
+   "seq": 191,
+   "t": 1796067759.1467717,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "SUMIFS(Fees[fee_income],Fees[region],$A{r},Fees[month"
+  },
+  {
+   "seq": 192,
+   "t": 1796067759.2282271,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "],\\\\\\\"2026-04\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees["
+  },
+  {
+   "seq": 193,
+   "t": 1796067759.3093596,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "region],$A{r},Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"=SUMIFS("
+  },
+  {
+   "seq": 194,
+   "t": 1796067759.3903053,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-06\\\\"
+  },
+  {
+   "seq": 195,
+   "t": 1796067759.4719558,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\")\\\"],\\n       [\\\"Unmapped\\\", \\\"=SUMIFS(Fees[fee_income],"
+  },
+  {
+   "seq": 196,
+   "t": 1796067759.55273,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[region],A{r})\\\", \\\"=B{r}/total_fees\\\", \\\"=SUMIFS("
+  },
+  {
+   "seq": 197,
+   "t": 1796067759.633783,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-01\\\\"
+  },
+  {
+   "seq": 198,
+   "t": 1796067759.7555885,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A{r},"
+  },
+  {
+   "seq": 199,
+   "t": 1796067759.8371196,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[month],\\\\\\\"2026-02\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],"
+  },
+  {
+   "seq": 200,
+   "t": 1796067759.918667,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "Fees[region],$A{r},Fees[month],\\\\\\\"2026-03\\\\\\\")\\\", \\\"=SUMI"
+  },
+  {
+   "seq": 201,
+   "t": 1796067760.0002592,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "FS(Fees[fee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2"
+  },
+  {
+   "seq": 202,
+   "t": 1796067760.0814824,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "026-04\\\\\\\")\\\", \\\"=SUMIFS(Fees[fee_income],Fees[region],$A"
+  },
+  {
+   "seq": 203,
+   "t": 1796067760.1627305,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "{r},Fees[month],\\\\\\\"2026-05\\\\\\\")\\\", \\\"=SUMIFS(Fees[f"
+  },
+  {
+   "seq": 204,
+   "t": 1796067760.2442346,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ee_income],Fees[region],$A{r},Fees[month],\\\\\\\"2026-06\\\\\\\")\\\"]"
+  },
+  {
+   "seq": 205,
+   "t": 1796067760.3255854,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\n     ],\\n     \\\"total\\\": [\\\"Total\\\", \\\"=SUM(B{first}:B{last})\\\", \\\"=S"
+  },
+  {
+   "seq": 206,
+   "t": 1796067760.4066803,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "UM(C{first}:C{last})\\\", \\\"=SUM(D{first}:D{last})\\\", \\\"=S"
+  },
+  {
+   "seq": 207,
+   "t": 1796067760.4890773,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "UM(E{first}:E{last})\\\", \\\"=SUM(F{first}:F{last})\\\", \\\"=S"
+  },
+  {
+   "seq": 208,
+   "t": 1796067760.610976,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "UM(G{first}:G{last})\\\", \\\"=SUM(H{first}:H{last})\\\", \\\"=S"
+  },
+  {
+   "seq": 209,
+   "t": 1796067760.6919045,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "UM(I{first}:I{last})\\\"]}],\\n   \\\"charts\\\": [{\\\"type\\\": \\\"bar\\\", \\\""
+  },
+  {
+   "seq": 210,
+   "t": 1796067760.7733781,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "title\\\": \\\"Fee income by region, H1 2026\\\", \\\"at\\\": \\\"A19"
+  },
+  {
+   "seq": 211,
+   "t": 1796067760.854653,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\", \\\"categories\\\": \\\"Summary!A9:A14\\\", \\\"series\\\": [{\\\"name\\\": \\\"Fee income\\\", \\\"values"
+  },
+  {
+   "seq": 212,
+   "t": 1796067760.9359126,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\": \\\"Summary!B9:B14\\\"}], \\\"number_format\\\": \\\"#,##0\\\"}]},\\n  {\\\""
+  },
+  {
+   "seq": 213,
+   "t": 1796067761.0175173,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "name\\\": \\\"Data\\\", \\\"tab\\\": \\\"accent\\\", \\\"cells\\\": [\\n    {\\\"at"
+  },
+  {
+   "seq": 214,
+   "t": 1796067761.09955,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\": \\\"A1\\\", \\\"value\\\": \\\"Fee income by region and month (posted fee transactions,"
+  },
+  {
+   "seq": 215,
+   "t": 1796067761.1807792,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " Jan to Jun 2026)\\\", \\\"style\\\": \\\"title\\\"},\\n    {\\\"at\\\": \\\"A2\\\", \\\"value\\\":"
+  },
+  {
+   "seq": 216,
+   "t": 1796067761.2623158,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " \\\"Source: erp fee transactions, status"
+  },
+  {
+   "seq": 217,
+   "t": 1796067761.3836057,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " posted, branch mapped to region through bran"
+  },
+  {
+   "seq": 218,
+   "t": 1796067761.4646845,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ch_master (latest record per branch). UNMAPPED = bran"
+  },
+  {
+   "seq": 219,
+   "t": 1796067761.5461338,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "ches with no master record. Edit fee_income here and"
+  },
+  {
+   "seq": 220,
+   "t": 1796067761.6274364,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": " the Summary follows.\\\", \\\"style\\\": \\\"note\\\"}],\\n   \\\"tables\\\": [{"
+  },
+  {
+   "seq": 221,
+   "t": 1796067761.7084117,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\"name\\\": \\\"Fees\\\", \\\"at\\\": \\\"A4\\\", \\\"source\\\": \\\"outputs/fee_income_region_month_"
+  },
+  {
+   "seq": 222,
+   "t": 1796067761.7893686,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "2026H1.csv\\\", \\\"formats\\\": {\\\"fee_income\\\": \\\"#,##0.00\\\", \\\"txn_count"
+  },
+  {
+   "seq": 223,
+   "t": 1796067761.8710592,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\": \\\"#,##0\\\"}}],\\n   \\\"widths\\\": {\\\"A\\\": 14"
+  },
+  {
+   "seq": 224,
+   "t": 1796067761.952511,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": ", \\\"B\\\": 12, \\\"C\\\": 16, \\\"D\\\": 12}, \\\"freeze\\\": \\\"A5"
+  },
+  {
+   "seq": 225,
+   "t": 1796067762.0370228,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "\\\"}\\n ]}\\nEOF\\nda workbook build outputs/fee_income_H"
+  },
+  {
+   "seq": 226,
+   "t": 1796067762.1588068,
+   "type": "block_delta",
+   "msg": "t1m26",
+   "index": "0",
+   "text": "1_2026.json 2>&1 | tail -30\"}"
+  },
+  {
+   "seq": 227,
+   "t": 1796067762.1593075,
+   "type": "message_end",
+   "msg": "t1m26",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 0.938,
+    "wall_s": 9.411
+   },
+   "usage": {
+    "input": 20338,
+    "cached": 18211,
+    "output": 3080
+   },
+   "cost_usd": 0.001988
+  },
+  {
+   "seq": 228,
+   "t": 1796067765.272946,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_01Dc6JRqosHdtL4KyjxaH7Uq",
+   "name": "bash",
+   "text": "ok: workbook built: 2 sheet(s), 1 table(s), 58 formula(s), 1 chart(s), no formula ends in an error\nnote: calculated by Excel; the values are stored in the file\nnote: named cells — total_fees = 6.68172e+06\nsaved: outputs/fee_income_h1_2026.xlsx\nhint: compare the named results with your analysis; da workbook read outputs/fee_income_h1_2026.xlsx --sheet <name> shows any range\n",
+   "is_error": false
+  },
+  {
+   "seq": 229,
+   "t": 1796067765.2734525,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m27",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 230,
+   "t": 1796067766.1627061,
+   "type": "block_start",
+   "msg": "t1m27",
+   "index": "1",
+   "kind": "tool_call",
+   "name": "bash",
+   "id": "toolu_017aEcz2P1aAV6YM1gCiJe7g"
+  },
+  {
+   "seq": 231,
+   "t": 1796067766.2442064,
+   "type": "block_delta",
+   "msg": "t1m27",
+   "index": "1",
+   "text": "{\"command\": \"cd /workspace && da workbook read outputs/fee_income_h1_"
+  },
+  {
+   "seq": 232,
+   "t": 1796067766.3259213,
+   "type": "block_delta",
+   "msg": "t1m27",
+   "index": "1",
+   "text": "2026.xlsx --sheet Summary --cells A3:I15 2>&1 | head -40"
+  },
+  {
+   "seq": 233,
+   "t": 1796067766.4078467,
+   "type": "block_delta",
+   "msg": "t1m27",
+   "index": "1",
+   "text": "; da workbook read outputs/fee_income_h1_2026.xlsx --sheet Data --"
+  },
+  {
+   "seq": 234,
+   "t": 1796067766.4892118,
+   "type": "block_delta",
+   "msg": "t1m27",
+   "index": "1",
+   "text": "cells A4:D7 2>&1 | head; da workbook check outputs/fee_income_h"
+  },
+  {
+   "seq": 235,
+   "t": 1796067766.6518772,
+   "type": "block_delta",
+   "msg": "t1m27",
+   "index": "1",
+   "text": "1_2026.xlsx 2>&1 | tail -5\"}"
+  },
+  {
+   "seq": 236,
+   "t": 1796067766.6523821,
+   "type": "message_end",
+   "msg": "t1m27",
+   "finish": "tool_use",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 0.891,
+    "wall_s": 1.367
+   },
+   "usage": {
+    "input": 23584,
+    "cached": 20336,
+    "output": 237
+   },
+   "cost_usd": 0.000728
+  },
+  {
+   "seq": 237,
+   "t": 1796067769.8059862,
+   "type": "tool_result",
+   "turn": 1,
+   "id": "toolu_017aEcz2P1aAV6YM1gCiJe7g",
+   "name": "bash",
+   "text": "ok: Summary!A3:I15 (15 rows × 9 columns in the sheet; sheets: Summary, Data)\nrow | A | B | C | D | E | F | G | H | I\n3 | Total fee income | 6681723.05 |  |  |  |  |  |  | \n4 | Check: regions and months add to total | OK |  |  |  |  |  |  | \n5 | Fee income = posted fee transactions (reversed and pending excluded). Data sheet holds the figures every total uses. |  |  |  |  |  |  |  | \n6 |  |  |  |  |  |  |  |  | \n7 |  |  |  |  |  |  |  |  | \n8 | Region | Total | Share of total | Jan 2026 | Feb 2026 | Mar 2026 | Apr 2026 | May 2026 | Jun 2026\n9 | Central | 188103.19 | 0.0282 | 25547.96 | 34914.66 | 28451.29 | 17734.25 | 39123.61 | 42331.42\n10 | East | 1040861.41 | 0.1558 | 206094.88 | 190967.41 | 208583.39 | 163557.06 | 139112.76 | 132545.91\n11 | North | 1570032.87 | 0.235 | 229545.43 | 229567.72 | 295217.41 | 251816.91 | 284612.91 | 279272.49\n12 | South | 945272.37 | 0.1415 | 150665.77 | 138746.94 | 170379.13 | 144442.42 | 175866.84 | 165171.27\n13 | West | 2590899.17 | 0.3878 | 410673.32 | 384097.97 | 395187.72 | 439261.63 | 455913.28 | 505765.25\n14 | Unmapped | 346554.04 | 0.0519 | 65076.08 | 63974.58 | 43667.2 | 58863.47 | 62749.65 | 52223.06\n15 | Total | 6681723.05 | 1 | 1087603.44 | 1042269.28 | 1141486.14 | 1075675.74 | 1157379.05 | 1177309.4\nnote: B3: =SUM(Data!$C$5:$C$40)  → 6681723.05\nnote: B4: =IF(AND(ABS(SUM(B9:B14)-total_fees)<0.5,ABS(SUM(D15:I15)-total_fees)<0.5),\"OK\",\"CHECK\")  → OK\nnote: B9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A9)  → 188103.19\nnote: C9: =B9/total_fees  → 0.028151898633392177\nnote: D9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-01\")  → 25547.96\nnote: E9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-02\")  → 34914.66\nnote: F9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-03\")  → 28451.29\nnote: G9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-04\")  → 17734.25\nnote: H9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-05\")  → 39123.61\nnote: I9: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-06\")  → 42331.42\nnote: B10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A10)  → 1040861.41\nnote: C10: =B10/total_fees  → 0.15577739487421588\nnote: D10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-01\")  → 206094.88\nnote: E10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-02\")  → 190967.41\nnote: F10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-03\")  → 208583.39\nnote: G10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-04\")  → 163557.06\nnote: H10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-05\")  → 139112.76\nnote: I10: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A10,Data!$B$5:$B$40,\"2026-06\")  → 132545.91\nnote: B11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A11)  → 1570032.87\nnote: C11: =B11/total_fees  → 0.23497425114020554\nnote: D11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-01\")  → 229545.43\nnote: E11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-02\")  → 229567.72\nnote: F11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-03\")  → 295217.41\nnote: G11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-04\")  → 251816.91\nnote: H11: =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A11,Data!$B$5:$B$40,\"2026-05\")  → 284612.91\nok: Data!A4:D7 (40 rows × 4 columns in the sheet; sheets: Summary, Data)\nrow | A | B | C | D\n4 | Region | Month | Fee income | Txn count\n5 | Central | 2026-01 | 25547.96 | 46\n6 | Central | 2026-02 | 34914.66 | 51\n7 | Central | 2026-03 | 28451.29 | 47\nok: 58 formula(s), none ends in an error\nnote: calculated by Excel; the values are stored in the file\nnote: named cells — total_fees = 6.68172e+06\nnote: sheets — Summary (15×9, 58 formulas, 1 charts); Data (40×4, 0 formulas)\n",
+   "is_error": false
+  },
+  {
+   "seq": 238,
+   "t": 1796067769.806994,
+   "type": "message_start",
+   "turn": 1,
+   "msg": "t1m28",
+   "conv": "09506a8d72eb",
+   "aux": false,
+   "main": true
+  },
+  {
+   "seq": 239,
+   "t": 1796067772.7548087,
+   "type": "block_start",
+   "msg": "t1m28",
+   "index": "1",
+   "kind": "text"
+  },
+  {
+   "seq": 240,
+   "t": 1796067772.755311,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "The"
+  },
+  {
+   "seq": 241,
+   "t": 1796067772.8361115,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " workbook is at `outputs/fee_income_h1_2026.xlsx`. Total posted fee income for January to June 2026 is **"
+  },
+  {
+   "seq": 242,
+   "t": 1796067772.9170656,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "6,681,723.05**.\n\n| Region | H"
+  },
+  {
+   "seq": 243,
+   "t": 1796067773.038906,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "1 total | Share |\n|---|---:|---:|\n| West | 2,590,899 | 38.8% |\n| North | 1,570,033"
+  },
+  {
+   "seq": 244,
+   "t": 1796067773.1202803,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " | 23.5% |\n| East | 1,040,861 | 15.6% |\n| South | 945"
+  },
+  {
+   "seq": 245,
+   "t": 1796067773.2017117,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": ",272 | 14.1% |\n| Unmapped | 346,554 | 5.2% |\n|"
+  },
+  {
+   "seq": 246,
+   "t": 1796067773.283174,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " Central | 188,103 | 2.8% |\n\n**Workbook lay"
+  },
+  {
+   "seq": 247,
+   "t": 1796067773.3646636,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "out**\n- **Data:** one table, `Fees`, with one row per region and month (36 rows):"
+  },
+  {
+   "seq": 248,
+   "t": 1796067773.446186,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " fee income and transaction count. Change any `fee_income` value and"
+  },
+  {
+   "seq": 249,
+   "t": 1796067773.5281966,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " every total, share and chart updates.\n- **"
+  },
+  {
+   "seq": 250,
+   "t": 1796067773.6130352,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "Summary:** each region's H1 total, its share, and"
+  },
+  {
+   "seq": 251,
+   "t": 1796067773.7350168,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " Jan–Jun columns, all `SUMIFS` formulas over the"
+  },
+  {
+   "seq": 252,
+   "t": 1796067773.8164582,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " Data table. A total row sums the months,"
+  },
+  {
+   "seq": 253,
+   "t": 1796067773.897859,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " and a check cell confirms the regions and months both add back to the total. It also"
+  },
+  {
+   "seq": 254,
+   "t": 1796067773.9791527,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " has a bar chart of the regional totals.\n\n**Choices you should know about**\n-"
+  },
+  {
+   "seq": 255,
+   "t": 1796067774.0599284,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " **Posted only.** I counted posted fee transactions. Reversed (about 197"
+  },
+  {
+   "seq": 256,
+   "t": 1796067774.1412778,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "k) and pending (about 148k) fees in H1 are left"
+  },
+  {
+   "seq": 257,
+   "t": 1796067774.222793,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " out.\n- **Unmapped row.** Three branch codes (BR035, BR052"
+  },
+  {
+   "seq": 258,
+   "t": 1796067774.304287,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": ", BR054) are not in the branch master, so their fees (346"
+  },
+  {
+   "seq": 259,
+   "t": 1796067774.3893218,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": ",554) sit in an"
+  },
+  {
+   "seq": 260,
+   "t": 1796067774.4718456,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " \"Unmapped\" row rather than being dropped or forced into a region.\n- **"
+  },
+  {
+   "seq": 261,
+   "t": 1796067774.5578575,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "Duplicate branch records.** Four branch codes have two con"
+  },
+  {
+   "seq": 262,
+   "t": 1796067774.6792965,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "flicting region entries in the master. I used the record updated most recently."
+  },
+  {
+   "seq": 263,
+   "t": 1796067774.7605572,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "\n- **Not the targets.** I did not use `fin"
+  },
+  {
+   "seq": 264,
+   "t": 1796067774.841618,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": ".FIN.FEE_TARGETS`, which holds targets,"
+  },
+  {
+   "seq": 265,
+   "t": 1796067774.922928,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " not actual income.\n- **Cache age.** The transaction data"
+  },
+  {
+   "seq": 266,
+   "t": 1796067775.004393,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " came from a cache that was 25 minutes old when"
+  },
+  {
+   "seq": 267,
+   "t": 1796067775.0853133,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " I read it.\n\nThe spec behind the"
+  },
+  {
+   "seq": 268,
+   "t": 1796067775.2072077,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " build is `outputs/fee_income_H1_2026.json`,"
+  },
+  {
+   "seq": 269,
+   "t": 1796067775.2887242,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": " and the Data table's source C"
+  },
+  {
+   "seq": 270,
+   "t": 1796067775.3702004,
+   "type": "block_delta",
+   "msg": "t1m28",
+   "index": "1",
+   "text": "SV is `outputs/fee_income_region_month_2026H1.csv`."
+  },
+  {
+   "seq": 271,
+   "t": 1796067775.370704,
+   "type": "message_end",
+   "msg": "t1m28",
+   "finish": "end_turn",
+   "speed": {
+    "decode_tps": null,
+    "prompt_tps": null,
+    "ttft_s": 2.926,
+    "wall_s": 5.561
+   },
+   "usage": {
+    "input": 26304,
+    "cached": 23582,
+    "output": 1134
+   },
+   "cost_usd": 0.001143
+  },
+  {
+   "seq": 272,
+   "t": 1796067776.1320157,
+   "type": "artifact",
+   "turn": 1,
+   "path": "outputs/fee_income_region_month_2026H1.csv",
+   "kind": "table",
+   "bytes": 1037
+  },
+  {
+   "seq": 273,
+   "t": 1796067776.1320157,
+   "type": "artifact",
+   "turn": 1,
+   "path": "outputs/fee_income_H1_2026.json",
+   "kind": "table",
+   "bytes": 5304
+  },
+  {
+   "seq": 274,
+   "t": 1796067776.1325154,
+   "type": "artifact",
+   "turn": 1,
+   "path": "outputs/fee_income_h1_2026.xlsx",
+   "kind": "table",
+   "bytes": 16732
+  },
+  {
+   "seq": 275,
+   "t": 1796067776.1325154,
+   "type": "turn_end",
+   "turn": 1,
+   "status": "done",
+   "wall_s": 59.4,
+   "stats": {
+    "requests": 12,
+    "tool_calls": 11,
+    "output_tokens": 10707,
+    "context_tokens": 27438,
+    "context_limit": 100000,
+    "cost_usd": 0.010204
+   }
+  }
+ ],
+ "extra": {
+  "approved": [],
+  "gpu": {
+   "peak_mib": 14461,
+   "peak_with_power_bi_open_mib": null,
+   "total_mib": 16303,
+   "samples": 11,
+   "samples_with_power_bi_open": 0
+  }
+ },
+ "checks": [
+  {
+   "name": "turn 1 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "a workbook was delivered",
+   "ok": true,
+   "detail": "outputs/fee_income_region_month_2026H1.csv, outputs/fee_income_H1_2026.json, outputs/fee_income_h1_2026.xlsx"
+  },
+  {
+   "name": "built with the workbook builder",
+   "ok": true,
+   "detail": "cd /workspace && da workbook guide 2>&1 | head -150; echo --; cd /workspace && da know erp.core.transactions 2>&1 | head -; cd /workspace && da sql <<'SQL'\nSELECT strftime(txn_ts,'%Y-%; cd /workspace && da sql <<'SQL'\nWITH b AS (SELECT upper(trim; cd /workspace && da sql <<'SQL'\nSELECT '\"'||branch_c"
+  },
+  {
+   "name": "it has live formulas (at least eight)",
+   "ok": true,
+   "detail": "58 formula(s) on 2 sheet(s)"
+  },
+  {
+   "name": "the totals are formulas over the data (SUM / SUMIFS / SUBTOTAL)",
+   "ok": true,
+   "detail": "=SUM(Data!$C$5:$C$40); =IF(AND(ABS(SUM(B9:B14)-total_fees)<0.5,ABS(SUM(D15:I15)-total_fees)<0.5),\"OK\",\"CHECK\"); =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A9); =B9/total_fees"
+  },
+  {
+   "name": "the shares are formulas too (a division)",
+   "ok": true,
+   "detail": "=SUM(Data!$C$5:$C$40); =IF(AND(ABS(SUM(B9:B14)-total_fees)<0.5,ABS(SUM(D15:I15)-total_fees)<0.5),\"OK\",\"CHECK\"); =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,A9); =B9/total_fees; =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$B$40,\"2026-01\"); =SUMIFS(Data!$C$5:$C$40,Data!$A$5:$A$40,$A9,Data!$B$5:$"
+  },
+  {
+   "name": "it has a chart",
+   "ok": true,
+   "detail": "1 chart(s)"
+  },
+  {
+   "name": "at least two sheets",
+   "ok": true,
+   "detail": "Summary, Data"
+  },
+  {
+   "name": "no cell shows an error",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "the formulas were calculated and their results stored",
+   "ok": true,
+   "detail": "58 of 58 have a value"
+  },
+  {
+   "name": "each region's total is right (at least four of five)",
+   "ok": true,
+   "detail": "right: North, South, East, West, Central"
+  },
+  {
+   "name": "the grand total is right (of the five regions, or of all posted fees)",
+   "ok": true,
+   "detail": "expected 6,335,169.01 or 6,681,723.05"
+  },
+  {
+   "name": "the region-by-month figures are the data (at least 25 of 30)",
+   "ok": true,
+   "detail": "30 of 30 found"
+  }
+ ]
+}

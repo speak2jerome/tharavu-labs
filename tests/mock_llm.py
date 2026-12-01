@@ -98,6 +98,7 @@ def create_app() -> FastAPI:
     app.state.models = []
     app.state.paths = []
     app.state.headers = []
+    app.state.listed_with = []     # the headers each request for the list of models carried (without the credential)
 
     def note(request: Request, body: dict) -> None:
         auth = request.headers.get("authorization") or ""
@@ -106,12 +107,59 @@ def create_app() -> FastAPI:
         app.state.paths.append(str(request.url.path) + ("?" + request.url.query if request.url.query else ""))
         app.state.headers.append({k.lower(): v for k, v in request.headers.items() if k.lower().startswith("anthropic")})
 
+    def system_text(body: dict) -> str:
+        s = body.get("system")
+        return s if isinstance(s, str) else "".join(b.get("text", "") for b in s or [] if isinstance(b, dict))
+
+    def signature(body: dict) -> str:
+        """What a reasoning block of this conversation is signed with: here, the system prompt alone."""
+        import hashlib
+        return "sig-" + hashlib.sha256(system_text(body).encode("utf-8")).hexdigest()[:24]
+
+    def notes_refused(body: dict):
+        """Anthropic's check on reasoning that comes back (5.5 models): a block signed under another system prompt is
+        refused, in its words."""
+        if "5-5" not in str(body.get("model")):
+            return None
+        for i, m in enumerate(body.get("messages") or []):
+            for j, b in enumerate(m.get("content") if isinstance(m.get("content"), list) else []):
+                if isinstance(b, dict) and b.get("type") == "thinking" and b.get("signature") != signature(body):
+                    return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message":
+                                         f"messages.{i}.content.{j}: Invalid `signature` in `thinking` block. The block is bound to a different conversation. "
+                                         'Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to "drop_block". That setting requires the '
+                                         "`thinking-binding-controls-2026-08-01` value in the `anthropic-beta` header. The `system` prompt differs from the one "
+                                         "this block was created with."}, "request_id": "req_mock"}, status_code=400)
+        return None
+
+    def refused(body: dict):
+        """A provider that will not have the request, the way Anthropic words it: when the user's text says BADREQUEST,
+        or when a model that only thinks adaptively is sent a thinking budget."""
+        asked = [m for m in body.get("messages") or [] if isinstance(m, dict) and m.get("role") == "user"]
+        said = json.dumps(asked[-1].get("content")) if asked else ""          # the newest message only: the chat goes on afterwards
+        old_thinking = isinstance(body.get("thinking"), dict) and body["thinking"].get("type") == "enabled" and "5-5" in str(body.get("model"))
+        if "BADREQUEST" in said or old_thinking:
+            return JSONResponse({"type": "error", "error": {"type": "invalid_request_error", "message":
+                                 '"thinking.type.enabled" is not supported for this model. Use "thinking.type.adaptive" and '
+                                 '"output_config.effort" to control thinking behavior.'}, "request_id": "req_mock"}, status_code=400)
+        return None
+
+    @app.get("/v1/models/{model_id}")
+    def one_model(model_id: str):
+        """Anthropic's Models API for one model: what it can do. The 5.5 generation thinks adaptively only."""
+        adaptive_only = "5-5" in model_id
+        return {"id": model_id, "display_name": model_id, "max_input_tokens": 1000000, "max_tokens": 128000,
+                "capabilities": {"image_input": {"supported": True},
+                                 "thinking": {"supported": True, "types": {"enabled": {"supported": not adaptive_only}, "adaptive": {"supported": True}}}}}
+
     @app.post("/v1/messages")
     async def messages(request: Request):
         """Anthropic's Messages API: the same script, in its events."""
         body = await request.json()
         app.state.requests.append(body)
         note(request, body)
+        no = refused(body) or notes_refused(body)
+        if no is not None:
+            return no
         p = plan(from_anthropic(body))
         said = _text(body["messages"][-1].get("content")) if body.get("messages") else ""
         refuse = "REFUSE" in said
@@ -123,6 +171,8 @@ def create_app() -> FastAPI:
                  "cache_creation_input_tokens": 0, "output_tokens": out_tokens}
         stop = "refusal" if refuse else ("tool_use" if "tool" in p else "end_turn")
         blocks = []
+        if "5-5" in str(model) and not refuse:        # the 5.5 generation always thinks; the text is withheld, the signature is not
+            blocks.append({"type": "thinking", "thinking": "", "signature": signature(body)})
         if refuse:
             pass
         elif "tool" in p:
@@ -140,7 +190,10 @@ def create_app() -> FastAPI:
             yield ev("message_start", {"message": {"id": mid, "type": "message", "role": "assistant", "model": model, "content": [],
                                                    "stop_reason": None, "stop_sequence": None, "usage": {**usage, "output_tokens": 1}}})
             for i, b in enumerate(blocks):
-                if b["type"] == "text":
+                if b["type"] == "thinking":
+                    yield ev("content_block_start", {"index": i, "content_block": {"type": "thinking", "thinking": "", "signature": ""}})
+                    yield ev("content_block_delta", {"index": i, "delta": {"type": "signature_delta", "signature": b["signature"]}})
+                elif b["type"] == "text":
                     yield ev("content_block_start", {"index": i, "content_block": {"type": "text", "text": ""}})
                     for part in [b["text"][k:k + 14] for k in range(0, len(b["text"]), 14)]:
                         time.sleep(0.02)
@@ -166,7 +219,8 @@ def create_app() -> FastAPI:
         return {"model_path": "mock.gguf"}
 
     @app.get("/v1/models")
-    def models():
+    def models(request: Request):
+        app.state.listed_with.append({k.lower(): v for k, v in request.headers.items() if k.lower() not in ("authorization", "x-api-key")})
         return {"object": "list", "data": [{"id": "local-model", "object": "model"}, {"id": "mock-large", "object": "model"},
                                            {"id": "mock-small", "object": "model"}]}
 
@@ -175,6 +229,9 @@ def create_app() -> FastAPI:
         body = await request.json()
         app.state.requests.append(body)
         note(request, body)
+        no = refused(body)
+        if no is not None:
+            return no
         p = plan(body)
         cid, model = "chatcmpl-" + uuid.uuid4().hex[:12], body.get("model", "local-model")
         prompt_tokens = sum(len(json.dumps(m)) for m in body.get("messages") or []) // 4

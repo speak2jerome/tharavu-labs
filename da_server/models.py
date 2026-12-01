@@ -36,6 +36,7 @@ Limits on spend
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from pathlib import Path
@@ -140,6 +141,7 @@ def overview(fresh: bool = False) -> dict:
     for p in data["providers"]:
         p["on_this_computer"] = is_local_url(p.get("base_url") or "")
         p["preset"] = (tags.get(p["id"]) or {}).get("preset")
+        p["headers"] = dict((tags.get(p["id"]) or {}).get("headers") or {})
     return {"ok": True, "llmdyno": data.get("version"), "profiles": profiles, "providers": data["providers"], "vendors": data["vendors"],
             "presets": PRESETS, "models": data["models"], "harnesses": data["harnesses"], "active": s.get("profile"), "harness": s.get("harness"),
             "downloads": downloads(), "efforts": list(EFFORTS),
@@ -210,16 +212,79 @@ def _tags() -> dict:
         return {}
 
 
-def tag_provider(pid: str, preset_id: str | None) -> None:
-    """Remember which preset a provider was made from (LLMDyno knows it only as a custom endpoint)."""
-    data = _tags()
-    if preset_id:
-        data[pid] = {"preset": preset_id}
-    else:
-        data.pop(pid, None)
+def _save_tags(data: dict) -> None:
     f = config.STATE / "model_providers.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def tag_provider(pid: str, preset_id: str | None) -> None:
+    """Remember which preset a provider was made from (LLMDyno knows it only as a custom endpoint). None forgets
+    everything kept here about the provider."""
+    data = _tags()
+    if preset_id:
+        data[pid] = {**(data.get(pid) or {}), "preset": preset_id}
+    else:
+        data.pop(pid, None)
+    _save_tags(data)
+
+
+# Headers a provider is sent besides its key. Not secrets: a workspace id, an API version, an organisation. A key
+# never goes here (it would be stored in the clear and shown in the Studio).
+_HEADER_NAME = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
+_NOT_HERE = ("authorization", "x-api-key", "api-key", "proxy-authorization", "cookie", "host", "content-length", "content-type",
+             "transfer-encoding", "connection")
+_KEY_SHAPED = re.compile(r"^(bearer\s|sk-|sk_|xai-|gsk_|AIza|ghp_|eyJ)", re.I)
+WORKSPACE_HINT = ("this key works across workspaces, so the provider must be told which workspace to use: give this provider the header "
+                  "anthropic-workspace-id with the workspace's ID (wrkspc_…: the Claude Console shows it under Settings → Workspaces), "
+                  "or use a key that was made inside a workspace")
+
+
+def clean_headers(headers: dict | None) -> dict:
+    out = {}
+    for k, v in (headers or {}).items():
+        k, v = str(k).strip(), str(v if v is not None else "").strip()
+        if not v:
+            continue                                  # an empty value takes the header away
+        if not _HEADER_NAME.match(k):
+            raise ValueError(f"'{k}' is not a header's name")
+        if k.lower() in _NOT_HERE or k.lower().endswith(("-key", "-token", "-secret")) or _KEY_SHAPED.match(v):
+            raise ValueError(f"{k} cannot be set as an extra header: a key belongs in the provider's key, which is stored encrypted")
+        if len(v) > 300 or any(ord(ch) < 32 or ord(ch) > 126 for ch in v):
+            raise ValueError(f"the value of {k} must be one line of plain characters")
+        out[k] = v
+    if len(out) > 8:
+        raise ValueError("at most eight extra headers")
+    return out
+
+
+def headers_of(pid: str) -> dict:
+    return dict((_tags().get(pid) or {}).get("headers") or {})
+
+
+def all_headers() -> dict:
+    return {pid: dict(rec["headers"]) for pid, rec in _tags().items() if isinstance(rec, dict) and rec.get("headers")}
+
+
+def set_headers(pid: str, headers: dict | None) -> dict:
+    """Replace a provider's extra headers ({} or None: none). Takes effect with the next message."""
+    global _overview, _generation
+    clean = clean_headers(headers)
+    data = _tags()
+    rec = dict(data.get(pid) or {})
+    if clean:
+        rec["headers"] = clean
+    else:
+        rec.pop("headers", None)
+    if rec:
+        data[pid] = rec
+    else:
+        data.pop(pid, None)
+    _save_tags(data)
+    with _lock:
+        _overview = (0.0, None)
+        _generation += 1
+    return clean
 
 
 def renew_token(provider_id: str) -> bool:
@@ -260,7 +325,10 @@ def set_key(pid: str, api_key: str | None) -> dict:
 
 
 def test_provider(pid: str) -> dict:
-    return _ask("provider_test", {"id": pid}, timeout=60)["test"]
+    t = _ask("provider_test", {"id": pid, "headers": headers_of(pid)}, timeout=60)["test"]
+    if not t.get("ok") and "not scoped to a workspace" in str(t.get("error") or ""):
+        t["error"] = WORKSPACE_HINT[0].upper() + WORKSPACE_HINT[1:]
+    return t
 
 
 def reset_spend(pid: str) -> dict:
@@ -386,8 +454,23 @@ def hub_repo(repo: str) -> dict:
     return _ask("hub_repo", {"repo": repo}, timeout=90)["repo"]
 
 
+def fit_of(estimate: dict) -> dict:
+    """LLMDyno's estimate for a file that is not on this computer yet, in the shape of `check` (verdict, memory, gpu,
+    warnings …), with the file's own facts, the settings assumed and the need at several context sizes beside it."""
+    out = dict(estimate.get("check") or {})
+    out.setdefault("verdict", "unknown")
+    out.setdefault("warnings", [])
+    out["memory"] = {"gpu_total": 0, "cpu_total": 0, "gpu_layers": 0, "n_layer": 0, **(out.get("memory") or {})}
+    out["contexts"] = estimate.get("contexts") or out.get("contexts") or []
+    meta = estimate.get("meta") or {}
+    out["meta"] = {k: meta.get(k) for k in ("arch", "name", "size_label", "n_params", "n_layer", "ctx_train", "total_bytes", "chat_template_tools")}
+    out["params"] = estimate.get("params") or {}
+    return out
+
+
 def hub_estimate(repo: str, quant: str, params: dict | None = None) -> dict:
-    return _ask("hub_estimate", {"repo": repo, "quant": quant, "params": _params("local", params)}, timeout=120)["estimate"]
+    """Will this file of a Hugging Face repository fit this machine? Asked before it is downloaded."""
+    return fit_of(_ask("hub_estimate", {"repo": repo, "quant": quant, "params": _params("local", params)}, timeout=120)["estimate"])
 
 
 def recommended() -> list[dict]:

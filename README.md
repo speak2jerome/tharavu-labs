@@ -1,4 +1,18 @@
-# Tharavu Labs — a local AI data analyst
+<p align="center">
+  <img src="https://raw.githubusercontent.com/speak2jerome/tharavu-labs/main/docs/brand/logo-256.png" width="128" height="128" alt="Tharavu Labs">
+</p>
+
+<h1 align="center">Tharavu Labs</h1>
+
+<p align="center"><b>A private AI data analyst that runs on your own computer.</b></p>
+
+<p align="center">
+  <a href="https://pypi.org/project/tharavu-labs/"><img src="https://img.shields.io/pypi/v/tharavu-labs?color=e8a15c&label=PyPI" alt="PyPI"></a>
+  <a href="https://www.npmjs.com/package/tharavu-labs"><img src="https://img.shields.io/npm/v/tharavu-labs?color=e8a15c&label=npm" alt="npm"></a>
+  <a href="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml"><img src="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-b9571f" alt="Python 3.12 and 3.13">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-b9571f" alt="MIT licence"></a>
+</p>
 
 Tharavu Labs is a data analyst that runs on your own computer (*tharavu* is Tamil for *data*). You chat with it in
 a browser ("the Studio"); it works the way an analyst does: looks at the sources, pulls what it needs, joins data
