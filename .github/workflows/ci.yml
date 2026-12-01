@@ -133,7 +133,7 @@ jobs:
       - name: What tharavu doctor says here
         run: tharavu doctor || true
       - name: Tests (a real harness in the real sandbox, against a stand-in for the model)
-        run: python -m pytest -m "not sources and not model and not powerbi and not office and not web" -o addopts= -q -p no:cacheprovider -rs
+        run: python -m pytest -m "not sources and not model and not powerbi and not office and not web" -o addopts= -q -p no:cacheprovider -rfEs
       - name: Containers and logs, if it failed
         if: failure()
         run: |
@@ -207,7 +207,10 @@ jobs:
       - name: It starts at sign-in the way this system does it (a scheduled task, a launchd agent, a systemd user unit)
         run: python scripts/smoke.py --autostart
       - name: The npm package starts the same program
+        timeout-minutes: 5            # a launcher that starts itself never ends: it once took a runner down
         run: |
           npm install --global "$(ls ./js/tharavu-labs-*.tgz)"
-          tharavu-labs --runner
+          tharavu-labs --runner | tee runner.txt
+          grep -q "^installed: " runner.txt           # the Python program that pip installed, found on the PATH
+          test "$(tharavu-labs version)" = "$(tharavu version)"
           tharavu-labs version

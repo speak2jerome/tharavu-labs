@@ -246,3 +246,74 @@ def test_doctor_names_what_is_missing_and_how_to_get_it(capsys, monkeypatch):
     out = json.loads(capsys.readouterr().out)
     assert out["system"]["system"] == hostos.NAME and len(out["checks"]) == len(rows)
     assert code == (1 if any(not r["ok"] and r["needed"] for r in rows) else 0)
+
+
+# ---------------------------------------------------------------------------------------------- what CI on three systems found
+def test_the_sandbox_runs_as_the_person_who_runs_the_studio_where_docker_mounts_folders_as_they_are(monkeypatch):
+    """Docker Engine on Linux (CI, 2026-12-01): the container's root, with every capability dropped, could not write
+    into the workspace or its own home ("EACCES: mkdir /sessions/…"), so every turn failed. There the containers run
+    as the user who runs the Studio; with Docker Desktop and rootless Docker they already write as that user."""
+    told = {"out": "Ubuntu 26.04 LTS|[\"name=apparmor\",\"name=seccomp,profile=builtin\",\"name=cgroupns\"]"}
+    monkeypatch.setattr(sandbox, "sh", lambda args, timeout=120, **kw: subprocess.CompletedProcess(args, 0, told["out"], ""))
+    monkeypatch.setattr(os, "getuid", lambda: 1001, raising=False)
+    monkeypatch.setattr(os, "getgid", lambda: 118, raising=False)
+    monkeypatch.delenv("THARAVU_SANDBOX_USER", raising=False)
+
+    monkeypatch.setattr(sandbox, "IS_LINUX", True)
+    assert sandbox.run_as() == ["--user", "1001:118"]
+    told["out"] = "Docker Desktop|[\"name=seccomp,profile=unconfined\",\"name=cgroupns\"]"
+    assert sandbox.run_as() == [], "Docker Desktop's file sharing already gives the files to the folder's owner"
+    told["out"] = "Ubuntu 26.04 LTS|[\"name=seccomp,profile=builtin\",\"name=rootless\",\"name=cgroupns\"]"
+    assert sandbox.run_as() == [], "rootless Docker: the container's root is this user"
+    told["out"] = "Ubuntu 26.04 LTS|[\"name=apparmor\"]"
+    monkeypatch.setattr(os, "getuid", lambda: 0, raising=False)
+    assert sandbox.run_as() == [], "the Studio run by root: nothing to change"
+    monkeypatch.setattr(os, "getuid", lambda: 1001, raising=False)
+
+    monkeypatch.setattr(sandbox, "IS_LINUX", False)
+    assert sandbox.run_as() == [], "Windows and macOS always have Docker Desktop or something like it in between"
+    monkeypatch.setenv("THARAVU_SANDBOX_USER", "2000:2000")
+    assert sandbox.run_as() == ["--user", "2000:2000"]
+    monkeypatch.setattr(sandbox, "IS_LINUX", True)
+    monkeypatch.setenv("THARAVU_SANDBOX_USER", "image")
+    assert sandbox.run_as() == []
+
+
+def test_a_docker_that_is_not_there_is_not_waited_for(monkeypatch):
+    """macOS without Docker (CI, 2026-12-01): `open -ga Docker` found no such application, and the keeper then waited
+    two and a half minutes for it before starting the Studio. Started at sign-in, the Studio came up that much late."""
+    ran, slept = [], []
+
+    def run(cmd, **kw):
+        ran.append(cmd[0])
+        if cmd[0] == "docker":
+            return subprocess.CompletedProcess(cmd, 1, b"", b"Cannot connect to the Docker daemon")
+        return subprocess.CompletedProcess(cmd, 1, b"", b"Unable to find application named 'Docker'")
+
+    monkeypatch.setattr(hostos.subprocess, "run", run)
+    monkeypatch.setattr(time, "sleep", lambda s: slept.append(s))
+    monkeypatch.setattr(hostos, "IS_MAC", True)
+    monkeypatch.setattr(hostos, "IS_LINUX", False)
+
+    # no docker command at all: nothing is tried
+    monkeypatch.setattr(hostos.shutil, "which", lambda name, path=None: None)
+    assert hostos.start_docker({"PATH": "/usr/bin"}) is False and ran == ["docker"] and not slept
+
+    # the docker command is there, the application is not: asked once, not waited for
+    ran.clear()
+    monkeypatch.setattr(hostos.shutil, "which", lambda name, path=None: f"/usr/bin/{name}" if name in ("docker", "open") else None)
+    assert hostos.start_docker({"PATH": "/usr/bin"}) is False and "open" in ran and not slept
+
+    # an application that does start is waited for, until Docker answers
+    ran.clear()
+    state = {"probes": 0}
+
+    def starts(cmd, **kw):
+        ran.append(cmd[0])
+        if cmd[0] == "docker":
+            state["probes"] += 1
+            return subprocess.CompletedProcess(cmd, 0 if state["probes"] >= 4 else 1, b"29.0.1", b"")
+        return subprocess.CompletedProcess(cmd, 0, b"", b"")
+
+    monkeypatch.setattr(hostos.subprocess, "run", starts)
+    assert hostos.start_docker({"PATH": "/usr/bin"}) is True and slept, "it waited, and Docker came up"

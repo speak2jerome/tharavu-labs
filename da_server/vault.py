@@ -269,10 +269,50 @@ class Vault:
                     "params": dict(rec.get("params", {})),
                     "secrets": {f: self._decrypt(name, f, b) for f, b in rec.get("secrets", {}).items()}}
 
+    # ------------------------------------------------------------------ single secrets (a model provider's key)
+    def _kept(self) -> dict:
+        try:
+            return json.loads((self.folder / "kept.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def keep(self, name: str, value: str | None) -> None:
+        """Keep one named secret that is not a connection's (None or "": forget it), encrypted like the rest."""
+        with self._lock:
+            data = self._kept()
+            if value:
+                data[name] = self._encrypt("kept", name, str(value))
+            else:
+                data.pop(name, None)
+            tmp = self.folder / "kept.json.tmp"
+            tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+            if not hostos.IS_WIN:
+                os.chmod(tmp, 0o600)
+            tmp.replace(self.folder / "kept.json")
+
+    def keeps(self, name: str) -> bool:
+        with self._lock:
+            return name in self._kept()
+
+    def kept(self, name: str) -> str | None:
+        """The secret's value. Trusted, in-process use only: never serialised, logged or returned through an API."""
+        with self._lock:
+            blob = self._kept().get(name)
+            return self._decrypt("kept", name, blob) if blob else None
+
+    def kept_names(self, prefix: str = "") -> list[str]:
+        with self._lock:
+            return sorted(n for n in self._kept() if n.startswith(prefix))
+
     def secret_values(self) -> set[str]:
         """Every stored secret value, for scrubbing output. Trusted, in-process use only."""
         out: set[str] = set()
         with self._lock:
+            for name, blob in self._kept().items():
+                try:
+                    out.add(self._decrypt("kept", name, blob))
+                except VaultError:
+                    continue
             for name, rec in self._load().items():
                 for f, b in rec.get("secrets", {}).items():
                     try:

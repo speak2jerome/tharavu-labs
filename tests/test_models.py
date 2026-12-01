@@ -80,9 +80,10 @@ def test_a_key_is_taken_and_never_given_back(provider):
     # whatever this process does with the key from now on, it cannot be printed
     assert KEY not in redact.scrub_text(f"Authorization: Bearer {KEY}")
     # on disk it is not readable either
-    for f in config.LLMDYNO_DATA.rglob("*"):
-        if f.is_file() and f.stat().st_size < 5_000_000:
-            assert KEY.encode() not in f.read_bytes(), f"the key is readable in {f.name}"
+    for folder in (config.LLMDYNO_DATA, config.STATE):          # LLMDyno's store (Windows) and this application's vault (macOS, Linux)
+        for f in folder.rglob("*"):
+            if f.is_file() and f.stat().st_size < 5_000_000:
+                assert KEY.encode() not in f.read_bytes(), f"the key is readable in {f.name}"
 
 
 def test_a_key_can_be_replaced_and_removed(provider):
@@ -386,6 +387,71 @@ def test_limits_are_settings(client):
     assert client.get("/api/models").json()["limits"] == {"turn_max_cost_usd": 0.5, "daily_max_cost_usd": 5.0, "turn_max_tokens": 20000}
     assert client.put("/api/settings", json={"daily_max_cost_usd": "x"}).status_code == 400
     client.put("/api/settings", json={"turn_max_cost_usd": 2.0, "daily_max_cost_usd": 20.0, "turn_max_tokens": 0})
+
+
+# ---------------------------------------------------------------------------------------------- where a key is kept
+def test_where_llmdyno_would_write_a_key_in_the_clear_it_is_kept_in_the_vault(dyno, anthropic_mock, monkeypatch):
+    """The first CI run on Linux (2026-12-01): `secrets.json` in LLMDyno's folder held a provider's key as it is.
+    LLMDyno encrypts keys with Windows DPAPI and has nothing of the kind elsewhere. On macOS and Linux the key is
+    therefore kept in this application's vault, LLMDyno is told nothing, and the one process that asks it how to run a
+    model is handed the key in memory."""
+    from da_server.vault import vault
+    kept, replaced = "sk-test-tharavu-vaulted-77aa88bb99cc", "sk-test-tharavu-vaulted-00ddeeff1122"
+
+    def in_llmdyno(key: str) -> list[str]:
+        return [f.name for f in config.LLMDYNO_DATA.rglob("*") if f.is_file() and f.stat().st_size < 5_000_000 and key.encode() in f.read_bytes()]
+
+    def llmdyno_secrets() -> dict:
+        f = config.LLMDYNO_DATA / "secrets.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+    monkeypatch.setattr(models, "keys_here", lambda: True)                 # as on macOS and Linux
+    p = models.add_provider("custom", kept, "Kept in the vault", "http://127.0.0.1:18184/v1", "openai-chat", 1.0)
+    name = f"provider:{p['id']}"
+    assert p["has_key"] and not in_llmdyno(kept) and name not in llmdyno_secrets(), "LLMDyno was told nothing"
+    assert vault().keeps(name) and vault().kept(name) == kept
+    assert not any(kept.encode() in f.read_bytes() for f in vault().folder.rglob("*") if f.is_file()), "and in the vault it is encrypted"
+    assert kept in vault().secret_values(), "so that it is scrubbed from whatever is written"
+    assert next(x for x in models.overview(fresh=True)["providers"] if x["id"] == p["id"])["has_key"]
+
+    # the provider is reached with it: its list of models, and what the runtime starts the proxy with
+    t = models.test_provider(p["id"])
+    assert t["ok"] and anthropic_mock.state.list_keys[-1] == kept, t
+    prof = models.add_cloud("mock-large", provider=p["id"], name="On a vaulted key", pricing={"input": 1.0, "output": 2.0})
+    d = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    assert d["key"] == kept and kept not in json.dumps(d["harness"]) and not in_llmdyno(kept)
+    assert models.provider_keys()[name] == kept
+
+    # replaced, then removed
+    assert models.set_key(p["id"], replaced)["has_key"] and vault().kept(name) == replaced and not in_llmdyno(replaced)
+    assert models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})["key"] == replaced
+    assert not models.set_key(p["id"], None)["has_key"] and not vault().keeps(name)
+    gone = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    assert not gone["key"], "an address of one's own may need no key: it is described without one, not with the old one"
+
+    # a provider made on the way of adding a model: its key goes the same way
+    m = models.add_cloud("mock-small", vendor="custom", api_key=replaced, base_url="http://127.0.0.1:18184/v1", api_style="openai-chat", name="Made on the way")
+    assert vault().kept(f"provider:{m['provider']}") == replaced and not in_llmdyno(replaced)
+
+    # a key that LLMDyno holds itself (added there, or before this rule) is moved here the first time it is seen
+    monkeypatch.setattr(models, "keys_here", lambda: False)
+    q = models.add_provider("custom", kept, "Held by LLMDyno", "http://127.0.0.1:18184/v1", "openai-chat", 1.0)
+    assert f"provider:{q['id']}" in llmdyno_secrets()
+    monkeypatch.setattr(models, "keys_here", lambda: True)
+    assert next(x for x in models.overview(fresh=True)["providers"] if x["id"] == q["id"])["has_key"]
+    assert vault().kept(f"provider:{q['id']}") == kept and f"provider:{q['id']}" not in llmdyno_secrets() and not in_llmdyno(kept)
+
+    # removing a provider forgets its key
+    for pid in (p["id"], m["provider"], q["id"]):
+        models.delete_provider(pid)
+        assert not vault().keeps(f"provider:{pid}")
+
+    # the other tests' providers were moved too (every key LLMDyno held was): hand them back, as it was before this test
+    monkeypatch.setattr(models, "keys_here", lambda: False)
+    for other in vault().kept_names("provider:"):
+        models._ask("provider_key", {"id": other.split(":", 1)[1], "api_key": vault().kept(other)})
+        vault().keep(other, None)
+    assert models.provider_keys() == {} and vault().kept_names("provider:") == []
 
 
 # ---------------------------------------------------------------------------------------------- headers that are not keys

@@ -23,8 +23,10 @@ budgets and prices, and the harness definitions. The Studio's Models panel is a 
     specs {}                       this machine: GPU, memory
     paths {}                       where LLMDyno keeps its proxy script and llama.cpp
 
-A key is accepted (provider_add, provider_key, profile_cloud) and stored by LLMDyno, encrypted. Only `describe`
-ever returns one, to the gateway process, for the proxy container's environment.
+A key is accepted (provider_add, provider_key, profile_cloud) and stored by LLMDyno: encrypted on Windows, in a
+plain file elsewhere, which is why on macOS and Linux the gateway keeps the keys in its own vault and hands them over
+with a request (`_keys`) for the call that needs one. Only `describe` and `provider_secret_take` ever return one, to
+the gateway process.
 """
 from __future__ import annotations
 
@@ -309,6 +311,18 @@ def provider_reset(req: dict) -> dict:
     return {"ok": True, "provider": _public_provider(p.refresh().to_dict())}
 
 
+def provider_secret_take(req: dict) -> dict:
+    """The key LLMDyno holds for a provider, handed to the gateway and removed from LLMDyno's store. For systems where
+    LLMDyno writes keys to a file unencrypted (every one but Windows): the gateway keeps it in its vault instead."""
+    from llmdyno import secrets
+    from llmdyno.providers import registry
+    name = registry.secret_name(req["id"])
+    key = secrets.get(name) or ""
+    if key:
+        secrets.delete(name)
+    return {"ok": True, "key": key}
+
+
 def provider_delete(req: dict) -> dict:
     _provider(req["id"]).delete()
     return {"ok": True}
@@ -444,7 +458,7 @@ def model_delete(req: dict) -> dict:
 
 ACTIONS = {"describe": describe, "profiles": list_profiles, "paths": paths, "overview": overview, "models": models, "specs": specs,
            "provider_add": provider_add, "provider_update": provider_update, "provider_key": provider_key, "provider_test": provider_test,
-           "provider_reset": provider_reset, "provider_delete": provider_delete, "price": price, "local_servers": local_servers,
+           "provider_reset": provider_reset, "provider_delete": provider_delete, "provider_secret_take": provider_secret_take, "price": price, "local_servers": local_servers,
            "profile_cloud": profile_cloud, "profile_local": profile_local, "profile_update": profile_update, "profile_delete": profile_delete,
            "profile_check": profile_check, "profile_defaults": profile_defaults, "hub_search": hub_search, "hub_repo": hub_repo,
            "hub_estimate": hub_estimate, "recommended": recommended, "download": download, "model_delete": model_delete}
@@ -455,7 +469,16 @@ if __name__ == "__main__":
         raise SystemExit(json.dumps({"ok": False, "error": f"actions: {', '.join(ACTIONS)}"}))
     raw = sys.stdin.read() if not sys.stdin.isatty() else ""
     try:
-        result = ACTIONS[action](json.loads(raw) if raw.strip() else {})
+        request = json.loads(raw) if raw.strip() else {}
+        handed = request.pop("_keys", None) if isinstance(request, dict) else None
+        if handed:
+            # Keys the gateway keeps in its own vault (macOS, Linux): LLMDyno finds them where it looks for a key, for the
+            # length of this one process, and nothing is written.
+            from llmdyno import secrets as _secrets
+            _get, _has = _secrets.get, _secrets.has
+            _secrets.get = lambda name: handed.get(name) or _get(name)
+            _secrets.has = lambda name: name in handed or _has(name)
+        result = ACTIONS[action](request)
     except SystemExit:
         raise
     except Exception as e:                       # LLMDyno's own errors read well: pass them on as the answer

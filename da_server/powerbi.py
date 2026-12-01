@@ -1286,8 +1286,11 @@ def cmd_shot(where: str | None = None, page: str | None = None, visual: str | No
     notes = [f"layout: {i if isinstance(i, str) else json.dumps(i)[:160]}" for i in issues][:8]
     for e in ((r.get("alerts") or {}).get("visual_errors") or [])[:4]:
         notes.append(f"visual error: {e if isinstance(e, str) else json.dumps(e)[:160]}")
+    # The verdict is said again in the last line. The analyst often reads only the end of a command's output
+    # (`… | tail -1`), and a capture whose first line was cut off told it nothing about the layout (UC-6, 2026-12-01).
+    verdict = (f"{len(issues)} layout issue(s), listed above: fix them and capture again" if issues else "layout check clean")
     return ok("captured" + (f" ({len(issues)} layout issue(s))" if issues else ", layout check clean"), saved=[config.rel(dest)],
-              notes=notes, hint=f'see it with: da look {config.rel(dest)} "<what you want to know>"; verify numbers with: da pbi read')
+              notes=notes, hint=f'{verdict}; see it with: da look {config.rel(dest)} "<what you want to know>"; verify numbers with: da pbi read')
 
 
 @command("pbi read", "The numbers behind the visuals on a page, as Power BI shows them: use it to verify a report.",

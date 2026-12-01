@@ -220,3 +220,28 @@ def test_agent_token_cannot_reach_connection_admin(box, sources):
     for attempt in ("da conn show erp", "da conn add x", "da vault", "da secrets", "da conn password erp"):
         code, out = run(box, attempt)
         assert code != 0, (attempt, out)
+
+
+def test_what_the_agent_writes_belongs_to_the_person_who_runs_the_studio(box):
+    """Docker Engine on Linux (CI, 2026-12-01): the agent could not write to its workspace or its home at all. It
+    writes to both, and what it wrote can be read, changed and removed from outside by the user the Studio runs as."""
+    code, out = run(box, "mkdir -p /workspace/outputs /sessions/probe/made && echo one > /workspace/outputs/owned.txt "
+                         "&& echo two > /sessions/probe/made/note.txt && id -u && whoami 2>&1; echo HOME=$HOME")
+    assert code == 0, out
+    made, note = config.DEFAULT_WORKSPACE / "outputs" / "owned.txt", config.SANDBOX_HOME / "probe" / "made" / "note.txt"
+    try:
+        assert made.read_text().strip() == "one" and note.read_text().strip() == "two"
+        made.write_text("changed from outside\n")
+        assert run(box, "cat /workspace/outputs/owned.txt")[1] == "changed from outside"
+        if hasattr(os, "getuid") and sandbox.run_as():
+            assert made.stat().st_uid == os.getuid() and note.stat().st_uid == os.getuid(), out
+            assert f"\n{os.getuid()}\n" in f"\n{out}\n", out
+    finally:
+        made.unlink()
+        note.unlink()
+        note.parent.rmdir()
+    assert not made.exists() and not note.parent.exists()
+    # Python and Node both manage without a name for the user, or get the one given (`analyst`)
+    code, out = run(box, "python3 -c \"import getpass, pathlib; print(getpass.getuser(), pathlib.Path.home())\" && "
+                         "node -e \"const os=require('os'); console.log(os.homedir()); try { console.log(os.userInfo().username) } catch (e) { console.log('no name:', e.code) }\"")
+    assert code == 0, out

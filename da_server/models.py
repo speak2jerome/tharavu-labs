@@ -41,7 +41,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config, llmdyno_bridge, redact
+from . import config, hostos, llmdyno_bridge, redact
 from .llmdyno_bridge import LLMDynoError
 
 # Providers that are an OpenAI-compatible endpoint with a key: offered in the Studio by name, stored as "custom".
@@ -91,8 +91,41 @@ def generation() -> int:
     return _generation
 
 
+# ---------------------------------------------------------------------------------------------- where a provider's key is kept
+# LLMDyno encrypts a provider's key on Windows (DPAPI, bound to the Windows user) and writes it to a file as it is on
+# every other system (readable by its owner only, not encrypted). So on macOS and Linux the key is kept here, in the
+# vault (AES-GCM; the vault's own key in the Keychain or the keyring, see vault.py), LLMDyno is told nothing, and the
+# helper that asks LLMDyno how to run a model is handed the key in memory for that one call (`_keys`, on its standard
+# input: never on a command line, in the environment or on disk).
+KEYED = ("describe", "provider_test")
+
+
+def keys_here() -> bool:
+    return not hostos.IS_WIN
+
+
+def _key_name(pid: str) -> str:
+    return f"provider:{pid}"
+
+
+def provider_keys() -> dict:
+    """{LLMDyno's name for a provider's secret: the key}, for the helper. Empty where LLMDyno keeps the keys itself."""
+    if not keys_here():
+        return {}
+    from .vault import VaultError, vault
+    out = {}
+    for name in vault().kept_names("provider:"):
+        try:
+            out[name] = vault().kept(name)
+        except VaultError:
+            continue
+    return out
+
+
 def _ask(action: str, request: dict | None = None, timeout: float = 120) -> dict:
     global _overview, _generation
+    if action in KEYED and keys_here():
+        request = {**(request or {}), "_keys": provider_keys()}
     try:
         out = llmdyno_bridge.ask(action, request, timeout)
     finally:
@@ -138,6 +171,19 @@ def overview(fresh: bool = False) -> dict:
         q["active"] = s.get("profile") in (q["id"], q["name"])
         profiles.append(q)
     tags = _tags()
+    if keys_here():
+        from .vault import vault
+        for p in data["providers"]:
+            name = _key_name(p["id"])
+            if p.get("has_key") and not vault().keeps(name):       # a key LLMDyno holds in the clear (added there, or before this rule): moved here
+                try:
+                    taken = _ask("provider_secret_take", {"id": p["id"]}).get("key")
+                    if taken:
+                        redact.add_secret(taken)
+                        vault().keep(name, taken)
+                except LLMDynoError:
+                    pass
+            p["has_key"] = vault().keeps(name)
     for p in data["providers"]:
         p["on_this_computer"] = is_local_url(p.get("base_url") or "")
         p["preset"] = (tags.get(p["id"]) or {}).get("preset")
@@ -308,8 +354,14 @@ def add_provider(vendor: str, api_key: str | None = None, name: str | None = Non
                  budget_usd: float | None = None) -> dict:
     if api_key:
         redact.add_secret(api_key)
-    return _ask("provider_add", {"vendor": vendor, "api_key": api_key, "name": name, "base_url": _clean_url(base_url), "api_style": api_style,
-                                 "budget_usd": 5.0 if budget_usd is None else float(budget_usd)})["provider"]
+    mine = bool(api_key) and keys_here()
+    p = _ask("provider_add", {"vendor": vendor, "api_key": None if mine else api_key, "name": name, "base_url": _clean_url(base_url),
+                              "api_style": api_style, "budget_usd": 5.0 if budget_usd is None else float(budget_usd)})["provider"]
+    if mine:
+        from .vault import vault
+        vault().keep(_key_name(p["id"]), api_key)
+        p["has_key"] = True
+    return p
 
 
 def update_provider(pid: str, **patch) -> dict:
@@ -321,7 +373,13 @@ def update_provider(pid: str, **patch) -> dict:
 def set_key(pid: str, api_key: str | None) -> dict:
     if api_key:
         redact.add_secret(api_key)
-    return _ask("provider_key", {"id": pid, "api_key": api_key or ""})["provider"]
+    if not keys_here():
+        return _ask("provider_key", {"id": pid, "api_key": api_key or ""})["provider"]
+    from .vault import vault
+    p = _ask("provider_key", {"id": pid, "api_key": ""})["provider"]        # LLMDyno keeps none (and forgets one it had)
+    vault().keep(_key_name(pid), api_key or None)
+    p["has_key"] = bool(api_key)
+    return p
 
 
 def test_provider(pid: str) -> dict:
@@ -346,6 +404,9 @@ def delete_provider(pid: str) -> list[str]:
         _ask("profile_delete", {"id": p["id"]})
     _ask("provider_delete", {"id": pid})
     tag_provider(pid, None)
+    if keys_here():
+        from .vault import vault
+        vault().keep(_key_name(pid), None)
     return [p["id"] for p in mine]
 
 
@@ -396,6 +457,9 @@ def add_cloud(model: str, provider: str | None = None, vendor: str | None = None
         raise ValueError("choose the provider")
     if api_key:
         redact.add_secret(api_key)
+    if not provider and keys_here():                  # the provider is made first, so that its key goes to the vault and not to LLMDyno
+        provider = add_provider(vendor, api_key, None, base_url, api_style, budget_usd)["id"]
+        vendor = api_key = base_url = api_style = None
     return _ask("profile_cloud", {"model": model.strip(), "provider": provider, "vendor": vendor, "api_key": api_key, "base_url": _clean_url(base_url),
                                   "name": name, "pricing": pricing, "params": _params("cloud", params), "budget_usd": budget_usd,
                                   "api_style": api_style}, timeout=90)["profile"]

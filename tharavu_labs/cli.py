@@ -231,6 +231,8 @@ def checks() -> list[dict]:
         from da_server.vault import vault
         p = vault().protection()
         add("Source credentials are encrypted", True, p["text"], needed=True)
+        add("Model providers' keys are encrypted", True, "kept by LLMDyno with Windows DPAPI, for this Windows user" if hostos.IS_WIN
+            else "kept in the same vault (LLMDyno itself would write them to a file as they are)", needed=False)
         if p["weak"]:
             add("A system keyring for the vault's key", False, "none found: the key is a file only you can read", "install and unlock a keyring "
                 "(GNOME Keyring or KWallet) and remove state/vault to start a new vault", needed=False)

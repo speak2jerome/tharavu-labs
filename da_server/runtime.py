@@ -288,8 +288,14 @@ class Runtime:
             extra = models.all_headers()
         except Exception:
             extra = {}
+        try:
+            from . import models
+            keys = models.provider_keys()               # macOS, Linux: kept in the vault here, handed over in memory (models.py)
+        except Exception as e:
+            print(f"[runtime] the providers' keys could not be read from the vault: {type(e).__name__}: {e}", flush=True)
+            keys = {}
         desc = llmdyno_bridge.ask("describe", {"profile": profile, "harness": s["harness"], "session_id": SID, "proxy": sandbox.LLM_PROXY,
-                                               "provider_headers": extra})
+                                               "provider_headers": extra, **({"_keys": keys} if keys else {})})
         desc.setdefault("kind", "local")
         if desc.get("key"):
             redact.add_secret(desc["key"])

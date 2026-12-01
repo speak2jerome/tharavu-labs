@@ -236,7 +236,8 @@ tharavu provider header Anthropic --header anthropic-workspace-id=wrkspc_…   #
 tharavu model                                    # every model, its provider and prices
 ```
 
-The key file is read once and the key goes into the encrypted store; the file is yours to delete afterwards. A model
+The key file is read once and the key goes into the encrypted store (on macOS and Linux: the vault); the file is
+yours to delete afterwards. A model
 with no price is not counted and no limit applies to it, so give one (per million tokens) when you add a model the
 catalogue does not know.
 
@@ -285,6 +286,8 @@ Both talk to the Studio's own API ([docs/api.md](docs/api.md)), which answers on
 | | Windows | macOS | Linux |
 |---|---|---|---|
 | The vault's key | DPAPI | the login Keychain | the Secret Service keyring; without one, a file only you can read (weaker; `tharavu doctor` says which) |
+| A model provider's API key | LLMDyno's store, encrypted with DPAPI | the vault | the vault (LLMDyno has no encryption of its own outside Windows) |
+| Who the analyst's sandbox runs as | Docker Desktop writes files as you | the same | Docker Engine: your own user (`--user`), so what the analyst writes is yours; Docker Desktop and rootless Docker as on the others |
 | Start at sign-in | a scheduled task | a launchd agent | a systemd user unit |
 | Power BI | Power BI Desktop is driven | reports are **read** from `.pbix` / `.pbip` files; measures come in through **Metrics** | the same |
 | PDF of a deck or document, recalculated workbooks | Microsoft Office, else LibreOffice | LibreOffice | LibreOffice |

@@ -162,7 +162,8 @@ def user_bin() -> list[str]:
     home = Path.home()
     out = [home / ".local" / "bin"]
     if IS_MAC:
-        out += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+        # Homebrew's two places, and where Docker Desktop ("User" install) and Rancher Desktop put the docker command
+        out += [Path("/opt/homebrew/bin"), Path("/usr/local/bin"), home / ".docker" / "bin", home / ".rd" / "bin"]
     return [str(p) for p in out if p.exists()]
 
 
@@ -221,6 +222,8 @@ def start_docker(env: dict | None = None, wait_s: int = 150, stop=None) -> bool:
             return False
     if up():
         return True
+    if not shutil.which("docker", path=(env or os.environ).get("PATH")):
+        return False                    # no Docker on this computer: nothing to start, and nothing to wait for
     tries: list[list[str]] = []
     if shutil.which("llmdyno", path=(env or os.environ).get("PATH")):
         tries.append(["llmdyno", "start-docker"])
@@ -232,8 +235,12 @@ def start_docker(env: dict | None = None, wait_s: int = 150, stop=None) -> bool:
         if not shutil.which(cmd[0], path=(env or os.environ).get("PATH")):
             continue
         try:
-            subprocess.run(cmd, env=env, capture_output=True, timeout=240, creationflags=NOWIN)
+            r = subprocess.run(cmd, env=env, capture_output=True, timeout=240, creationflags=NOWIN)
         except (OSError, subprocess.TimeoutExpired):
+            continue
+        if r.returncode != 0 and cmd[0] != "llmdyno":
+            # `open`, `colima` and `systemctl` say so when there is no such application or service. Waiting for it
+            # held the Studio back for two and a half minutes on a Mac without Docker (CI, 2026-12-01).
             continue
         t0 = time.time()
         while time.time() - t0 < wait_s:

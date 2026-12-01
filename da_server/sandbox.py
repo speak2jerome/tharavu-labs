@@ -92,6 +92,30 @@ def ensure_network() -> None:
             raise SandboxError(f"could not create the sandbox network: {r.stderr.strip()}")
 
 
+def run_as() -> list[str]:
+    """Who the containers' processes are: `--user <this user>` with Docker Engine on Linux, nothing elsewhere.
+
+    Docker Desktop (Windows, macOS, and its own Linux edition) passes a mounted folder through a file-sharing layer
+    that lets the container's user write to it and gives what it writes to the person who owns the folder. Docker
+    Engine on Linux mounts the folder as it is: the container's root is the computer's root, which, with every
+    capability dropped (as the sandbox runs), may not write into another user's folder ("EACCES: mkdir
+    /sessions/…": every turn failed in the first CI run that reached this point, 2026-12-01), and with them would
+    leave files in the workspace that their owner cannot change. So there the processes run as the person who runs
+    the Studio. Rootless Docker already maps the container's root to that person. THARAVU_SANDBOX_USER overrides:
+    "uid:gid", or "image" for whatever the image says."""
+    given = os.environ.get("THARAVU_SANDBOX_USER", "").strip()
+    if given:
+        return [] if given == "image" else ["--user", given]
+    uid, gid = getattr(os, "getuid", lambda: 0)(), getattr(os, "getgid", lambda: 0)()
+    if not IS_LINUX or uid == 0:
+        return []
+    r = sh(["docker", "info", "--format", "{{.OperatingSystem}}|{{json .SecurityOptions}}"], timeout=30)
+    about = r.stdout.lower() if r.returncode == 0 else ""
+    if "docker desktop" in about or "rootless" in about:
+        return []
+    return ["--user", f"{uid}:{gid}"]
+
+
 def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transcript: bool, api_style: str = "openai-chat",
                 key: str | None = None, prices: dict | None = None, ledgers: list[dict] | None = None, ledger_dir: str | None = None,
                 extra_headers: dict | None = None, local: bool = True, publish: int | None = None) -> None:
@@ -122,7 +146,7 @@ def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transc
         envf.close()
         args = ["docker", "run", "-d", "--name", name, "--memory", "512m", "--restart", "no", "--env-file", envf.name,
                 "-v", f"{host_path(logs_dir)}:/logs", "-v", f"{host_path(proxy_dir)}:/app:ro",
-                "--label", "org.localda.role=proxy"]
+                "--label", "org.localda.role=proxy", *run_as()]
         if ledger_dir:
             Path(ledger_dir).mkdir(parents=True, exist_ok=True)
             args += ["-v", f"{host_path(ledger_dir)}:/budget"]
@@ -186,9 +210,14 @@ def start_agent(image: str, extra_env: dict | None = None, memory_gb: float | No
     workspace = Path(workspace or config.DEFAULT_WORKSPACE)
     env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), "TZ": hostos.timezone(), **(extra_env or {})}
     memory, cpu = limits(memory_gb, cpus)
+    who = run_as()
+    if who:
+        # A user the image has never heard of has no name and no home folder: programs that ask for either get these.
+        # (A turn sets its own HOME, the chat's folder under /sessions.)
+        env = {"HOME": "/tmp", "USER": "analyst", "LOGNAME": "analyst", **env}
     args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", memory,
             "--cpus", cpu, "--pids-limit", "4096", "--label", "org.localda.role=agent",
-            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", *who,
             "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
             "-v", f"{host_path(config.CLIENT_DIR)}:/opt/da:ro",
             "-v", f"{host_path(config.SANDBOX_SHARE)}:/opt/da_ext:ro", "-w", "/workspace"]

@@ -99,6 +99,7 @@ def create_app() -> FastAPI:
     app.state.paths = []
     app.state.headers = []
     app.state.listed_with = []     # the headers each request for the list of models carried (without the credential)
+    app.state.list_keys = []       # … and the credential each of them carried
 
     def note(request: Request, body: dict) -> None:
         auth = request.headers.get("authorization") or ""
@@ -221,6 +222,8 @@ def create_app() -> FastAPI:
     @app.get("/v1/models")
     def models(request: Request):
         app.state.listed_with.append({k.lower(): v for k, v in request.headers.items() if k.lower() not in ("authorization", "x-api-key")})
+        auth = request.headers.get("authorization") or ""
+        app.state.list_keys.append(request.headers.get("x-api-key") or (auth[7:] if auth.lower().startswith("bearer ") else auth))
         return {"object": "list", "data": [{"id": "local-model", "object": "model"}, {"id": "mock-large", "object": "model"},
                                            {"id": "mock-small", "object": "model"}]}
 

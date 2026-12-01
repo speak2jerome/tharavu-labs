@@ -74,6 +74,15 @@ The first version meant to be installed rather than checked out.
 - `tharavu start` starts this installation directly when the system's start-at-sign-in entry belongs to another one.
 - The demo databases (`docker/testdbs`) start again with Docker after the computer restarts.
 - Amounts under ten cents are shown with the places they need ($0.002, not $0.00).
+- **On macOS and Linux a model provider's key is kept in the vault.** LLMDyno, which keeps it on Windows (encrypted
+  with DPAPI), writes it to a file as it is on the other systems. A key it already holds is moved over by itself.
+- **The sandbox works with Docker Engine on Linux.** There the analyst's processes run as your own user: as the
+  container's root with every capability dropped they could not write to the workspace at all, and with them they
+  would have left files you could not change.
+- **The Studio no longer waits for a Docker that is not installed** (two and a half minutes at every start on a
+  computer without Docker).
+- The npm package's only command is `tharavu-labs`. It also installed a `tharavu`, which is the Python program's
+  name: installed globally, the launcher found itself under that name and started itself without end.
 
 ### Not yet
 - Nothing has been run on a Mac, and the sandbox has not been run on Docker Engine for Linux.

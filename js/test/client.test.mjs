@@ -1,7 +1,10 @@
 // The client against a stand-in for the Studio's API, and the launcher's choice of runner. Run: npm test
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -113,4 +116,51 @@ test("the launcher says which runner it would use, and runs it", () => {
   // and the exit code of the command is the exit code of the launcher
   const failing = { ...process.env, THARAVU_COMMAND: JSON.stringify([node, "-e", "process.exit(3)"]) };
   assert.equal(spawnSync(node, [cli, "doctor"], { env: failing }).status, 3);
+});
+
+test("the launcher never takes itself for the installed program", () => {
+  // npm gives a package's command a name on the PATH: a link to the file (macOS, Linux) or a few lines that start it
+  // (Windows). A launcher that found such a name and ran it as "the installed tharavu" started itself, which found
+  // the name again: without end, until the machine gave up (CI on Linux, 2026-12-01).
+  const cli = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
+  const node = process.execPath;
+  const win = process.platform === "win32";
+  const tmp = mkdtempSync(join(tmpdir(), "tharavu-launcher-"));
+  const [itself, linked, real] = ["itself", "linked", "real"].map((d) => join(tmp, d));
+  for (const d of [itself, linked, real]) mkdirSync(d);
+  try {
+    if (win) {
+      writeFileSync(join(itself, "tharavu.cmd"), ["@ECHO off", String.raw`node "%~dp0\node_modules\tharavu-labs\dist\cli.js" %*`, ""].join("\r\n"));
+      writeFileSync(join(real, "tharavu.cmd"), "@echo real %*\r\n");
+    } else {
+      writeFileSync(join(itself, "tharavu"), '#!/bin/sh\nexec node "$(dirname "$0")/../lib/node_modules/tharavu-labs/dist/cli.js" "$@"\n', { mode: 0o755 });
+      symlinkSync(cli, join(linked, "tharavu"));
+      chmodSync(cli, 0o755);
+      writeFileSync(join(real, "tharavu"), '#!/bin/sh\necho real "$@"\n', { mode: 0o755 });
+    }
+    const run = (path, args, more = {}) => {
+      const env = { ...process.env, PATH: path.join(delimiter), ...more };
+      delete env.THARAVU_COMMAND;
+      if (!("THARAVU_LAUNCHER" in more)) delete env.THARAVU_LAUNCHER;
+      return spawnSync(node, [cli, ...args], { env, encoding: "utf8", timeout: 20000 });
+    };
+    // only itself on the PATH: there is nothing to run, and it says so at once
+    let r = run([itself, linked], ["--runner"]);
+    assert.equal(r.stdout.trim(), "none", r.stderr);
+    assert.equal(r.status, 1);
+    r = run([itself, linked], ["start"]);
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /no way to run one was found/);
+    // itself first, the real program after it: the real one is used
+    r = run([itself, linked, real], ["--runner"]);
+    assert.match(r.stdout.trim(), /^installed: .*real[\\/]tharavu(\.cmd)?$/i, r.stdout + r.stderr);
+    r = run([itself, linked, real], ["status", "--json"]);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout.trim(), /^real "?status"? "?--json"?$/);
+    // and a launcher that was started by a launcher does not look for an installed one again
+    r = run([real], ["--runner"], { THARAVU_LAUNCHER: "1" });
+    assert.equal(r.stdout.trim(), "none", r.stderr);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
