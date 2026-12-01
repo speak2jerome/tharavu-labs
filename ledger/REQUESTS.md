@@ -345,3 +345,17 @@ and the repository.)
 | R-014.8 | "I have promotional 100$ credits for anthropic, so its all yours" | The provider's budget is $100.00: requests are refused beyond it. Spend what the testing needs, not more | the provider's budget | A-19 | T-053: $4.94 of $100.00 |
 | R-014.9 | "Replaced the key with non organizational one" | The first key needed a workspace named in a header and was refused; the new one is taken from the same file the same way | `tharavu provider key Anthropic --key-file …` | D-057 | T-053: the provider's test passed and listed the models |
 | R-014.10 | "Lot of your tests are running into costs limits. Please verify and then test" | Find out whether any test met a limit it was not meant to meet, before spending more | UC-27 (its chats are now titled "LIMITS TEST, set very low on purpose …"); `run_usecases.py --room` | – | T-053 row 4: the two messages in the pictures were UC-27's own, which sets those limits low on purpose and puts them back; no other chat met a limit; limits and budget verified afterwards |
+
+## R-015 · 2026-12-01 · Publish 0.4.0 to PyPI and npm, through Claude in Chrome — PyPI done; npm after 2026-12-02 14:21 UTC, a day lost to my mistake (OPEN_QUESTIONS L-11)
+
+Sent after the report on R-014 (two messages in between were meant for another chat; the user withdrew them, and
+they are not recorded here):
+
+> Ignore the last 2 messages that was a mistake and in wrong chat window.
+> Publish to pypi.org and npmjs. Use claude in chrome
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-015.1 | Publish to pypi.org | With no token stored: a pending trusted publisher in the user's PyPI account, then the release tag, which builds, verifies on three systems and only then publishes | pypi.org → *Publishing* (project `tharavu-labs`, `speak2jerome/tharavu-labs`, `release.yml`, environment `pypi`); tag `v0.4.0` on `26a078e` | D-064 | T-059: **0.4.0 is on PyPI** (wheel and source archive); installed from PyPI into an empty environment on this PC: 0.4.0, from site-packages, with the Studio's pages |
+| R-015.2 | Publish to npmjs | The same with npm's trusted publisher. npm links a workflow only to a package that exists, so the package was first made by staging a copy | npmjs.com → the package → *Settings → Trusted Publisher* | D-064 | **Not done yet.** Rejecting the staged copy deleted the package with its trusted publisher, and npm refuses the name for 24 hours; the release's npm job then failed with E404, as it had to. To finish after 2026-12-02 14:21 UTC (L-11) |
+| R-015.3 | Use Claude in Chrome | The user's Chrome on this PC ("Browser 1"), where npm was signed in already and the user signed in to PyPI. I filled in the forms and clicked; I typed no password, and the security key was always the user's | – | – | Six steps were the user's: the PyPI sign-in and five security-key prompts on npm (two for the command line's sign-in, the first wasted because the command was not running in a real terminal; the package's settings; saving the publisher; the rejection) |

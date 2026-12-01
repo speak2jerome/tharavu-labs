@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-01 12:10 (Phase 16 done: R-014. What is left is yours: publishing, OPEN_QUESTIONS L-4; and what the public repository shows, L-2).
+Last update: 2026-12-01 20:56 (Phase 17: 0.4.0 is on PyPI; npm after 2026-12-02 14:21 UTC, OPEN_QUESTIONS L-11).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -170,7 +170,17 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 16.6 | 5, 6 | **The packages**: contents checked, `twine check`, names free; the release workflow, rehearsed twice | ☑ T-057 |
 | 16.7 | 3 | **UC-1 … UC-17 again** with the local model on the code of this round | ☑ T-055 |
 | 16.8 | all | The whole suite on the final code; the Studio switched to it; ledger; commit; push | ☑ T-058 |
-| 16.9 | 5 | **Publish 0.4.0** to PyPI and npm | ☐ yours: three steps in your accounts, OPEN_QUESTIONS L-4 |
+| 16.9 | 5 | **Publish 0.4.0** to PyPI and npm | → Phase 17 (R-015) |
+
+## Phase 17 — Publishing 0.4.0 (R-015) ◐ (npm: after 2026-12-02 14:21 UTC)
+
+| Step | What | Status |
+|---|---|---|
+| 17.1 | PyPI: a pending trusted publisher in the user's account, through Claude in Chrome | ☑ |
+| 17.2 | npm: the package made by staging a copy; its trusted publisher | ☒ undone by my rejection of the staged copy (D-064); the name is blocked for 24 hours |
+| 17.3 | The tag `v0.4.0`, pushed; the release workflow (the macOS job re-run after GitHub found no machine for it) | ☑ T-059: PyPI published |
+| 17.4 | Installed from PyPI into an empty environment | ☑ T-059 |
+| 17.5 | npm again: a bootstrap copy, the trusted publisher, the failed jobs re-run (npm, then the GitHub release), the copy rejected | ☐ after 2026-12-02 14:21 UTC, OPEN_QUESTIONS L-11 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

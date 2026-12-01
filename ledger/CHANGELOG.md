@@ -2,6 +2,26 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-01 — sixth round (R-015): 0.4.0 on PyPI
+
+### Outside this computer
+- **PyPI:** the project `tharavu-labs` exists; 0.4.0 was published by the release workflow. Its trusted publisher is
+  `speak2jerome/tharavu-labs`, `release.yml`, environment `pypi`, added as a pending publisher in the user's account
+  through Claude in Chrome.
+- **GitHub:** the tag `v0.4.0` on `26a078e` ("Release 0.4.0", which dates the changelog); the environments `pypi`
+  and `npm`, created by the workflow's first run for a tag.
+- **npm:** the package `tharavu-labs` was made (a staged copy, the placeholder `0.0.0-stage`, a trusted publisher)
+  and removed again three minutes later by my rejection of the staged copy (D-064). The name is blocked until
+  2026-12-02 14:21 UTC.
+
+### Machine
+- npm's command line on this PC is signed in as `speak2jerome` (`npm login`, npm's web sign-in, with the user's
+  security key; the token is in the user's `.npmrc`, not read). `npm logout` signs it out.
+
+### Files
+- `CHANGELOG.md`: 0.4.0 dated 2026-12-01.
+- `docs/releasing.md`: how to make an npm package ready for a trusted publisher without a token, and what not to do.
+
 ## 2026-12-01 — fifth round (R-014): tested where it had not been, a second provider, packages, versions, CI/CD, a logo
 
 ### Machine

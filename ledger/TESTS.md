@@ -34,6 +34,16 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-059 · 2026-12-01 14:57–15:23 UTC · The release of 0.4.0 (R-015) — PASS for PyPI; npm not yet (its package is missing until 2026-12-02)
+
+| What | Outcome |
+|---|---|
+| Release run 46673441088, attempt 1 (tag `v0.4.0`) | the check, the build and the verify jobs on Ubuntu and Windows passed. The verify job on macOS was **cancelled by GitHub** after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts", with a notice of capacity constraints on macOS arm64). Nothing was published, as designed |
+| Attempt 2 (*re-run failed jobs*) | verify on macOS passed (8 min). **Publish to PyPI passed** (17 s). Publish to npm failed with `E404 Not Found - PUT https://registry.npmjs.org/tharavu-labs`, the expected answer while the package does not exist. The GitHub release was skipped: it waits for both |
+| PyPI's record | `tharavu-labs` 0.4.0, Python 3.12 or later: `tharavu_labs-0.4.0-py3-none-any.whl` (763,197 bytes) and `tharavu_labs-0.4.0.tar.gz` (943,738 bytes) |
+| Installed from PyPI (`--index-url https://pypi.org/simple`, no cache) into an empty Python 3.12 environment on this PC | `tharavu version` says 0.4.0; `da_server` is imported from site-packages; the Studio's pages are inside (`da_server/_assets/studio/index.html`). Not started here, because this PC's Studio holds the same port; the verify jobs started this wheel on three systems |
+| npm: the package made by `npm stage publish` | created with `0.0.0-stage`; the trusted publisher saved ("Pending validation", to be used by 2026-12-03 14:19 UTC); both removed by the rejection of the staged copy (D-064). `npm stage publish` again: `403 … cannot be republished until 24 hours have passed` |
+
 ### T-058 · 2026-12-01 11:41–12:05 · Everything again on the final code (R-014) — PASS: 664 passed on this PC, none failed
 
 The Studio was restarted at 11:41 on the code of this round's last commits (its pages rebuilt first), then:

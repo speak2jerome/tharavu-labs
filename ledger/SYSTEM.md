@@ -85,6 +85,9 @@ Cloud providers set up in LLMDyno's store (2026-12-01), keys encrypted with DPAP
 local one: **OpenAI** (budget $3.00; model GPT-6 Luna; R-013, L-7) and **Anthropic** (budget $100.00; models Claude
 Haiku 5.5, Sonnet 5.5, Opus 5.5; R-014, L-8). The key files the keys came from are in `Keys\`, which git ignores.
 
+npm's command line is signed in as `speak2jerome` since 2026-12-01 (R-015; npm's web sign-in with the user's
+security key, the token in the user's `.npmrc`). `npm logout` signs it out.
+
 ## Docker images already present (from earlier LLMDyno use)
 
 `llmdyno-sandbox:1`, `llmdyno-quality:1`, `llmdyno-polyglot:1`, and all seven harness images:

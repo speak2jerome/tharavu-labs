@@ -122,6 +122,30 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-064 · Both indexes publish from the release workflow through trusted publishers; npm's package is made by staging a copy that is never released — accepted
+2026-12-01 · R-015, T-059
+
+PyPI registers a publisher for a project that does not exist yet (a "pending" publisher). npm does not: its trusted
+publisher is set in a package's settings, so the package has to exist first. The ways to get there:
+
+| Option | Against it |
+|---|---|
+| A granular token in the repository secret `NPM_TOKEN` | I may not handle a token or enter one anywhere; npm is withdrawing tokens that bypass 2FA from direct publishing (announced for January 2027) |
+| The first version published by hand from this PC | it goes out before the verify jobs and without provenance; npm's command-line sign-in may not publish directly without the security key anyway |
+| **`npm stage publish`** (npm 11.15 or later) | none found: it needs only a signed-in command line, makes the package with a public placeholder `0.0.0-stage`, and keeps the staged copy private until someone approves it |
+
+**Choice:** the third, then the trusted publisher (GitHub Actions, `speak2jerome/tharavu-labs`, `release.yml`,
+environment `npm`, *Allow npm publish* ticked: a configuration made after 2026-09-03 otherwise allows only staged
+publishes), so that 0.4.0 is published by the workflow after the three verify jobs, with provenance. The user's
+`llmdyno` and `pbidriver` came to npm the same way (both carry the `0.0.0-stage` placeholder). The workflow is
+unchanged.
+
+**What went wrong:** I staged 0.4.0 itself and then rejected the staged copy, so that the workflow could publish
+that version. It was the package's only version: npm removed the package, its trusted publisher with it, and
+refuses the name to everyone for 24 hours. The way that works is to stage a version no release uses
+(`0.4.0-bootstrap.0`, under the tag `bootstrap`) and to reject it only after a real version is out.
+`docs/releasing.md` now says so, with a warning.
+
 ## D-063 · What the CI runs on three systems found is fixed in the product, not in the workflow — accepted
 2026-12-01 · R-014.1, T-056
 

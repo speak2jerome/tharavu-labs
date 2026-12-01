@@ -73,11 +73,25 @@ are wrong, release the next patch version.
 project `tharavu-labs`, owner `speak2jerome`, repository `tharavu-labs`, workflow `release.yml`, environment `pypi`.
 The first release creates the project.
 
-**npm.** Either of:
-* the first release with a token: on npmjs.com → *Access Tokens → Generate → Granular* with publish rights, saved in the
-  repository as the secret `NPM_TOKEN` (Settings → Secrets and variables → Actions);
-* after the package exists: npmjs.com → the package → *Settings → Trusted publisher*: GitHub Actions, repository
-  `speak2jerome/tharavu-labs`, workflow `release.yml`, environment `npm`; then delete the secret.
+**npm, no token.** npm links a workflow only to a package that exists, so the package is made first without
+releasing anything:
+
+1. On a computer with npm 11.15 or later (`npx npm@latest`): `npm login` (npm asks for the security key), then stage a
+   copy that is never approved, under a version and a tag no release uses: pack `js/` with the version set to
+   `0.4.0-bootstrap.0` and run `npm stage publish <that .tgz> --access public --tag bootstrap --ignore-scripts`. npm
+   creates the package, with a public placeholder version `0.0.0-stage`; the staged copy stays private.
+2. npmjs.com → the package → *Settings → Trusted Publisher → GitHub Actions*: `speak2jerome` / `tharavu-labs`,
+   workflow `release.yml`, environment `npm`, and tick *Allow npm publish* (without it npm allows only staged
+   publishes). The connection has to be used by a publish within two days, or it expires.
+3. Release (the tag). Once the first version is out, reject the staged copy under *Staged Packages*.
+
+**Never reject the only staged version of a package that has no other version.** npm then removes the package, its
+trusted publisher with it, and refuses the name to everyone for 24 hours (`cannot be republished until 24 hours have
+passed`). This happened on 2026-12-01 and delayed npm by a day.
+
+A token in the repository secret `NPM_TOKEN` (npmjs.com → *Access Tokens → Generate → Granular*, publish rights) also
+works, and the workflow uses it when it is set. npm is withdrawing tokens that bypass 2FA from direct publishing
+(announced for January 2027), so the trusted publisher is the way that lasts.
 
 **Approval before publishing (recommended).** Settings → Environments → `pypi` and `npm` → *Required reviewers*: the
 publish jobs then wait until a person approves them. A package version cannot be taken back once it is out.
