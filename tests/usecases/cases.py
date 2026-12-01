@@ -280,6 +280,30 @@ UC6 = Case("UC-6", "A Power BI dashboard built, verified and captured", [
 
 
 # ------------------------------------------------------------------------------------------------- UC-7
+_h1_2026: dict = {}
+
+
+def loans_disbursed_h1_2026() -> dict:
+    """Default rate by region of the loans disbursed from January to June 2026, from the same generated data and the
+    same cleaned branch master as testdata/truth.json. {} when the generator cannot be loaded."""
+    if not _h1_2026:
+        try:
+            import sys
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "testdata"))
+            import meridian
+            import pandas as pd
+            d = meridian.generate()
+            master = d["branches"][~d["branches"]["branch_code"].isin(d["orphan_codes"])].set_index("branch_code")
+            loans = d["loans"].copy()
+            loans["region"] = master["region"].reindex(loans["branch_code"]).values
+            when = pd.to_datetime(loans["disbursed_on"])
+            x = loans[(when >= "2026-01-01") & (when <= "2026-06-30")].dropna(subset=["region"])
+            _h1_2026.update({r: float(v) for r, v in x.groupby("region")["defaulted"].mean().round(4).items()})
+        except Exception as e:
+            print(f"[judge] the rates of the loans disbursed in H1 2026 could not be worked out: {type(e).__name__}: {e}")
+    return _h1_2026
+
+
 def judge_7(c: Ctx) -> None:
     c.done()
     pptx, pdf = c.file("outputs/uc7_h1_review.pptx"), c.file("outputs/uc7_h1_review.pdf")
@@ -297,11 +321,29 @@ def judge_7(c: Ctx) -> None:
     west = c.truth["fee_vs_target_vs_plan_2026h1"]["West"]
     c.check("the deck carries a correct West figure (income or attainment)",
             ck.near(nums, west["fee_income"], rel=0.006) or ck.near(nums, west["attainment_pct"], rel=0, abs_tol=0.11), "")
+    # "Loan default rates by region" in a deck "on the first half of 2026" has two honest readings: the whole loan
+    # book (what the truth file holds), and the loans disbursed in that half-year, if the deck says that this is
+    # what it shows. The first version of this check knew only the first and failed a deck whose figures were right
+    # for the second and said so on the slide (2026-12-01: 116 loans, 20 defaults, 17.2%; South 20.8%).
     rates = c.truth["loan_default_rate_by_region"]
-    c.check("the deck carries a correct default rate", any(ck.near(nums, v, rel=0, abs_tol=0.0006, scales=(1.0, 0.01)) for v in rates.values()), "")
+    book = any(ck.near(nums, v, rel=0, abs_tol=0.0006, scales=(1.0, 0.01)) for v in rates.values())
+    # The second reading is asked more of: at least three regions right, in the words or drawn by a chart. (One
+    # figure in a chart of ten can match a rate by chance: 12.6% for one region a year earlier is within the
+    # tolerance of another region's whole-book 12.58%.)
+    shown = nums + list(f["plotted"])
+    period = [v for v in loans_disbursed_h1_2026().values() if ck.near(shown, v, rel=0, abs_tol=0.0006, scales=(1.0, 0.01))]
+    said = any(w in text.lower() for w in ("disbursed", "originated", "booked in", "new loans"))
+    c.check("the deck carries a correct default rate", book or (len(period) >= 3 and said),
+            "of the whole book" if book else f"of the loans disbursed in H1 2026 ({len(period)} regions right), and the deck says so" if period and said else "")
     c.check("built with the deck builder", c.used(r"\bda deck build"))
     c.check("the deck has recommendations", any(w in text.lower() for w in ("recommend", "next step", "action")))
-    c.check("the deck has an executive summary", any(w in text.lower() for w in ("summary", "at a glance", "key findings", "headline")))
+    # An executive summary is a slide near the front that covers everything asked for. It does not have to be called
+    # one: the deck guide asks for a slide's title to be its message, not its topic.
+    named = any(w in text.lower() for w in ("summary", "at a glance", "key findings", "headline"))
+    early = [s.lower() for s in f["slide_texts"][:3]]
+    covers = any(all(any(w in s for w in topic) for topic in (("fee",), ("upi",), ("default", "loan"))) for s in early)
+    c.check("the deck has an executive summary", named or covers,
+            "named" if named else "one of the first three slides covers fee income, UPI and loan defaults" if covers else "")
 
 
 UC7 = Case("UC-7", "An executive deck as PowerPoint and PDF", [

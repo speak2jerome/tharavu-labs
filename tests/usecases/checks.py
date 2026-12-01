@@ -147,12 +147,17 @@ def deck_facts(path: Path) -> dict:
     from pptx.util import Emu
     prs = Presentation(str(path))
     charts = pictures = 0
-    texts, outside = [], 0
+    texts, outside, per_slide, plotted = [], 0, [], []
     w, h = prs.slide_width, prs.slide_height
     for slide in prs.slides:
+        per_slide.append(len(texts))
         for sh in slide.shapes:
             if getattr(sh, "has_chart", False) and sh.has_chart:
                 charts += 1
+                try:                                          # the figures a native chart draws are figures of the deck too
+                    plotted += [float(v) for plot in sh.chart.plots for s in plot.series for v in s.values if v is not None]
+                except Exception:
+                    pass
             if sh.shape_type == 13:
                 pictures += 1
             if sh.has_text_frame:
@@ -162,7 +167,9 @@ def deck_facts(path: Path) -> dict:
             if sh.left is not None and (sh.left < -Emu(9525) or sh.top < -Emu(9525) or sh.left + sh.width > w + Emu(9525)
                                         or sh.top + sh.height > h + Emu(9525)):
                 outside += 1
+    starts = per_slide + [len(texts)]
     return {"slides": len(prs.slides), "charts": charts, "pictures": pictures, "text": "\n".join(texts),
+            "slide_texts": ["\n".join(texts[a:b]) for a, b in zip(starts, starts[1:])], "plotted": plotted,
             "shapes_outside": outside}
 
 

@@ -90,7 +90,9 @@ The first version meant to be installed rather than checked out.
 - A Power BI capture says in its last line, too, whether the layout check was clean.
 
 ### Not yet
-- Nothing has been run on a Mac, and the sandbox has not been run on Docker Engine for Linux.
+- No turn with a real model has run on a Mac or on Linux, and the sandbox has not run on a Mac: both systems are
+  tested by GitHub's machines (the tests, the installed package, and on Linux the sandbox on Docker Engine with a
+  stand-in model), which have no GPU and, on the Mac, no Docker.
 - Two cloud providers were tested with real accounts (OpenAI: GPT-6 Luna; Anthropic: Claude Haiku 5.5, Sonnet 5.5
   and Opus 5.5); the others against a stand-in.
 - The effort setting is not sent to Claude's adaptive-thinking models (the harness cannot write it yet).

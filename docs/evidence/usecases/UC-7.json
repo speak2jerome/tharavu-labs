@@ -56515,8 +56515,8 @@
   },
   {
    "name": "the deck carries a correct default rate",
-   "ok": false,
-   "detail": ""
+   "ok": true,
+   "detail": "of the loans disbursed in H1 2026 (5 regions right), and the deck says so"
   },
   {
    "name": "built with the deck builder",
@@ -56530,8 +56530,8 @@
   },
   {
    "name": "the deck has an executive summary",
-   "ok": false,
-   "detail": ""
+   "ok": true,
+   "detail": "one of the first three slides covers fee income, UPI and loan defaults"
   }
  ]
 }

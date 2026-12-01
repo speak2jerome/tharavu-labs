@@ -60,7 +60,12 @@ Pushing the tag starts [`.github/workflows/release.yml`](../.github/workflows/re
 5. **github**: a release with that version's changelog section and the three files.
 
 Nothing is published unless every earlier step passed. To rehearse without publishing, run the workflow by hand
-(Actions → Release → Run workflow): it builds and verifies and stops there.
+(Actions → Release → Run workflow): it builds and verifies, runs npm's publish command as a dry run, and stops there.
+
+**If one of the two publish jobs fails** (PyPI is out, npm is not, or the other way round): fix the cause and
+re-run only the failed job from the run's page (*Re-run failed jobs*). The files are the ones already built and
+verified. A version that is out on either index is never used again for different contents; if the files themselves
+are wrong, release the next patch version.
 
 ## Set up once (the repository's owner)
 

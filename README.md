@@ -296,8 +296,11 @@ Where Power BI Desktop is not available the analyst is told so, reads reports fr
 dashboards as workbooks, documents or decks; nothing pretends to be a Power BI report. Without any office program
 the `.docx`, `.pptx` and `.xlsx` files are still written, and the answer says what was not made.
 
-What has been run where: everything on Windows; the test suite from the installed package in a Linux container;
-nothing yet on a Mac, and not the sandbox on Docker Engine for Linux (see *Known gaps*).
+What has been run where: everything on Windows, by hand and by the tests. On Linux and macOS, by GitHub's machines
+on every push: the tests on both; on Linux the whole suite with Docker Engine, a real harness in the real sandbox
+against a stand-in for the model; and on each of the three systems the package installed by itself, started,
+its Studio fetched, a vault kept with that system's own key store, stopped, and started at sign-in the way that
+system does it. Nobody has yet used it on a Mac or a Linux desktop with a real model (see *Known gaps*).
 
 ## Adding a data source
 
@@ -568,15 +571,20 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
   attempts and two changes to the platform before its figures were right. When a measure matters, write its
   definition down once (a note on the table under **Data**, or "remember that …"); the analyst then uses it in
   every chat. Read the *Read as* line and the note under an answer.
-- **macOS is untested, and Linux is tested without the sandbox.** The code paths are there and the test suite
-  passes from the installed package in a Linux container, but nobody has run a turn on a Mac or on Docker Engine
-  for Linux yet. Expect rough edges; `tharavu doctor` is the place to start.
-- **One cloud provider was tested with a real account: OpenAI (GPT-6 Luna)**, end to end: an analysis with a chart,
-  a picture, the limit of one request, the provider's budget, and back to the local model. The others (Anthropic,
-  Gemini, Bedrock, Foundry, Vertex, DeepSeek, Kimi …) were tested against a stand-in: the key handling, pricing and
-  limits are the same code, but whether each provider's endpoint accepts exactly what is sent is not proven. Give
-  a new provider a small budget and run one chat before relying on it. What a chat cost is worked out here from
-  the tokens the provider reports and the prices you entered; the provider's own usage page is the authority.
+- **macOS and Linux are tested by machines, not yet by a person.** Every push runs the tests on both and the
+  installed package's start, vault and start-at-sign-in on both; on Linux also the whole suite in the real sandbox
+  on Docker Engine with a stand-in for the model (the first runs found and fixed eight defects there). What no
+  hosted machine has: a GPU model, so no turn with a real model has run on either; Docker on a Mac, so the sandbox
+  has not run there at all; a desktop session, LibreOffice, or a keyring that asks for a password. Expect rough
+  edges; `tharavu doctor` is the place to start.
+- **Two cloud providers were tested with real accounts**, end to end (an analysis with a chart, a picture, a
+  workbook, a long report, a deck, the limit of one request, the provider's budget, and back to the local model):
+  **OpenAI** (GPT-6 Luna) and **Anthropic** (Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5). The others (Gemini,
+  Bedrock, Foundry, Vertex, DeepSeek, Kimi …) were tested against a stand-in: the key handling, pricing and limits
+  are the same code, but whether each provider's endpoint accepts exactly what is sent is not proven; the two real
+  ones each refused something no stand-in had. Give a new provider a small budget and run one chat before relying
+  on it. What a chat cost is worked out here from the tokens the provider reports and the prices you entered; the
+  provider's own usage page is the authority. The effort setting is not passed to Claude's current models.
 - **A table that lists the same thing twice can double a total.** The data map now warns when a key repeats ("keep
   one row per key before anything joins to it"), and both models tested then chose the latest row. Which row is
   the right one is still a judgement: write it down once as a dataset under **Metrics**.
