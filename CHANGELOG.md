@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.4.0 — unreleased
+## 0.4.0 — 2026-12-01
 
 The first version meant to be installed rather than checked out.
 
