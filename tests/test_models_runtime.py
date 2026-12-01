@@ -365,6 +365,24 @@ def test_the_cost_limit_of_one_request_winds_the_turn_down(cloud):
         config.save_settings({"turn_max_cost_usd": 0})
 
 
+def test_the_reason_is_shown_even_when_the_turn_ends_within_the_second(cloud, monkeypatch):
+    """CI on Linux, 2026-12-01: the limit was reached, the analyst was told and wrapped up at once, and the turn was
+    over before the once-a-second look at what the brakes had to say. The user saw a turn stop and not why."""
+    rt = cloud["rt"]
+    monkeypatch.setattr(rt, "_watch", lambda turn: None)          # as on a machine where the turn ends between two looks
+    config.save_settings({"turn_max_cost_usd": 0.0005})
+    try:
+        sid = store().create("A costly loop, over quickly")["id"]
+        evs, _ = run_turn(rt, sid, "LOOP: keep checking the status")
+        end = end_of(evs)
+        assert end["status"] == "done", end
+        said = [e["text"] for e in evs if e["type"] == "notice"]
+        assert any("cost limit" in t and "wrap up" in t for t in said), said
+        assert [e["type"] for e in evs].index("notice") < [e["type"] for e in evs].index("turn_end")
+    finally:
+        config.save_settings({"turn_max_cost_usd": 0})
+
+
 def test_the_days_limit_stops_the_next_turn_before_it_starts(cloud):
     rt, provider = cloud["rt"], cloud["provider"]
     spent = models.spent_today()

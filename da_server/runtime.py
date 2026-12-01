@@ -780,6 +780,11 @@ class Runtime:
                         time.sleep(0.15)
                 code = turn.proc.returncode
                 time.sleep(0.6)                                   # let the tailer drain the last transcript lines
+                # What the brakes told the user in the turn's last second. They are read once a second while the
+                # harness runs; a turn that ended sooner after a limit was reached (the analyst wrapped up at once)
+                # stopped without its reason ever being shown (found on a fast Linux machine, CI, 2026-12-01).
+                for level, text in turn.watch.take_notices():
+                    turn.emit("notice", turn=turn.number, level=level, text=text)
                 # The provider would not take back the model's earlier reasoning (thinking.py): set those notes aside
                 # in the harness's history and send the message once more. What was said and done is all still there.
                 from . import thinking

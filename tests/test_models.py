@@ -193,7 +193,8 @@ def test_a_cloud_model_with_its_settings(provider):
 def test_describe_hands_the_key_to_the_gateway_for_the_proxy_only(provider):
     """What the runtime gets to start the proxy with: the address, the format, the prices, the budgets, the key."""
     p = models.add_cloud("mock-large", provider=provider["id"], name="Mock Described", pricing={"input": 3.0, "output": 15.0})
-    d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    # asked the way the gateway asks: on macOS and Linux the key is kept in the vault and handed over with the question
+    d = models._ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
     assert d["kind"] == "cloud" and d["key"] == KEY and d["api_style"] == "openai-chat" and d["model_name"] == "mock-large"
     assert d["upstream"].startswith("http://host.docker.internal:18183")
     assert d["prices"]["output"] == 15.0 and d["profile"]["provider"]["budget_usd"] == 2.5

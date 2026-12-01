@@ -198,8 +198,17 @@ def find_document(name: str, cids: list[str]) -> dict | None:
     if not name or not cids:
         return None
     docs = [d for c in cids for d in documents(c)]
-    key = name.lower().replace("\\", "/").rsplit("/", 1)[-1]
-    for test in (lambda d: d["id"] == name, lambda d: d["name"].lower() == key, lambda d: (d["path"] or "").lower().endswith(name.lower()),
+    asked = name.lower().replace("\\", "/").lstrip("./")
+    key = asked.rsplit("/", 1)[-1]
+
+    def by_path(d: dict) -> bool:
+        # The path as given, or its last folders and name (uploads/brief.md, brief.md): whole names only. A file kept
+        # in the library is stored under its id (d_3f…9b.md), and "ends with" matched the last letters of that:
+        # asking for b.md returned whichever document's id happened to end in b (one time in sixteen; CI, 2026-12-01).
+        p = (d["path"] or "").lower().replace("\\", "/")
+        return bool(asked) and (p == asked or p.endswith("/" + asked))
+
+    for test in (lambda d: d["id"] == name, lambda d: d["name"].lower() == key, by_path,
                  lambda d: Path(d["name"]).stem.lower() == key, lambda d: key in d["name"].lower()):
         hit = [d for d in docs if test(d)]
         if len(hit) == 1:

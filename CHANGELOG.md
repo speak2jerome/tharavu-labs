@@ -83,6 +83,11 @@ The first version meant to be installed rather than checked out.
   computer without Docker).
 - The npm package's only command is `tharavu-labs`. It also installed a `tharavu`, which is the Python program's
   name: installed globally, the launcher found itself under that name and started itself without end.
+- **Why a turn was told to stop is always shown.** When a limit was reached and the analyst wrapped up within a
+  second, the turn ended without the notice that says which limit.
+- **Reading a document by name no longer returns another one.** About one time in sixteen, `da kb read b.md` gave
+  a different document (the name was compared with the end of the file name the library stores it under).
+- A Power BI capture says in its last line, too, whether the layout check was clean.
 
 ### Not yet
 - Nothing has been run on a Mac, and the sandbox has not been run on Docker Engine for Linux.

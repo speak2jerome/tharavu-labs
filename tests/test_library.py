@@ -214,6 +214,30 @@ def test_a_chat_searches_only_the_collections_chosen_for_it(kb, tmp_path, da):
     assert not da("kb search", {"question": "x", "where": "No such thing"})["ok"]
 
 
+def test_a_document_is_not_found_by_the_last_letters_of_another_ones_file(kb, tmp_path, da, monkeypatch):
+    """CI, 2026-12-01, one run in sixteen: `da kb read b.md` returned a.md. A file kept in the library is stored
+    under its id, the id ended in "b", and the name asked for was compared with the end of that stored name."""
+    c = kb("Rates only")
+    with monkeypatch.context() as m:
+        m.setattr(library.secrets, "token_hex", lambda n=5: "0123456789ab"[: 2 * n - 1] + "b")
+        doc = library.add(c["id"], write(tmp_path, "a.md", "# Rates\n\nThe base lending rate is 7.5 percent per year. " * 3))
+    assert doc["id"].endswith("b") and library.documents(c["id"])[0]["path"].endswith("b.md")
+    assert library.find_document("b.md", [c["id"]]) is None and not da("kb read", {"document": "b.md"})["ok"]
+    assert library.find_document("a.md", [c["id"]])["id"] == doc["id"] and library.find_document("a", [c["id"]])["id"] == doc["id"]
+    assert library.find_document(doc["id"], [c["id"]])["id"] == doc["id"]
+    # an attached file is still found by where it is: its path in the workspace, whole names only
+    w = workspaces.create("Path match")
+    try:
+        up = uploads.attach(w["id"], "handbook.md", io.BytesIO(("# Handbook\n\n" + "Leave is 24 days a year. " * 400).encode()))
+        cid = library.uploads_collection(w["id"], create=False)
+        assert up["mode"] == "indexed" and library.find_document(up["path"], [cid])["name"] == "handbook.md"
+        assert library.find_document("handbook.md", [cid]) and library.find_document("book.md", [cid])["name"] == "handbook.md", "a part of the name still finds it"
+        assert library.find_document("./" + up["path"], [cid])["name"] == "handbook.md" and library.find_document("nothing-like-it.md", [cid]) is None
+    finally:
+        library.delete_collection(library.uploads_collection(w["id"], create=False))
+        workspaces.delete(w["id"])
+
+
 def test_a_collection_made_with_one_embedder_is_never_searched_with_another(kb, tmp_path):
     c = kb("Mixed")
     library.add(c["id"], write(tmp_path, "a.md", "# A\n\nRevenue recognition follows the delivery of the service. " * 4))
