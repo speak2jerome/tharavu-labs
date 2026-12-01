@@ -43,6 +43,8 @@ the case itself created; the permissions are taken back afterwards.
 | PyPI's record | `tharavu-labs` 0.4.0, Python 3.12 or later: `tharavu_labs-0.4.0-py3-none-any.whl` (763,197 bytes) and `tharavu_labs-0.4.0.tar.gz` (943,738 bytes) |
 | Installed from PyPI (`--index-url https://pypi.org/simple`, no cache) into an empty Python 3.12 environment on this PC | `tharavu version` says 0.4.0; `da_server` is imported from site-packages; the Studio's pages are inside (`da_server/_assets/studio/index.html`). Not started here, because this PC's Studio holds the same port; the verify jobs started this wheel on three systems |
 | npm: the package made by `npm stage publish` | created with `0.0.0-stage`; the trusted publisher saved ("Pending validation", to be used by 2026-12-03 14:19 UTC); both removed by the rejection of the staged copy (D-064). `npm stage publish` again: `403 … cannot be republished until 24 hours have passed` |
+| CI for the release commit (run 46673433900) | failed in one step only: Ubuntu's mirror dropped a file while gnome-keyring was installed (exit 100); every test passed. The README's CI badge turned red |
+| CI for `c7f99a3` (run 46680127534), the keyring step retrying and without recommended packages | **all eleven jobs passed**; on Linux the vault's key was kept by the Secret Service, 17 of 17 steps; the badge (`?branch=main&event=push`) reads "CI - passing"; the npm badge is out of the README until npm |
 
 ### T-058 · 2026-12-01 11:41–12:05 · Everything again on the final code (R-014) — PASS: 664 passed on this PC, none failed
 
