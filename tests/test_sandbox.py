@@ -16,7 +16,7 @@ os.environ.setdefault("LOCALDA_PREFIX", "localda-test")
 import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
-from conftest import need  # noqa: E402
+from conftest import bind_host, need  # noqa: E402
 from da_server import config, llmdyno_bridge, sandbox  # noqa: E402
 from da_server.agent_api import create_app  # noqa: E402
 
@@ -32,7 +32,7 @@ def box(sources):
     if not sandbox.image_exists(IMAGE):
         pytest.skip(f"image {IMAGE} is not built (docker/agent/Dockerfile)")
     assert sandbox.PREFIX == "localda-test", "refusing to run against the live runtime's containers"
-    server = uvicorn.Server(uvicorn.Config(create_app(), host="127.0.0.1", port=API_PORT, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(create_app(), host=bind_host(), port=API_PORT, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     for _ in range(50):

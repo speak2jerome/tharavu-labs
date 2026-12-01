@@ -19,6 +19,7 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
 import mock_llm  # noqa: E402
+from conftest import bind_host  # noqa: E402
 from da_server import config, sandbox  # noqa: E402
 from da_server.agent_api import create_app  # noqa: E402
 from da_server.runtime import Runtime  # noqa: E402
@@ -30,7 +31,7 @@ PROFILE = os.environ.get("LOCALDA_TEST_PROFILE", "DA Qwen3.8-27B Q2_K_XL 64k")
 
 
 def serve(app, port):
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=bind_host(), port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     for _ in range(60):
         try:
@@ -47,6 +48,10 @@ def rt():
         pytest.skip("Docker is not running")
     assert sandbox.PREFIX == "localda-test"
     assert config.AGENT_PORT == 18791, "tests must not use the live agent API port"
+    from da_server import models
+    if not models.available()[0] or not models.profile(PROFILE):
+        pytest.skip(f"these turns run a local model's launch settings from LLMDyno: there is no model '{PROFILE}' set up on this computer "
+                    "(LOCALDA_TEST_PROFILE names another)")
     llm = mock_llm.create_app()
     servers = [serve(llm, 18181)]
     try:

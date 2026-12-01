@@ -39,6 +39,13 @@ The first version meant to be installed rather than checked out.
   variable (never typed, never printed).
 - **Clients**: `tharavu_labs.client.Studio` (Python) and the npm package `tharavu-labs` (a typed client, and
   `npx tharavu-labs` to start it).
+- **A provider can be sent headers that are not keys** (Anthropic's workspace id for a key that works across
+  workspaces, an API version): the provider's form, `tharavu provider header`.
+- **A logo**, in the Studio's own colours, in the Studio, the package pages and a social card
+  ([docs/brand](docs/brand/README.md)).
+- **Versions and releases by one script** (`scripts/release.py`), a CI that tests on Linux, Windows and macOS and
+  in the real sandbox on Docker Engine, and a release workflow that publishes only what was installed and tested
+  on all three ([docs/releasing.md](docs/releasing.md)).
 
 ### Changed
 - The Studio's pages are built into the Python package (`da_server/_assets/studio`).
@@ -54,11 +61,25 @@ The first version meant to be installed rather than checked out.
 - **A failed check now shows what is wrong.** `da document check` (and a deck's or workbook's problems) said
   "2 things to fix" and the sandbox printed only that line.
 - Removing a provider removes its models with it, and their conversations return to the default model.
+- **Claude's current models work.** They refuse the old way of asking for reasoning (a token budget): they are now
+  left to think adaptively. They also refuse a conversation whose instructions changed after they reasoned about it:
+  a conversation on such a model keeps the instructions it began with and is told what changed with the next
+  message, and if a history is refused all the same the Studio recovers by itself.
+- **A turn the provider refuses ends as an error in the provider's words**, not as an empty answer.
+- **A new installation starts.** With no model chosen yet the server crashed three seconds after starting (a quote
+  in the wrong place in the line it prints).
+- **"Check" beside a model file on Hugging Face no longer blanks the Studio**, and a part of the page that fails
+  to draw now says so and offers to try again, with everything else still there.
+- Setting up a model file right after downloading it works (it said "which model?").
+- `tharavu start` starts this installation directly when the system's start-at-sign-in entry belongs to another one.
+- The demo databases (`docker/testdbs`) start again with Docker after the computer restarts.
 - Amounts under ten cents are shown with the places they need ($0.002, not $0.00).
 
 ### Not yet
 - Nothing has been run on a Mac, and the sandbox has not been run on Docker Engine for Linux.
-- One cloud provider was tested with a real account (OpenAI, GPT-6 Luna); the others against a stand-in.
+- Two cloud providers were tested with real accounts (OpenAI: GPT-6 Luna; Anthropic: Claude Haiku 5.5, Sonnet 5.5
+  and Opus 5.5); the others against a stand-in.
+- The effort setting is not sent to Claude's adaptive-thinking models (the harness cannot write it yet).
 
 ## 0.3.0 and earlier
 

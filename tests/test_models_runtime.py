@@ -25,6 +25,7 @@ import httpx  # noqa: E402
 import uvicorn  # noqa: E402
 
 import mock_llm  # noqa: E402
+from conftest import bind_host  # noqa: E402
 from da_server import config, llm, llmdyno_bridge, models, redact, sandbox  # noqa: E402
 from da_server import runtime as runtime_mod  # noqa: E402
 from da_server.agent_api import create_app  # noqa: E402
@@ -38,7 +39,7 @@ PORT = 18182
 
 
 def serve(app, port, path="/health"):
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=bind_host(), port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     for _ in range(60):
         try:

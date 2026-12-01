@@ -148,7 +148,33 @@ def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transc
         time.sleep(0.25)
 
 
-def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, cpus: int = 12,
+def docker_capacity() -> tuple[int, float]:
+    """(CPUs, memory in GB) that Docker has to give: the machine's on Docker Engine, the virtual machine's on Docker
+    Desktop. (0, 0.0) when it cannot be asked."""
+    r = sh(["docker", "info", "--format", "{{.NCPU}} {{.MemTotal}}"], timeout=30)
+    try:
+        ncpu, mem = r.stdout.split()[:2]
+        return int(ncpu), int(mem) / 1024 ** 3
+    except (ValueError, IndexError):
+        return 0, 0.0
+
+
+def limits(memory_gb: float | None = None, cpus: float | None = None) -> tuple[str, str]:
+    """What the agent container may use: the settings `sandbox_memory_gb` and `sandbox_cpus` (16 and 12 unless set),
+    never more than Docker has. Docker Engine refuses a container that asks for more CPUs than there are (found on
+    a four-core machine: "range of CPUs is from 0.01 to 4.00"), and memory it does not have is no limit at all."""
+    s = config.settings()
+    want_mem = float(memory_gb or s.get("sandbox_memory_gb") or 16)
+    want_cpu = float(cpus or s.get("sandbox_cpus") or 12)
+    have_cpu, have_mem = docker_capacity()
+    if have_cpu:
+        want_cpu = min(want_cpu, have_cpu)
+    if have_mem:
+        want_mem = min(want_mem, max(1.0, have_mem * 0.9))
+    return f"{int(want_mem * 1024)}m", f"{want_cpu:g}"
+
+
+def start_agent(image: str, extra_env: dict | None = None, memory_gb: float | None = None, cpus: float | None = None,
                 workspace: Path | None = None) -> None:
     """Start the long-lived agent container on one workspace. A turn is a `docker exec` into it; a chat in another
     workspace gets the container started again on that one (runtime._mount), so the agent only ever sees the
@@ -159,8 +185,9 @@ def start_agent(image: str, extra_env: dict | None = None, memory_gb: int = 16, 
     config.SANDBOX_SHARE.mkdir(parents=True, exist_ok=True)
     workspace = Path(workspace or config.DEFAULT_WORKSPACE)
     env = {"DA_URL": f"http://{EDGE}:{PROXY_PORT}", "DA_TOKEN": config.agent_token(), "TZ": hostos.timezone(), **(extra_env or {})}
-    args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", f"{memory_gb}g",
-            "--cpus", str(cpus), "--pids-limit", "4096", "--label", "org.localda.role=agent",
+    memory, cpu = limits(memory_gb, cpus)
+    args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", memory,
+            "--cpus", cpu, "--pids-limit", "4096", "--label", "org.localda.role=agent",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
             "-v", f"{host_path(config.CLIENT_DIR)}:/opt/da:ro",

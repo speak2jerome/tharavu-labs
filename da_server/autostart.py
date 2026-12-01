@@ -212,11 +212,16 @@ def installed() -> bool:
 
 
 def install(start: bool = True) -> tuple[bool, str]:
+    # "Stopped on purpose" is cleared first: launchd and systemd start the keeper the moment the entry is installed, and
+    # a keeper that still finds the flag ends at once, successfully, so nothing would start it again.
+    was_off = OFF.exists()
+    OFF.unlink(missing_ok=True)
     done, text = _win_install() if hostos.IS_WIN else _mac_install() if hostos.IS_MAC else _linux_install()
-    if done:
-        OFF.unlink(missing_ok=True)
-        if start:
-            trigger()
+    if done and start:
+        trigger()
+    if not done and was_off:
+        OFF.parent.mkdir(parents=True, exist_ok=True)
+        OFF.write_text("stopped (start at sign-in could not be installed)\n", encoding="utf-8")
     return done, text
 
 

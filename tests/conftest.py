@@ -29,6 +29,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 for f in (ROOT / "workspace" / "data").glob("*"):
     if f.is_file():
         shutil.copy(f, TMP / "workspace" / "data" / f.name)
+if not (TMP / "workspace" / "data" / "branch_master.csv").exists() and (ROOT / "testdata" / "load_sources.py").exists():
+    # A fresh checkout (CI, a contributor's first run): workspace/ is not in the repository. The demo files are written
+    # by the same seeded generator that made the ones the expected values were computed from, so they are the same files.
+    sys.path.insert(0, str(ROOT / "testdata"))
+    import load_sources  # noqa: E402
+    import meridian  # noqa: E402
+
+    load_sources.WORKSPACE_DATA = TMP / "workspace" / "data"
+    load_sources.write_files(meridian.generate())
 
 from da_server import config  # noqa: E402
 
@@ -36,6 +45,14 @@ config.ensure_dirs()
 config.save_settings({"powerbi_modeling_eula_accepted": True,         # the user accepted it for this project (Q-1)
                       "embedding": "hash",                            # no model download in the tests (test_library has its own)
                       "office": "none"})                              # no Word, Excel or LibreOffice started, except by tests marked `office`
+
+def bind_host() -> str:
+    """Where a test's stand-in server listens so that the sandbox can reach it: the loopback with Docker Desktop (it
+    forwards host.docker.internal there); every interface with Docker Engine on Linux, where a container reaches this
+    computer through the bridge and this process reaches it through the loopback."""
+    from da_server import hostos
+    return "127.0.0.1" if hostos.sandbox_host() == "127.0.0.1" else "0.0.0.0"
+
 
 CONNECTION_NAMES = {"sqlserver": "erp", "postgres": "crm", "mysql": "lending", "oracle": "fin",
                     "cassandra": "telemetry", "mongodb": "digital"}

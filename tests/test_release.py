@@ -54,6 +54,8 @@ def repo(tmp_path, monkeypatch):
             "": {"name": d, "version": "0.4.0"}, "node_modules/left-pad": {"version": "0.4.0"}}}, indent=2) + "\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\nNewest first.\n\n## 0.4.0 — unreleased\n\n### New\n- everything\n\n## 0.3.0 — 2026-11-01\n\n- before\n",
                                            encoding="utf-8")
+    for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.com")):
+        monkeypatch.setenv(k, v)                           # a machine with no git identity (CI) can still commit here
     monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "INIT", tmp_path / "da_server" / "__init__.py")
     monkeypatch.setattr(release, "CHANGELOG", tmp_path / "CHANGELOG.md")

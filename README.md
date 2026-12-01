@@ -232,12 +232,25 @@ tharavu model add OpenAI gpt-6-luna --name "GPT-6 Luna" --ctx 200000 --max-outpu
 tharavu provider                                 # every provider: key stored or not, spent, budget
 tharavu provider budget OpenAI --budget 10       # requests are refused once this much has been spent
 tharavu provider key OpenAI --key-env OPENAI_API_KEY   # replace the key
+tharavu provider header Anthropic --header anthropic-workspace-id=wrkspc_…   # a header that is not a secret (see below)
 tharavu model                                    # every model, its provider and prices
 ```
 
 The key file is read once and the key goes into the encrypted store; the file is yours to delete afterwards. A model
 with no price is not counted and no limit applies to it, so give one (per million tokens) when you add a model the
 catalogue does not know.
+
+**Claude (Anthropic).** Tested with Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5. Three things to know:
+
+- *A key that works across workspaces* is refused by Anthropic unless each request names the workspace. Use a key made
+  inside a workspace, or give the provider the header `anthropic-workspace-id` (the provider's form in the Studio, or
+  `tharavu provider header`). Extra headers are for what is not a secret; a key is refused there.
+- *These models decide how much to think by themselves* (adaptive thinking). The effort setting of a model is not sent
+  to them yet: the agent harness in use cannot write it. They run at their own default effort.
+- *They sign their reasoning and want the conversation back unchanged.* The analyst's standing instructions therefore
+  stay as they were when a conversation began, and what changes later (a definition you edit, something remembered, a
+  new source) is passed on with your next message; the Studio says so when it happens. If Anthropic refuses a
+  conversation's history all the same, the Studio sets the model's private notes aside and sends your message again.
 
 ## Extensions
 
@@ -458,7 +471,10 @@ Desktop, PowerPoint) skip themselves. The Power BI tests open and close Power BI
 run are in [ledger/TESTS.md](ledger/TESTS.md).
 
 `tests/test_models_runtime.py` runs a real harness in the real sandbox against a stand-in for a cloud provider,
-and looks for the provider's key everywhere it must not be. The suite also runs from the installed wheel in a
+and looks for the provider's key everywhere it must not be. `tests/test_fresh_start.py` starts a new installation
+from nothing. `python scripts/smoke.py` does the same with the installed `tharavu` command on whatever computer
+it is run on (version, doctor, start, the Studio's pages and API, stop; `--autostart` and `--keyring` for the
+system's own start-at-sign-in and key store). The suite also runs from the installed wheel in a
 Linux container (ledger T-046). The npm package has its own tests: `npm --prefix js test`.
 
 That suite uses a scripted stand-in for the model. What the real model does is tested by end-to-end
@@ -481,6 +497,15 @@ up yourself and never touch a key; name it with `THARAVU_CLOUD_MODEL` (default "
 ```powershell
 $env:THARAVU_CLOUD_MODEL = "GPT-6 Luna"; .venv\Scripts\python.exe scripts\run_usecases.py UC-26 UC-27
 ```
+
+## Versions, releases and CI
+
+One version number covers the Python package, the npm package and the Studio; `python scripts/release.py` keeps
+it the same everywhere (`show`, `check`, `bump patch|minor|major|rc`, `tag --push`). A release is a tag
+`v<version>` on `main`: pushing it builds everything, installs the wheel on Linux, Windows and macOS, runs the
+tests from the installed package, and only then publishes to PyPI and npm and makes a GitHub release.
+Every push runs the tests on the three systems and, on Linux, the whole suite with Docker Engine and LLMDyno.
+The rules and the one-time set-up: [docs/releasing.md](docs/releasing.md).
 
 ## Troubleshooting
 

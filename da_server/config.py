@@ -139,6 +139,8 @@ DEFAULT_SETTINGS = {
     # --- the semantic layer (D-045)
     "semantic_map_max": 60,             # definitions named in the standing instructions; the rest are found with da sem find
     # --- cloud models: limits on spend and on tokens (D-050). 0 = no limit
+    "sandbox_memory_gb": 16,            # what the analyst's container may use, never more than Docker has
+    "sandbox_cpus": 12,
     "turn_max_cost_usd": 2.0,           # one request may cost this much before the analyst is told to wrap up
     "daily_max_cost_usd": 20.0,         # everything on cloud models in one day; the proxy refuses requests beyond it
     "turn_max_tokens": 0,               # output tokens of one request (any model)

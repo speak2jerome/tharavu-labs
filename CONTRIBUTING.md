@@ -55,3 +55,9 @@ travels comes with a test that looks for the secret where it must not be.
 - Keep commits focused; say what changed and why in the message.
 
 By contributing you agree that your contribution is licensed under the MIT licence of this project.
+
+## Versions and releases
+
+The version is written by `python scripts/release.py` and by nothing else; CI fails when the places it is written
+disagree. A change a user would notice gets a line in `CHANGELOG.md` under the unreleased section, in the same pull
+request. How a release is made, and what CI runs: [docs/releasing.md](docs/releasing.md).

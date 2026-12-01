@@ -473,8 +473,14 @@ model at a provider (`cloud`). **A provider's API key is accepted by these route
 ### `GET /api/models/machine` → `{"cpu", "threads", "ram_gb", "gpus": [{"name", "vram_gb"}]}`
 
 **Providers**
-### `POST /api/models/providers` — body `{"vendor": "anthropic", "api_key", "name"?, "budget_usd"?}`, or `{"preset": "azure", "values": {"resource": "contoso"}, "api_key", …}`, or `{"vendor": "custom", "base_url", "api_style", "api_key"?, …}` → the provider.
-### `PUT /api/models/providers/{id}` — any of `name`, `budget_usd`, `base_url`, `api_style`; `api_key` replaces the key (`""` removes it) → the provider.
+### `POST /api/models/providers` — body `{"vendor": "anthropic", "api_key", "name"?, "budget_usd"?, "headers"?}`, or `{"preset": "azure", "values": {"resource": "contoso"}, "api_key", …}`, or `{"vendor": "custom", "base_url", "api_style", "api_key"?, …}` → the provider.
+### `PUT /api/models/providers/{id}` — any of `name`, `budget_usd`, `base_url`, `api_style`; `api_key` replaces the key (`""` removes it); `headers` replaces the extra headers (`{}` removes them) → the provider.
+
+`headers` are sent with every request to the provider besides its key, for what is **not a secret**: Anthropic's
+`anthropic-workspace-id` for a key that works across an organisation's workspaces, an API version, an organisation
+id. They are kept in the clear and shown in the Studio, so a key is refused here (400): `authorization`, `x-api-key`,
+`api-key`, `cookie`, any name ending in `-key` / `-token` / `-secret`, and any value shaped like a key. At most eight.
+A provider in `GET /api/models` carries them as `"headers": {…}`.
 ### `DELETE /api/models/providers/{id}` → `{"ok", "models_removed": 2}`: the provider, its key and its models go; chats that ran on one of them return to the default model. Refused (400) while one of its models is the default.
 ### `POST /api/models/providers/{id}/test` → `{"ok", "error", "latency_ms", "models": […]}` · `POST /api/models/providers/{id}/reset-spend`
 ### `GET /api/models/price?vendor=openai&model=gpt-4o` → `{"match": {"input", "output", "cached", "context", "name"} | null}` (per million tokens, from a public catalogue)
@@ -492,5 +498,7 @@ or `{"kind": "local", "model_id" | ("repo", "quant") | "path", "name"?, "params"
 ### `GET /api/models/hub/search?q=qwen` → `[{"repo", "downloads", "likes", "updated", "gated"}]` · `GET /api/models/hub/recommended` → `[{"repo", "family", "kind", "why", "downloaded"}]`
 ### `GET /api/models/hub/repo?repo=unsloth/Qwen3.8-27B-GGUF` → `{"repo", "variants": [{"id", "quant", "size_bytes", "mmproj", "fits_hint"}]}`
 ### `POST /api/models/hub/estimate` — body `{"repo", "quant", "params"?}` → as `check`, before anything is downloaded.
+
+The answer has the shape of `profiles/check` (`verdict`, `memory`, `gpu`, `headroom_mib`, `warnings`), with `contexts` (the need at several context sizes), `meta` (the file's own facts: `arch`, `size_label`, `n_layer`, `ctx_train`, `total_bytes`) and `params` (the settings assumed) beside it.
 ### `POST /api/models/hub/download` — body `{"repo", "quant"}` → `{"ok", "key"}` — in the background; resumes when interrupted.
 ### `GET /api/models/files` → `{"models": […], "downloads": […]}` (poll it for progress) · `DELETE /api/models/files/{id}[?files=true]`

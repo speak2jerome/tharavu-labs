@@ -1,5 +1,5 @@
 # Test data sources for Tharavu Labs. Local fixtures only: the credentials below are throwaway test values.
-# Every port is published on 127.0.0.1 only.
+# Every port is published on 127.0.0.1 only. The containers start again with Docker (restart: unless-stopped).
 #
 #   docker compose -f docker/testdbs/docker-compose.yml up -d
 #   .venv\Scripts\python.exe testdata\load_sources.py
@@ -8,6 +8,7 @@ name: localda-testdbs
 services:
   mysql:
     image: mysql:8.4
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       MYSQL_ROOT_PASSWORD: "LocalDA-root-1"
       MYSQL_DATABASE: lending
@@ -22,6 +23,7 @@ services:
 
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       POSTGRES_PASSWORD: "LocalDA-root-1"
       POSTGRES_DB: crm
@@ -36,6 +38,7 @@ services:
 
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: "LocalDA-root-1"
@@ -52,6 +55,7 @@ services:
 
   oracle:
     image: gvenzl/oracle-free:23-slim
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       ORACLE_PASSWORD: "LocalDA_root_1"
     ports: ["127.0.0.1:15211:1521"]
@@ -65,6 +69,7 @@ services:
 
   cassandra:
     image: cassandra:5
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       MAX_HEAP_SIZE: 1G
       HEAP_NEWSIZE: 256M
@@ -80,6 +85,7 @@ services:
 
   mongodb:
     image: mongo:7
+    restart: unless-stopped      # they come back with Docker after a restart of the computer
     environment:
       MONGO_INITDB_ROOT_USERNAME: root
       MONGO_INITDB_ROOT_PASSWORD: "LocalDA-root-1"

@@ -87,6 +87,37 @@ def studio_answers(label: str) -> None:
         step(f"GET {path}", code == 200, f"HTTP {code}")
 
 
+def why_not() -> None:
+    """The system was asked to start it and nothing answers: print what it says about the job, and the keeper's own logs."""
+    print("      --- why it did not come up", flush=True)
+    if platform.system() == "Darwin":
+        cmds = [["launchctl", "print", f"gui/{os.getuid()}/com.tharavu.labs"], ["launchctl", "list", "com.tharavu.labs"]]
+    elif platform.system() == "Windows":
+        cmds = [["schtasks", "/query", "/tn", "Tharavu Labs", "/fo", "list", "/v"]]
+    else:
+        cmds = [["systemctl", "--user", "status", "tharavu-labs.service", "--no-pager"], ["journalctl", "--user", "-u", "tharavu-labs.service", "-n", "30", "--no-pager"]]
+    for cmd in cmds:
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            keep = [ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip()][:45]
+            print("      $ " + " ".join(cmd) + f"  (exit {r.returncode})\n" + "\n".join("        " + ln[:200] for ln in keep), flush=True)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            print(f"      $ {' '.join(cmd)}: {e}", flush=True)
+    r = tharavu("where")
+    for folder in {os.environ.get("THARAVU_HOME", ""), os.path.join(os.path.expanduser("~"), "TharavuLabs")}:
+        logs = os.path.join(folder, "state", "logs")
+        if not folder or not os.path.isdir(logs):
+            print(f"      (no logs in {logs})", flush=True)
+            continue
+        for name in sorted(os.listdir(logs)):
+            try:
+                with open(os.path.join(logs, name), encoding="utf-8", errors="replace") as f:
+                    tail = f.read().splitlines()[-25:]
+            except OSError:
+                continue
+            print(f"      --- {os.path.join(logs, name)}\n" + "\n".join("        " + ln[:200] for ln in tail), flush=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--autostart", action="store_true")
@@ -124,6 +155,8 @@ def main() -> int:
         ok = step("start at sign-in: installed the way this system does it", r.returncode == 0, (r.stdout or r.stderr).strip().replace("\n", " · ")[:200])
         if ok:
             studio_answers("started by the system")
+            if not results[-1][1] or not any(n.startswith("started by the system") and good for n, good, _ in results):
+                why_not()
             r = tharavu("autostart", "status")
             step("tharavu autostart status", r.returncode == 0, (r.stdout or r.stderr).strip().replace("\n", " · ")[:200])
         tharavu("stop")
