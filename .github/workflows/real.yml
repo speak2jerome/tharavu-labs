@@ -58,7 +58,7 @@ jobs:
           uv tool install llmdyno
           llmdyno setup --harnesses pi --no-quality --llama-cpp cpu
       - name: The model files, kept between runs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/share/llmdyno/models
           key: model-${{ env.MODEL_REPO }}-${{ env.MODEL_QUANT }}
@@ -109,10 +109,12 @@ jobs:
           mkdir -p "$HOME/.docker/cli-plugins" "$HOME/tmp"
           ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" "$HOME/.docker/cli-plugins/docker-buildx"
           docker buildx version
-          if ! colima start --cpu 3 --memory 8 --disk 40 --vm-type vz --mount-type virtiofs --mount "$HOME:w"; then
+          # Half the machine (4 cores, 14 GB) for the VM: with 3 cores and 8 GB the runner itself starved and lost
+          # its connection to GitHub after 46 minutes (second run)
+          if ! colima start --cpu 2 --memory 6 --disk 40 --vm-type vz --mount-type virtiofs --mount "$HOME:w"; then
             echo "::warning::Colima with Apple's virtualization did not start; trying QEMU"
             colima delete -f || true
-            colima start --cpu 3 --memory 8 --disk 40 --vm-type qemu --mount "$HOME:w"
+            colima start --cpu 2 --memory 6 --disk 40 --vm-type qemu --mount "$HOME:w"
           fi
           docker version --format 'client {{.Client.Version}} · server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})'
           docker info --format '{{.OperatingSystem}} · {{.Driver}} · {{.NCPU}} CPUs · {{.MemTotal}} bytes'

@@ -308,3 +308,51 @@ def ws_notes():
     p.write_text("Our fiscal year starts in April.\n", encoding="utf-8")
     yield
     p.unlink()
+
+
+def test_a_model_still_reading_a_long_request_is_not_a_stall(monkeypatch):
+    """CI on a four-core machine without a GPU, 2026-12-01: the turn's first request took more than five minutes to
+    be read, nothing was streamed back meanwhile, and the stall rule stopped a turn whose model was working. The
+    runtime now asks the local model server whether it is busy; a model that has really stopped still is a stall."""
+    import threading
+
+    from da_server import runtime as rtm
+    rt = rtm.Runtime.__new__(rtm.Runtime)
+    rt.desc = {"kind": "local", "server": {"port": 18999}}
+    monkeypatch.setattr(rt, "llama_host", lambda: "127.0.0.1", raising=False)
+    for k in ("THARAVU_LLM_UPSTREAM", "LOCALDA_LLM_UPSTREAM"):
+        monkeypatch.delenv(k, raising=False)
+    busy = {"now": True}
+
+    class Slots:
+        status_code = 200
+
+        def json(self):
+            return [{"id": 0, "is_processing": busy["now"]}]
+    monkeypatch.setattr(rtm.httpx, "get", lambda url, timeout=3: Slots())
+    monkeypatch.setattr(rtm.sandbox, "processes", lambda: [])
+
+    class FakeTurn:
+        number, stop_reason, _busy_asked = 1, None, 0.0
+
+        def __init__(self):
+            self.watch = Watch({"stall_seconds": 300})
+            self.stop_requested = threading.Event()
+            self.events = []
+
+        def emit(self, typ, **f):
+            self.events.append((typ, f))
+
+    t = FakeTurn()
+    t.watch.last_activity -= 400                      # more than five minutes without a token
+    rt._watch(t)
+    assert not t.stop_requested.is_set(), t.events
+
+    busy["now"] = False                               # the server is idle and nothing comes: that is a stall
+    t._busy_asked = 0.0
+    t.watch.last_activity -= 400
+    rt._watch(t)
+    assert t.stop_requested.is_set() and "nothing happened for 300 seconds" in (t.stop_reason or "")
+
+    rt.desc = {"kind": "cloud"}                       # a cloud model is not asked: there is no server of ours to ask
+    assert rt._model_busy() is False

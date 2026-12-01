@@ -71,6 +71,7 @@ class Turn:
         self.watch = Watch(config.settings(), config.SANDBOX_HOME / sid / ".turn" / "pid")
         self.stop_reason: str | None = None
         self.answered = 0                               # responses of the analyst's own conversation that came back
+        self._busy_asked = 0.0                          # when the model server was last asked whether it is working
         self.model_error: str | None = None             # what the model's server said to the last one it refused
 
     def emit(self, type_: str, **fields) -> None:
@@ -856,9 +857,28 @@ class Runtime:
             turn.watch.resize(s["size"], s["confidence"])
             turn.emit("sized", turn=turn.number, size=s["size"], confidence=s["confidence"], by=s["by"])
 
+    def _model_busy(self) -> bool:
+        """Is the local model server working on a request right now? On a computer without a GPU reading a turn's
+        first request can take minutes with nothing streamed back (5 minutes for 3,800 tokens on a 4-core machine,
+        found by the CPU run in CI, 2026-12-01), and the stall rule took that for a model that had stopped answering."""
+        d = self.desc or {}
+        if d.get("kind") != "local" or config.env("LLM_UPSTREAM"):
+            return False
+        try:
+            r = httpx.get(f"http://{self.llama_host()}:{d['server']['port']}/slots", timeout=3)
+            slots = r.json() if r.status_code == 200 else []
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            return False
+        return any(isinstance(s, dict) and (s.get("is_processing") or s.get("state") == 1) for s in slots)
+
     def _watch(self, turn: Turn) -> None:
         """One tick of the turn's brakes: pass on what the watchdog decided."""
         w = turn.watch
+        now = time.time()
+        if now - turn._busy_asked >= 10:                 # a model still reading or writing is not a stall
+            turn._busy_asked = now
+            if self._model_busy():
+                w.activity()
         try:
             reason = w.tick(sandbox.processes)
         except Exception as e:                                # the brakes must never be what breaks a turn
