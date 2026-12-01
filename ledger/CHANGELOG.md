@@ -21,6 +21,12 @@ Newest first. Covers files in the project and changes made to the machine.
 ### Files
 - `CHANGELOG.md`: 0.4.0 dated 2026-12-01.
 - `docs/releasing.md`: how to make an npm package ready for a trusted publisher without a token, and what not to do.
+- `README.md`: the npm badge is commented out until 0.4.0 is on npm (it said "package not found"); the CI badge
+  follows pushes to `main` only (`?branch=main&event=push`), so a pull request's run never colours it.
+- `.github/workflows/ci.yml`: the Linux keyring step retries each download and installs gnome-keyring without what
+  it merely recommends (172 packages instead of 227, counted in an Ubuntu 26.04 container). The run for the release
+  commit failed there and nowhere else: Ubuntu's mirror dropped one file (`Failed to fetch … libgtk-4-bin`, exit
+  100), which turned the README's CI badge red.
 
 ## 2026-12-01 — fifth round (R-014): tested where it had not been, a second provider, packages, versions, CI/CD, a logo
 

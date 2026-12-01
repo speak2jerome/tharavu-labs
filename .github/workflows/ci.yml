@@ -209,8 +209,11 @@ jobs:
         env:
           THARAVU_SMOKE_EXPECT: keyring
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq gnome-keyring
+          # Ubuntu's mirror sometimes drops a download (2026-12-01: "Failed to fetch … libgtk-4-bin", exit 100, every
+          # test green). Retry each file, and leave out what the keyring merely recommends: 172 packages, not 227.
+          apt="-o Acquire::Retries=5 -o Acquire::http::Timeout=60 -o Acquire::https::Timeout=60"
+          sudo apt-get $apt update -qq
+          sudo apt-get $apt install -y -qq --no-install-recommends gnome-keyring
           dbus-run-session -- bash -c 'echo smoke-login | gnome-keyring-daemon --unlock --components=secrets > /dev/null && python scripts/smoke.py --keyring'
       - name: It starts at sign-in the way this system does it (a scheduled task, a launchd agent, a systemd user unit)
         run: python scripts/smoke.py --autostart
