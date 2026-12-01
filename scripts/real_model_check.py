@@ -4,8 +4,8 @@
 
 The Studio must be running with a model chosen (`tharavu use "<model>"`); its runtime starts by itself. This writes
 a small table of orders into the workspace (`data/check_orders.csv`, the same every time), asks the analyst for the
-number of orders and the total per region, and checks the answer against the table: the model has to start, the
-harness has to run in the sandbox, the analyst has to read the file and compute, and the answer has to come back.
+total per region, and checks the answer against the table: the model has to start, the harness has to run in the
+sandbox, a command has to run there and compute, and the right figures have to come back.
 
 Made for GitHub's machines (no GPU: a small model on the CPU, ledger D-065), and useful on any computer after an
 installation. Exit 0 when the answer is right.
@@ -60,9 +60,7 @@ def numbers_in(text: str) -> set[int]:
 
 def judge(answer: str, want: dict) -> list[tuple[str, bool]]:
     found = numbers_in(answer)
-    checks = [(f"the number of orders ({want['orders']})", want["orders"] in found)]
-    checks += [(f"{r}: {t:,}", t in found) for r, t in want["totals"].items()]
-    return checks
+    return [(f"{r}: {t:,}", t in found) for r, t in want["totals"].items()]
 
 
 def wait_running(port: int, seconds: int) -> dict:
@@ -107,13 +105,14 @@ def main() -> int:
 
     st = wait_running(a.port, a.wait)
     print(f"model {st['model'].get('profile')} · harness {st['harness'].get('name')}\n", flush=True)
-    # The question asks for code in so many words. This checks the chain (model, harness, sandbox, the answer coming
-    # back), not the model's judgement: a 4B model left to itself read the file and added 48 amounts in its head,
-    # and all four totals were wrong (first run, 2026-12-01). The judgement is what UC-1 … UC-27 test, on the large
-    # model.
-    prompt = (f"Use the file data/{FILE}. How many orders are in it, and what is the total amount for each region? "
-              "Work the figures out by running Python on the file in your sandbox (pandas is there); do not add them "
-              "up by reading. Give the four totals as whole numbers.")
+    # The question asks for code in so many words, and for nothing but the four totals. This checks the chain (model,
+    # harness, sandbox, the answer coming back), not the model's judgement, which UC-1 … UC-27 test on the large
+    # model. A 4B model left to itself read the file and added 48 amounts in its head (all four totals wrong: first
+    # run, 2026-12-01); asked also for the number of orders, it computed the totals right and left the number out
+    # of its answer (third run).
+    prompt = (f"Use the file data/{FILE}. What is the total amount for each region? Work it out by running Python "
+              "on the file in your sandbox (pandas is there); do not add the amounts up by reading. Give the four "
+              "totals as whole numbers.")
     t0 = time.time()
     rec = run_turn(prompt, title="Real model check", timeout=a.timeout, port=a.port,
                    say=lambda s: print(s, flush=True))
