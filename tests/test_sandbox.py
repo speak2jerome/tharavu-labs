@@ -1,7 +1,7 @@
 """The sandbox, tested from the inside: what can code running in the agent's container actually reach?
 
 Starts the real pieces under a test prefix (network, edge proxy, agent container) with the agent API served from
-this process, then runs probes inside the container. Needs Docker and the `localda-agent:pi` image.
+this process, then runs probes inside the container. Needs Docker and the `tharavu-agent:pi` image.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-os.environ.setdefault("LOCALDA_PREFIX", "localda-test")
+os.environ.setdefault("THARAVU_PREFIX", "tharavu-test")
 
 import httpx  # noqa: E402
 import uvicorn  # noqa: E402
@@ -22,7 +22,7 @@ from da_server.agent_api import create_app  # noqa: E402
 
 pytestmark = pytest.mark.sandbox
 API_PORT = 18791
-IMAGE = "localda-agent:pi-1.4.0"
+IMAGE = "tharavu-agent:pi-1.4.0"
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def box(sources):
         pytest.skip("Docker is not running")
     if not sandbox.image_exists(IMAGE):
         pytest.skip(f"image {IMAGE} is not built (docker/agent/Dockerfile)")
-    assert sandbox.PREFIX == "localda-test", "refusing to run against the live runtime's containers"
+    assert sandbox.PREFIX == "tharavu-test", "refusing to run against the live runtime's containers"
     server = uvicorn.Server(uvicorn.Config(create_app(), host=bind_host(), port=API_PORT, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
@@ -159,7 +159,7 @@ def test_no_route_to_the_host_or_its_databases(box, port, what):
 
 
 def test_database_containers_are_not_reachable_by_name(box):
-    for name, port in (("localda-testdbs-postgres-1", 5432), ("postgres", 5432), ("sqlserver", 1433), ("mongodb", 27017)):
+    for name, port in (("tharavu-testdbs-postgres-1", 5432), ("postgres", 5432), ("sqlserver", 1433), ("mongodb", 27017)):
         assert "CONNECTED" not in connect(box, name, port)
 
 

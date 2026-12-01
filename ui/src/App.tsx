@@ -24,14 +24,14 @@ type Action = { type: "reset" } | { type: "events"; events: StreamEvent[] };
 const transcriptReducer = (s: TranscriptState, a: Action): TranscriptState => (a.type === "reset" ? emptyTranscript : a.events.reduce(reduce, s));
 
 function useTheme(): [string, () => void] {
-  const [theme, setTheme] = useState(() => localStorage.getItem("localda.theme") ?? "system");
+  const [theme, setTheme] = useState(() => localStorage.getItem("tharavu.theme") ?? "system");
   useEffect(() => {
     const apply = () => {
       const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
       document.documentElement.classList.toggle("dark", dark);
     };
     apply();
-    localStorage.setItem("localda.theme", theme);
+    localStorage.setItem("tharavu.theme", theme);
     const mq = matchMedia("(prefers-color-scheme: dark)");
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
@@ -271,7 +271,7 @@ export default function App() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [dialog, setDialog] = useState<"new" | "workspaces" | null>(null);
-  const [current, setCurrent] = useState<string | null>(() => localStorage.getItem("localda.session"));
+  const [current, setCurrent] = useState<string | null>(() => localStorage.getItem("tharavu.session"));
   const [transcript, dispatch] = useReducer(transcriptReducer, emptyTranscript);
   const [stream, setStream] = useState<StreamState | null>(null);
   const [draft, setDraft] = useState("");
@@ -282,12 +282,12 @@ export default function App() {
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [detail, setDetail] = useState<DetailMode>({ open: false, version: 0 });
-  const [leftW, setLeftW] = usePanelWidth("localda.left", LEFT.initial, LEFT.min, LEFT.max);
+  const [leftW, setLeftW] = usePanelWidth("tharavu.left", LEFT.initial, LEFT.min, LEFT.max);
   const [vw, setVw] = useState(() => window.innerWidth);
   useEffect(() => { const on = () => setVw(window.innerWidth); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
   const narrow = useNarrow();      // a phone, or a very narrow window: one column, panels lie over the chat
   const rightMax = Math.max(RIGHT.min, Math.min(RIGHT.max, Math.round(vw * 0.6)));
-  const [rightW, setRightW] = usePanelWidth("localda.right", RIGHT.initial, RIGHT.min, rightMax);
+  const [rightW, setRightW] = usePanelWidth("tharavu.right", RIGHT.initial, RIGHT.min, rightMax);
   const pending = useRef<StreamEvent[]>([]);
   const frame = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -296,7 +296,7 @@ export default function App() {
   useEffect(() => { loadSessions(); const id = setInterval(loadSessions, 6000); return () => clearInterval(id); }, [loadSessions]);
   const loadWorkspaces = useCallback(() => { api.workspaces().then(setWorkspaces, () => undefined); }, []);
   useEffect(loadWorkspaces, [loadWorkspaces]);
-  useEffect(() => { if (current) localStorage.setItem("localda.session", current); }, [current]);
+  useEffect(() => { if (current) localStorage.setItem("tharavu.session", current); }, [current]);
   useEffect(() => {
     if (current && sessions.length && !sessions.some((s) => s.id === current)) setCurrent(sessions[0]?.id ?? null);
     if (!current && sessions.length) setCurrent(sessions[0]!.id);

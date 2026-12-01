@@ -33,7 +33,7 @@ from da_server.runtime import Runtime  # noqa: E402
 from da_server.sessions import store  # noqa: E402
 
 pytestmark = pytest.mark.sandbox
-HARNESS = os.environ.get("LOCALDA_TEST_HARNESS", "pi")
+HARNESS = os.environ.get("THARAVU_TEST_HARNESS", "pi")
 KEY = "sk-test-tharavu-runtime-7c1e90ab44d2"
 PORT = 18182
 
@@ -57,8 +57,8 @@ def cloud(tmp_path_factory):
     ok_, why = models.available()
     if not ok_:
         pytest.skip(why)
-    assert sandbox.PREFIX == "localda-test" and config.MODEL_PORT == 18792
-    scripted = os.environ.pop("LOCALDA_LLM_UPSTREAM", None)       # other modules script the local model; here the proxy talks to a "provider"
+    assert sandbox.PREFIX == "tharavu-test" and config.MODEL_PORT == 18792
+    scripted = os.environ.pop("THARAVU_LLM_UPSTREAM", None)       # other modules script the local model; here the proxy talks to a "provider"
     old_data, old_rt, old_settings = config.LLMDYNO_DATA, runtime_mod._runtime, config.settings()
     config.LLMDYNO_DATA = tmp_path_factory.mktemp("llmdyno")
     llmdyno_bridge._paths = None
@@ -105,7 +105,7 @@ def cloud(tmp_path_factory):
     config.save_settings({k: old_settings.get(k) for k in ("profile", "harness", "turn_max_cost_usd", "daily_max_cost_usd", "turn_max_tokens",
                                                            "size_requests")})
     if scripted is not None:
-        os.environ["LOCALDA_LLM_UPSTREAM"] = scripted
+        os.environ["THARAVU_LLM_UPSTREAM"] = scripted
 
 
 def run_turn(rt, sid, text, timeout=240):

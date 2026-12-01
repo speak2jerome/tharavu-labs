@@ -317,3 +317,43 @@ def test_a_docker_that_is_not_there_is_not_waited_for(monkeypatch):
 
     monkeypatch.setattr(hostos.subprocess, "run", starts)
     assert hostos.start_docker({"PATH": "/usr/bin"}) is True and slept, "it waited, and Docker came up"
+
+
+# ---------------------------------------------------------------------------------------------- the old name
+def test_the_old_environment_names_are_still_read(monkeypatch):
+    """Before 0.5 the settings were LOCALDA_*; an older installation's scheduled task and scripts still set them."""
+    for k in ("THARAVU_SOMETHING", "LOCALDA_SOMETHING"):
+        monkeypatch.delenv(k, raising=False)
+    assert config.env("SOMETHING", "default") == "default"
+    monkeypatch.setenv("LOCALDA_SOMETHING", "old")
+    assert config.env("SOMETHING", "default") == "old"
+    monkeypatch.setenv("THARAVU_SOMETHING", "new")
+    assert config.env("SOMETHING", "default") == "new", "the new name wins when both are set"
+    assert sandbox.PREFIX == "tharavu-test" and sandbox.LEGACY_PREFIX == "localda-test"
+
+
+def test_only_the_old_containers_of_this_platform_are_removed(monkeypatch):
+    """An installation from before 0.5 left localda-agent, -llm, -edge and localda-internal behind; the proxy holds
+    the model's port. They are removed before the runtime starts, and nothing else is: a container of somebody
+    else's that happens to have one of those names, but not this platform's label, stays."""
+    ran = []
+    labels = {"localda-test-agent": "agent", "localda-test-llm": "proxy", "localda-test-edge": ""}
+
+    def fake(args, timeout=120, **kw):
+        ran.append(args)
+        if args[:2] == ["docker", "inspect"]:
+            name = args[-1]
+            if name in labels:
+                return subprocess.CompletedProcess(args, 0, labels[name] + "\n", "")
+            return subprocess.CompletedProcess(args, 1, "", "no such object")
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(sandbox, "sh", fake)
+    gone = sandbox.remove_legacy()
+    assert gone == ["localda-test-agent", "localda-test-llm", "localda-test-internal"]
+    removed = [a[-1] for a in ran if a[:3] == ["docker", "rm", "-f"]]
+    assert removed == ["localda-test-agent", "localda-test-llm"], "the unlabelled one is not ours and stays"
+    assert not any("tharavu" in " ".join(a) for a in ran), "the current containers are not touched"
+
+    monkeypatch.setattr(sandbox, "LEGACY_PREFIX", None)          # a prefix of someone's own choosing has no past
+    ran.clear()
+    assert sandbox.remove_legacy() == [] and ran == []

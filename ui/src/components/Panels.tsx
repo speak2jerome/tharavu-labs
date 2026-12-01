@@ -343,8 +343,8 @@ export function ConnectionsPanel() {
 // ------------------------------------------------------------------------------------------------ Data (cache)
 /** Two views of the data: what the analyst knows about the sources, and what it has pulled into the local cache. */
 export function DataPanel({ refreshKey }: { refreshKey: number }) {
-  const [view, setView] = useState<"known" | "cache">(() => (localStorage.getItem("localda.data") === "cache" ? "cache" : "known"));
-  useEffect(() => { localStorage.setItem("localda.data", view); }, [view]);
+  const [view, setView] = useState<"known" | "cache">(() => (localStorage.getItem("tharavu.data") === "cache" ? "cache" : "known"));
+  useEffect(() => { localStorage.setItem("tharavu.data", view); }, [view]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center border-b border-line px-3">

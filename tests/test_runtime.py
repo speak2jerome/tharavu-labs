@@ -12,8 +12,8 @@ import time
 
 import pytest
 
-os.environ.setdefault("LOCALDA_PREFIX", "localda-test")
-os.environ["LOCALDA_LLM_UPSTREAM"] = "http://host.docker.internal:18181"
+os.environ.setdefault("THARAVU_PREFIX", "tharavu-test")
+os.environ["THARAVU_LLM_UPSTREAM"] = "http://host.docker.internal:18181"
 
 import httpx  # noqa: E402
 import uvicorn  # noqa: E402
@@ -26,8 +26,8 @@ from da_server.runtime import Runtime  # noqa: E402
 from da_server.sessions import store  # noqa: E402
 
 pytestmark = pytest.mark.sandbox
-HARNESS = os.environ.get("LOCALDA_TEST_HARNESS", "pi")
-PROFILE = os.environ.get("LOCALDA_TEST_PROFILE", "DA Qwen3.8-27B Q2_K_XL 64k")
+HARNESS = os.environ.get("THARAVU_TEST_HARNESS", "pi")
+PROFILE = os.environ.get("THARAVU_TEST_PROFILE", "DA Qwen3.8-27B Q2_K_XL 64k")
 
 
 def serve(app, port):
@@ -46,12 +46,12 @@ def serve(app, port):
 def rt():
     if not sandbox.docker_version():
         pytest.skip("Docker is not running")
-    assert sandbox.PREFIX == "localda-test"
+    assert sandbox.PREFIX == "tharavu-test"
     assert config.AGENT_PORT == 18791, "tests must not use the live agent API port"
     from da_server import models
     if not models.available()[0] or not models.profile(PROFILE):
         pytest.skip(f"these turns run a local model's launch settings from LLMDyno: there is no model '{PROFILE}' set up on this computer "
-                    "(LOCALDA_TEST_PROFILE names another)")
+                    "(THARAVU_TEST_PROFILE names another)")
     llm = mock_llm.create_app()
     servers = [serve(llm, 18181)]
     try:

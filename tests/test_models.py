@@ -194,13 +194,13 @@ def test_describe_hands_the_key_to_the_gateway_for_the_proxy_only(provider):
     """What the runtime gets to start the proxy with: the address, the format, the prices, the budgets, the key."""
     p = models.add_cloud("mock-large", provider=provider["id"], name="Mock Described", pricing={"input": 3.0, "output": 15.0})
     # asked the way the gateway asks: on macOS and Linux the key is kept in the vault and handed over with the question
-    d = models._ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    d = models._ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})
     assert d["kind"] == "cloud" and d["key"] == KEY and d["api_style"] == "openai-chat" and d["model_name"] == "mock-large"
     assert d["upstream"].startswith("http://host.docker.internal:18183")
     assert d["prices"]["output"] == 15.0 and d["profile"]["provider"]["budget_usd"] == 2.5
     # nothing the sandbox gets (the harness's files, environment and command lines) contains it
     assert KEY not in json.dumps(d["harness"])
-    assert "localda-test-llm:8081" in json.dumps(d["harness"])
+    assert "tharavu-test-llm:8081" in json.dumps(d["harness"])
     models.delete_profile(p["id"])
 
 
@@ -236,7 +236,7 @@ def test_a_local_model_is_set_up_checked_and_tuned(dyno):
         models.update_profile(p["id"], "local", params={"reasoning_effort": "high"})
 
     try:
-        d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+        d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})
     except llmdyno_bridge.LLMDynoError as e:
         # the scratch folder of the tests has no llama.cpp in it: what matters is that this is said plainly
         assert "llama.cpp is not installed" in str(e)
@@ -419,15 +419,15 @@ def test_where_llmdyno_would_write_a_key_in_the_clear_it_is_kept_in_the_vault(dy
     t = models.test_provider(p["id"])
     assert t["ok"] and anthropic_mock.state.list_keys[-1] == kept, t
     prof = models.add_cloud("mock-large", provider=p["id"], name="On a vaulted key", pricing={"input": 1.0, "output": 2.0})
-    d = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    d = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})
     assert d["key"] == kept and kept not in json.dumps(d["harness"]) and not in_llmdyno(kept)
     assert models.provider_keys()[name] == kept
 
     # replaced, then removed
     assert models.set_key(p["id"], replaced)["has_key"] and vault().kept(name) == replaced and not in_llmdyno(replaced)
-    assert models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})["key"] == replaced
+    assert models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})["key"] == replaced
     assert not models.set_key(p["id"], None)["has_key"] and not vault().keeps(name)
-    gone = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})
+    gone = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})
     assert not gone["key"], "an address of one's own may need no key: it is described without one, not with the old one"
 
     # a provider made on the way of adding a model: its key goes the same way
@@ -475,7 +475,7 @@ def test_a_provider_can_be_sent_headers_that_are_not_keys(client, provider, anth
 
     # what the runtime is given to start the proxy with
     p = models.add_cloud("mock-large", provider=provider["id"], name="Mock With Header", pricing={"input": 1.0, "output": 2.0})
-    d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm",
+    d = llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm",
                                         "provider_headers": models.all_headers()})
     assert d["extra_headers"] == ws and KEY not in json.dumps(d["extra_headers"])
     models.delete_profile(p["id"])
@@ -574,7 +574,7 @@ def test_a_claude_model_that_only_thinks_adaptively_is_not_sent_a_budget(dyno, a
                            params={"reasoning_effort": "high"})
     old = models.add_cloud("claude-sonnet-4-6", provider=prov["id"], name="Sonnet that takes a budget", pricing={"input": 3.0, "output": 15.0},
                            params={"reasoning_effort": "high"})
-    ask = lambda p: llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "localda-test-llm"})   # noqa: E731
+    ask = lambda p: llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})   # noqa: E731
     d_new, d_old = ask(new), ask(old)
     assert d_new["profile"]["thinking"] == "adaptive" and "--thinking" not in d_new["harness"]["command_first"], d_new["harness"]["command_first"]
     assert '"reasoning": false' in json.dumps(d_new["harness"]["files"]).replace('\\"', '"'), "the harness is told the model takes no reasoning level"

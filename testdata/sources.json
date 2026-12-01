@@ -12,7 +12,7 @@
     },
     "admin": {
       "user": "root",
-      "password": "LocalDA-root-1"
+      "password": "Tharavu-root-1"
     },
     "objects": {
       "lending.loans": 5000
@@ -32,7 +32,7 @@
     },
     "admin": {
       "user": "system",
-      "password": "LocalDA_root_1"
+      "password": "Tharavu_root_1"
     },
     "objects": {
       "FIN.FEE_TARGETS": 90,
@@ -55,7 +55,7 @@
     },
     "admin": {
       "user": "root",
-      "password": "LocalDA-root-1"
+      "password": "Tharavu-root-1"
     },
     "objects": {
       "digital.app_events": 60000
@@ -89,7 +89,7 @@
     },
     "admin": {
       "user": "sa",
-      "password": "LocalDA-root-1"
+      "password": "Tharavu-root-1"
     },
     "objects": {
       "core.transactions": 300276,
@@ -111,7 +111,7 @@
     },
     "admin": {
       "user": "postgres",
-      "password": "LocalDA-root-1"
+      "password": "Tharavu-root-1"
     },
     "objects": {
       "crm.customers": 5000,

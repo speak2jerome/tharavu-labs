@@ -213,7 +213,7 @@ class MongoDB(Connector):
             driver("pymongo", "MongoDB")
             from pymongo import MongoClient
             common = dict(serverSelectionTimeoutMS=8000, connectTimeoutMS=8000,
-                          socketTimeoutMS=int(self.p("timeout_s")) * 1000, appname="LocalDA")
+                          socketTimeoutMS=int(self.p("timeout_s")) * 1000, appname="Tharavu Labs")
             if self.s("uri"):
                 self._client = MongoClient(self.s("uri"), **common)
             else:

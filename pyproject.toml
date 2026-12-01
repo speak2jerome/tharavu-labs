@@ -124,7 +124,7 @@ addopts = "-p no:cacheprovider -q"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "sources: needs the Docker test databases (docker/testdbs)",
-    "sandbox: needs Docker and the localda-agent image",
+    "sandbox: needs Docker and the tharavu-agent image",
     "powerbi: needs Power BI Desktop",
     "office: needs Microsoft Office or LibreOffice",
     "model: needs the local model and the agent runtime",

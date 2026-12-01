@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run every analysis skill once in the sandbox against the demo data (docker exec localda-agent bash /workspace/…).
+# Run every analysis skill once in the sandbox against the demo data (docker exec tharavu-agent bash /workspace/…).
 # Used to check the skills end to end; the expected findings are noted beside each call.
 set -u
 cd /workspace

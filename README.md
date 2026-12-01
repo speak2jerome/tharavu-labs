@@ -58,7 +58,7 @@ Database drivers that do not install on every system are extras: `pip install "t
 
 Installed this way, everything you own lives in `~/TharavuLabs` (or the folder `THARAVU_HOME` names): workspaces,
 the vault, chat history, plugins. `tharavu where` prints the folders. Run from a checkout of this repository
-instead, everything stays in the checkout (see *Rebuilding the environment*).
+instead, everything stays in the checkout (see *A checkout of this repository*).
 
 ## Start and stop
 
@@ -309,7 +309,7 @@ system does it. Nobody has yet used it on a Mac or a Linux desktop with a real m
 **Sources → Add**. Pick the type, fill in the form, **Test**, **Save**. Supported: PostgreSQL, MySQL,
 SQL Server, Oracle, Cassandra, MongoDB, REST APIs (PostgREST and similar), SQLite files, and folders of files;
 plugins add more (*Extensions*).
-Files you drop into `workspace\data` (CSV, Excel, JSON, Parquet, PDF, Word, text) need no connection.
+Files you drop into `workspace/data` (CSV, Excel, JSON, Parquet, PDF, Word, text) need no connection.
 
 What happens to the credentials:
 
@@ -317,7 +317,7 @@ What happens to the credentials:
   user account (DPAPI on Windows, the Keychain on macOS, the keyring on Linux). They are written to `state/vault`
   and are never shown again, not even to you; to change one, type a new value.
 - The agent only ever gets the connection's *name* and type. Queries run on the host; the sandbox has no route to
-  your databases and no access to `state\`.
+  your databases and no access to `state/`.
 - Whatever comes back from a source (results, error messages) is scrubbed of stored secret values before the
   agent sees it.
 - Connections are read-only: anything that is not a single read statement is refused before it reaches the
@@ -329,7 +329,7 @@ The analyst can work with a report you already have, in three ways. Each asks yo
 
 - **A report open in Power BI Desktop.** Say so; it attaches to the window and reads pages, visuals, the model and
   the data. It cannot save or change that report.
-- **A `.pbix` file** in `workspace\pbi`. It opens it to read. If you want changes, it saves a copy as a project in
+- **A `.pbix` file** in `workspace/pbi`. It opens it to read. If you want changes, it saves a copy as a project in
   the workspace and works on the copy; your file is not touched.
 - **A `.pbip` project.** It can read and edit it. Because a project can carry queries and scripts that run with
   your rights, you are shown what it contains and asked; if those change, you are asked again.
@@ -354,7 +354,7 @@ Notes you add to a table ("status R means reversed") are read by the analyst whe
 ## Schedules and e-mail
 
 **Schedules → New**: a name, the request, a time and the days. Each run is a chat of its own (marked with a clock
-in the list); its files go to `workspace\outputs\scheduled\<name>\<date_time>\`. You can also ask in a chat; the
+in the list); its files go to `workspace/outputs/scheduled/<name>/<date_time>/`. You can also ask in a chat; the
 analyst then proposes a schedule and you approve it.
 
 To have results e-mailed, add a connection of type **E-mail (SMTP)** under **Sources**: the mail server, the
@@ -369,7 +369,7 @@ running*, above). A run missed by less than six hours is made up at the next sta
 The analyst can search the web and read public pages, for documentation and reference. The sandbox itself still
 has no internet access: the request is made by the gateway, which refuses private addresses, refuses anything
 that names one of your connections, hosts or logins, limits the number of requests per turn, and logs each one
-to `state\logs\web.jsonl`. A page is never loaded whole: the analyst gets the passages that match its question.
+to `state/logs/web.jsonl`. A page is never loaded whole: the analyst gets the passages that match its question.
 **Settings → The web** switches lookups off or limits them to sites you list.
 
 ## From your phone or another computer
@@ -381,7 +381,7 @@ Tharavu Labs answers on this computer only and has no login of its own. If you u
 2. **Settings → From your phone or another computer → Through Tailscale, for my account only.**
 3. Once, on this PC:
 
-```powershell
+```sh
 tailscale serve --bg --http=8790 http://127.0.0.1:8790
 ```
 
@@ -393,7 +393,7 @@ Nothing is opened on your local network or to the internet: Tailscale forwards i
 in with. Someone else's device in your tailnet is refused. A device signed in as you *is* you, so lock your
 phone. To switch it off: set the setting to **Off**, and remove the forwarder:
 
-```powershell
+```sh
 tailscale serve --http=8790 off
 ```
 
@@ -432,48 +432,53 @@ ledger/             the project's records: requests, plan, decisions, changes, t
 All of it is under the home folder: the checkout when run from source, `~/TharavuLabs` when installed
 (`tharavu where`).
 
-The platform was called *Local DA* while it was built. That name survives in places you do not normally see: the
-project folder, the `localda-` prefix of its Docker containers, `LOCALDA_*` environment variables and the
-`C:\LocalDA` folder that holds the models.
+Until 0.5 a few internal names still used *Local DA*, the platform's working name. They are Tharavu's now
+(`THARAVU_*` environment variables, `tharavu-` containers). An older installation keeps working: its `LOCALDA_*`
+variables are still read when the new one is not set, and its `localda-` containers are removed when the runtime
+starts.
 
 ## Model and harness
 
 The model new chats run on is chosen under **Models** (or with `tharavu use "<model>"`); the agent harness is
 stored in `state/settings.json`. On the machine this was built on, both came from an LLMDyno benchmark plan (see
-[ledger/MODEL_SELECTION.md](ledger/MODEL_SELECTION.md)); to re-run that selection after benchmarking other models:
+[ledger/MODEL_SELECTION.md](ledger/MODEL_SELECTION.md)); to re-run that selection after benchmarking other models,
+in a checkout (*A checkout of this repository*):
 
-```powershell
-.venv\Scripts\python.exe scripts\select_runtime.py --dry
+```sh
+python scripts/select_runtime.py --dry
 ```
 
 Without `--dry` it saves the winner; `--profile <id> --harness <id>` sets one by hand. LLMDyno's own dashboard
 (`llmdyno serve`, <http://127.0.0.1:8777>) has the detailed results. LLMDyno's data, the models and llama.cpp are
-in `C:\LocalDA\llmdyno`.
+in LLMDyno's folder, which `tharavu where` shows: `%LOCALAPPDATA%\LLMDyno` on Windows,
+`~/Library/Application Support/LLMDyno` on macOS, `~/.local/share/llmdyno` on Linux, or the folder `LLMDYNO_DATA`
+names. (On the PC it was built on that is `C:\LocalDA\llmdyno`, from before it was a package; a folder there is
+used where it exists.)
 
 ## Demo data
 
 Six throwaway databases in Docker hold a synthetic bank ("Meridian Bank") spread across systems, with a known
 ground truth that the tests check against: `erp` (SQL Server), `crm` (PostgreSQL), `lending` (MySQL), `fin`
-(Oracle), `telemetry` (Cassandra), `digital` (MongoDB), plus files in `workspace\data`.
+(Oracle), `telemetry` (Cassandra), `digital` (MongoDB), plus files in `workspace/data`. In a checkout:
 
-```powershell
-docker compose -f docker\testdbs\docker-compose.yml up -d
-```
-
-```powershell
-.venv\Scripts\python.exe scripts\add_test_connections.py
+```sh
+docker compose -f docker/testdbs/docker-compose.yml up -d
+python testdata/load_sources.py           # fills them (a few minutes, once)
+python scripts/add_test_connections.py    # adds the six connections to the Studio
 ```
 
 `add_test_connections.py --remove` takes the six connections out again, and
-`docker compose -f docker\testdbs\docker-compose.yml down -v` deletes the databases.
+`docker compose -f docker/testdbs/docker-compose.yml down -v` deletes the databases.
 
 ## Tests
 
-```powershell
-.venv\Scripts\python.exe -m pytest tests -q
+In a checkout:
+
+```sh
+python -m pytest tests -q
 ```
 
-The suite uses its own state folder, workspace, ports and containers (prefix `localda-test`), so it can run while
+The suite uses its own state folder, workspace, ports and containers (prefix `tharavu-test`), so it can run while
 the Studio is in use. Tests that need something that is not available (the test databases, Docker, Power BI
 Desktop, PowerPoint) skip themselves. The Power BI tests open and close Power BI Desktop windows. Results of every
 run are in [ledger/TESTS.md](ledger/TESTS.md).
@@ -489,12 +494,12 @@ That suite uses a scripted stand-in for the model. What the real model does is t
 cases (UC-1 … UC-17, and UC-18 onward for the newer parts): chats written the way a person would ask, each judged against the known truth of the demo
 data. They need the Studio running with the runtime started, and take from one to twenty-five minutes each:
 
-```powershell
-.venv\Scripts\python.exe scripts\run_usecases.py UC-11 UC-14
+```sh
+python scripts/run_usecases.py UC-11 UC-14
 ```
 
 `run_usecases.py all` runs every case (several hours); `--rejudge UC-2` judges a saved run again without the model.
-The judged records are in `docs\evidence\usecases\`. Some cases open Power BI Desktop, and the ones about
+The judged records are in `docs/evidence/usecases/`. Some cases open Power BI Desktop, and the ones about
 permissions answer the analyst's requests with Allow, standing in for you, for reports and schedules the case
 itself created.
 
@@ -502,9 +507,11 @@ Two cases call a real cloud model and cost money (about a cent together on an in
 analysis, a chart, a picture, and back to the local model) and UC-27 (the limits). They use a model you have set
 up yourself and never touch a key; name it with `THARAVU_CLOUD_MODEL` (default "GPT-6 Luna"):
 
-```powershell
-$env:THARAVU_CLOUD_MODEL = "GPT-6 Luna"; .venv\Scripts\python.exe scripts\run_usecases.py UC-26 UC-27
+```sh
+THARAVU_CLOUD_MODEL="GPT-6 Luna" python scripts/run_usecases.py UC-26 UC-27
 ```
+
+(In PowerShell, set it first: `$env:THARAVU_CLOUD_MODEL = "GPT-6 Luna"`.)
 
 ## Versions, releases and CI
 
@@ -521,7 +528,7 @@ The rules and the one-time set-up: [docs/releasing.md](docs/releasing.md).
 |---|---|
 | Docker Desktop will not start ("…dockerInference… cannot be accessed") | `llmdyno repair-docker` (moves stale sockets aside, restarts Docker). |
 | "another model server is already running on port …" | An LLMDyno benchmark or another llama-server holds the GPU. Wait for it or stop it (`llmdyno panic` stops everything of LLMDyno's). |
-| Responses suddenly 5–20× slower | The GPU ran out of memory and Windows moved part of the model to shared memory. Close GPU-heavy programs (games, video editors, many browser tabs), then Stop runtime → Start. |
+| Responses suddenly 5–20× slower | The GPU ran out of memory and the system moved part of the model to shared memory (Windows does this silently). Close GPU-heavy programs (games, video editors, many browser tabs), then Stop runtime → Start. |
 | The agent says a table is too large to copy | Working as intended: it should pull a filtered or aggregated part (`da pull`). Tell it the period or the columns you need. |
 | Power BI asks about "Auto recovery" files when closing | The gateway answers "keep the files" itself. If you see the prompt, choose what you want; nothing is decided for you. |
 | A deck or document is built but there is no PDF | PDF export needs Microsoft Office or LibreOffice (`tharavu doctor` shows what was found). |
@@ -530,40 +537,39 @@ The rules and the one-time set-up: [docs/releasing.md](docs/releasing.md).
 | A local model is slow after changing its settings | **Models → the model → Will it fit**: if it spills into system memory, use fewer layers on the card or a smaller context. |
 | "the driver for SQL Server is not installed" | `pip install "tharavu-labs[mssql]"` (or `[cassandra]`), then restart. |
 | A source test fails | The message in **Sources** is the driver's own (with secrets removed). Check host, port and account from this PC. |
-| The Studio shows "runtime error" | The message says which step failed. Logs: `state\logs`. |
+| The Studio shows "runtime error" | The message says which step failed. Logs: `state/logs` (`tharavu where` shows where `state` is). |
 | A turn ended with "The turn is being stopped" | It hit a limit (time, steps, a loop, or nothing happening). The notice says which. Ask again more narrowly, or raise the limit in **Settings**. |
 | It says it needs your permission and stops | Allow it on the card in the chat or from **Permission needed** at the top, then tell it to go ahead. |
-| It cannot look at images | **System** shows whether the model can see. The vision part is a separate file: `.venv\Scripts\python.exe scripts\get_vision_projector.py`, then Stop runtime → Start. |
+| It cannot look at images | **System** shows whether the model can see. The vision part is a separate file: `tharavu vision` downloads it (`--check` says whether it is there), then Stop runtime → Start. |
 | A scheduled run shows as missed | Tharavu Labs was not running, or the analyst was busy for the whole window. **Run it now** in **Schedules**. |
 | The phone shows "404 page not found" | You opened the Tailscale IP. Open the name shown under **Settings → From your phone or another computer**. |
-| The Studio stopped answering | Look at `state\logs\keeper.log`. If it was started from a window or from another program, it ended with it: install the background task (*Keeping it running*). `scripts\autostart.py --status` shows whether the task is there and whether `stop.cmd` is keeping it stopped. |
+| The Studio stopped answering | Look at `state/logs/keeper.log`. If it was started from a window or from another program, it ended with it: install the background task (*Keeping it running*). `tharavu autostart status` shows whether it is there, and `tharavu status` whether `tharavu stop` is keeping it stopped. |
 | The phone cannot reach the address at all | Tailscale is off on the phone or on the PC (its tray icon), the PC is asleep, or Tharavu Labs is not running. "This API only answers on localhost" means the setting is Off. |
 | A scheduled e-mail was not sent | The run's line in **Schedules** shows the mail server's answer. Check the channel with **Test** under **Sources**. |
 
-## Rebuilding the environment
+## A checkout of this repository
 
-```powershell
+To work on it rather than use it:
+
+```sh
+git clone https://github.com/speak2jerome/tharavu-labs
+cd tharavu-labs
 uv venv --python 3.12 .venv
-```
-
-```powershell
-uv pip install --python .venv\Scripts\python.exe -e ".[all,test]"
-```
-
-```powershell
+uv pip install -e ".[all,test]"           # uv finds .venv in this folder
 npm --prefix ui install
-```
-
-```powershell
 npm --prefix ui run build
 ```
+
+Activate the environment in each new terminal and the `python …` commands in this README run in it:
+`.venv\Scripts\activate` in PowerShell, `source .venv/bin/activate` on macOS and Linux. `tharavu serve` (or
+`python run.py`) then runs the Studio from the checkout, and everything it owns stays in the checkout.
 
 The Studio's pages are built into `da_server/_assets/studio`, inside the Python package. `uv build` then makes the
 wheel and the source archive; `npm --prefix js run build` the npm package.
 
 Also needed on the machine: Docker, and LLMDyno (`uv tool install llmdyno`, then `llmdyno setup`). Optional:
 Power BI Desktop with the Power BI Modeling MCP extension for VS Code (Windows), and Microsoft Office or
-LibreOffice for PDFs. `python -m tharavu_labs.cli doctor` says what is there.
+LibreOffice for PDFs. `tharavu doctor` says what is there.
 
 ## Known gaps
 

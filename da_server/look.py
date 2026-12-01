@@ -215,7 +215,7 @@ def see(image: Path, question: str | None, detail: str = "normal", region: str |
         return rec
     if not vision_ready():
         raise CannotLook("the model's vision is not loaded",
-                         "the runtime starts with it when the projector file is present (scripts/get_vision_projector.py) and "
+                         "the runtime starts with it when the projector file is present (`tharavu vision` gets it) and "
                          "image reading is on in the Studio's settings; until then use the facts above, da pbi read for a "
                          "report's numbers, or the PDF's text")
     from . import llm

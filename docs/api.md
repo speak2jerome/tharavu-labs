@@ -48,7 +48,7 @@ workspace.
     {"id": "powerbi", "label": "Power BI Desktop", "state": "idle", "detail": "no report open"}
   ],                                        // state: "up" | "down" | "idle" | "starting" | "error"
   "gpu": {"name": "NVIDIA GeForce RTX 5080", "vram_used_mib": 12950, "vram_total_mib": 16303, "util_pct": 97},
-  "workspace": "H:/Python/Local DA/workspace",
+  "workspace": "/home/you/TharavuLabs/workspace",
   "busy_session": "s_ab12cd",               // id of the session with a running turn, or null
   "queue": [{"id": "q_1a2b3c4d", "session": "s_ef56ab", "text": "And by segment?", "at": 1795990000.2}],
                                             // messages waiting for the running turn to end, oldest first

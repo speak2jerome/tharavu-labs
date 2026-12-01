@@ -266,7 +266,7 @@ class Runtime:
 
     def llm_upstream(self) -> str:
         """Where the LLM proxy forwards to. Tests point this at a scripted stand-in for the model."""
-        override = os.environ.get("LOCALDA_LLM_UPSTREAM")
+        override = config.env("LLM_UPSTREAM")
         if override:
             return override
         return self.desc.get("upstream") or f"http://host.docker.internal:{self.desc['server']['port']}"
@@ -302,7 +302,7 @@ class Runtime:
         return desc
 
     def _cloud(self) -> bool:
-        return bool(self.desc) and self.desc.get("kind") == "cloud" and not os.environ.get("LOCALDA_LLM_UPSTREAM")
+        return bool(self.desc) and self.desc.get("kind") == "cloud" and not config.env("LLM_UPSTREAM")
 
     def _proxy_signature(self) -> tuple:
         """What the logging proxy is started with. When any of it changes, the proxy is started again."""
@@ -347,7 +347,7 @@ class Runtime:
         ref = profile or config.settings().get("profile")
         if not ref:
             raise RuntimeNotReady("no model is chosen yet: choose one in the Studio under Models")
-        if os.environ.get("LOCALDA_LLM_UPSTREAM"):
+        if config.env("LLM_UPSTREAM"):
             return                                      # tests: one scripted model stands in for all of them
         with self._model_lock:
             cur = (self.desc or {}).get("profile") or {}
@@ -415,18 +415,20 @@ class Runtime:
         try:
             s = config.settings()
             if not s.get("profile") or not s.get("harness"):
-                raise RuntimeNotReady("no model and harness are selected yet (run scripts/select_runtime.py)")
+                raise RuntimeNotReady("no model is chosen yet: choose one under Models, or `tharavu use \"<model>\"`")
             self._set("starting", "reading the launch settings from LLMDyno")
             self.desc = self._describe(s["profile"])
             if not sandbox.docker_version():
-                raise RuntimeNotReady("Docker is not running: start Docker Desktop, then start the runtime again")
+                raise RuntimeNotReady("Docker is not running: start Docker (Docker Desktop, or the docker service on "
+                                      "Linux), then start the runtime again")
             image = self._ensure_image()
-            if not os.environ.get("LOCALDA_LLM_UPSTREAM") and self.desc["kind"] == "local":
+            if not config.env("LLM_UPSTREAM") and self.desc["kind"] == "local":
                 self._start_llama()
             elif self.desc["kind"] == "cloud":
                 self.vision = True
             self.model_stamp, self.described_at = self._model_stamp(), time.time()
             self._set("starting", "starting the sandbox")
+            sandbox.remove_legacy()
             sandbox.ensure_network()
             proxy_dir = llmdyno_bridge.paths()["proxy_dir"]
             self._start_llm_proxy()
@@ -443,8 +445,11 @@ class Runtime:
 
     def _ensure_image(self) -> str:
         h = self.desc["harness"]
-        tag = f"localda-agent:{h['id']}-{h['version']}"
+        tag = f"tharavu-agent:{h['id']}-{h['version']}"
         if sandbox.image_exists(tag):
+            return tag
+        legacy = f"localda-agent:{h['id']}-{h['version']}"       # the same image, built before 0.5 under the old name
+        if sandbox.image_exists(legacy) and sandbox.sh(["docker", "tag", legacy, tag], timeout=60).returncode == 0:
             return tag
         if not sandbox.image_exists(h["image"]):
             raise RuntimeNotReady(f"LLMDyno's harness image {h['image']} is missing: run `llmdyno setup`")
@@ -463,7 +468,7 @@ class Runtime:
 
     def projector(self) -> Path | None:
         """The vision projector that belongs to the selected model, when it has been downloaded next to it
-        (scripts/get_vision_projector.py)."""
+        (`tharavu vision`, da_server/vision.py)."""
         try:
             folder = Path(self.desc["profile"]["model_path"]).parent
         except (KeyError, TypeError):
@@ -943,7 +948,7 @@ class Runtime:
         d = self.desc or {}
         prof, harness = d.get("profile") or {}, d.get("harness") or {}
         cloud = d.get("kind") == "cloud"
-        llama_up = bool(d) and (bool(os.environ.get("LOCALDA_LLM_UPSTREAM")) or cloud or self._llama_health()) \
+        llama_up = bool(d) and (bool(config.env("LLM_UPSTREAM")) or cloud or self._llama_health()) \
             if self.state == "running" else False
         box = sandbox.status() if self.state in ("running", "starting", "error") else {}
         docker = sandbox.docker_version() if self.state != "running" else "running"

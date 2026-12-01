@@ -165,6 +165,22 @@ def cmd_where(_args) -> int:
     return 0
 
 
+def cmd_vision(args) -> int:
+    from da_server import vision
+    try:
+        model = vision.model_file()
+        have = vision.present(model)
+        if args.check:
+            print(f"model      {model.name}\nprojector  {have or 'not downloaded: `tharavu vision` gets it'}")
+            return 0 if have else 1
+        vision.fetch(model, say=lambda s: print(s, flush=True))
+    except vision.VisionError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print("The runtime uses it from its next start: Stop runtime, then Start (or `tharavu stop` and `tharavu start`).")
+    return 0
+
+
 def cmd_version(_args) -> int:
     import da_server
     print(da_server.__version__)
@@ -602,6 +618,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("action", nargs="?", choices=["list", "enable", "disable", "new"])
     p.add_argument("id", nargs="?")
     p.set_defaults(fn=cmd_plugins)
+    p = sub.add_parser("vision", help="download the selected local model's vision part, so it can read images")
+    p.add_argument("--check", action="store_true", help="only say whether it is there")
+    p.set_defaults(fn=cmd_vision)
     sub.add_parser("where", help="the folders it uses").set_defaults(fn=cmd_where)
     sub.add_parser("version", help="the version").set_defaults(fn=cmd_version)
     args = ap.parse_args(argv)

@@ -39,10 +39,10 @@ export function TaskDock({ running, startedAt, plan, watch, doing, size, steps }
   doing: { verb: string; detail?: string } | null; size?: RequestSize; steps: number;
 }) {
   const [now, setNow] = useState(() => Date.now() / 1000);
-  const [open, setOpen] = useState(() => localStorage.getItem("localda.dock") !== "closed");
+  const [open, setOpen] = useState(() => localStorage.getItem("tharavu.dock") !== "closed");
   const [peek, setPeek] = useState(false);
   useEffect(() => { if (!running) return; const id = setInterval(() => setNow(Date.now() / 1000), 1000); return () => clearInterval(id); }, [running]);
-  useEffect(() => { localStorage.setItem("localda.dock", open ? "open" : "closed"); }, [open]);
+  useEffect(() => { localStorage.setItem("tharavu.dock", open ? "open" : "closed"); }, [open]);
   if (!running && !plan) return null;
 
   const procs = (running ? watch?.processes ?? [] : []).filter((p) => p.seconds >= 3);

@@ -38,7 +38,9 @@ import httpx
 from . import config, context, redact
 from .commands import Arg, command, fail, ok, rows_table
 
-UA = "Mozilla/5.0 (compatible; LocalDA/0.1; +local research assistant)"
+from . import __version__
+
+UA = f"Mozilla/5.0 (compatible; TharavuLabs/{__version__}; +https://github.com/speak2jerome/tharavu-labs)"
 MAX_BYTES = 6_000_000
 PAGE_TTL_S = 24 * 3600
 SEARCH_TTL_S = 3600

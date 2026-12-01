@@ -138,7 +138,7 @@ jobs:
         if: failure()
         run: |
           docker ps -a --format '{{.Names}}  {{.Status}}  {{.Image}}'
-          for c in $(docker ps -a --format '{{.Names}}' | grep '^localda-test' || true); do echo "=== $c"; docker logs --tail 60 "$c" 2>&1 || true; done
+          for c in $(docker ps -a --format '{{.Names}}' | grep '^tharavu-test' || true); do echo "=== $c"; docker logs --tail 60 "$c" 2>&1 || true; done
 
   package:
     name: Wheel, source archive, npm tarball

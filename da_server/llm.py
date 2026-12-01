@@ -36,7 +36,7 @@ class LlmUnavailable(RuntimeError):
 
 def backend() -> dict:
     """What is serving: {"kind": "local" | "cloud", "url", "style", "model"}."""
-    override = os.environ.get("LOCALDA_LLM_UPSTREAM")
+    override = config.env("LLM_UPSTREAM")
     if override:
         return {"kind": "local", "url": override.replace("host.docker.internal", "127.0.0.1").rstrip("/"), "style": "openai-chat", "model": "local-model"}
     from .runtime import runtime

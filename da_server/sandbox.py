@@ -1,9 +1,9 @@
 """Docker plumbing for the agent's sandbox.
 
-    localda-internal   an --internal Docker network: no internet, no route to the host or to the databases
-    localda-llm        LLMDyno's logging proxy -> llama-server on the host (records the transcript)
-    localda-edge       the same proxy script, pass-through -> the agent API on the host
-    localda-agent      the harness + Python + `da`; only the workspace and its own home are mounted
+    tharavu-internal   an --internal Docker network: no internet, no route to the host or to the databases
+    tharavu-llm        LLMDyno's logging proxy -> llama-server on the host (records the transcript)
+    tharavu-edge       the same proxy script, pass-through -> the agent API on the host
+    tharavu-agent      the harness + Python + `da`; only the workspace and its own home are mounted
 
 The two proxy containers sit on both the default bridge (to reach the host) and the internal network; the agent
 container sits on the internal network only. This mirrors how LLMDyno runs its benchmarks.
@@ -18,7 +18,11 @@ from pathlib import Path
 
 from . import config, hostos
 
-PREFIX = os.environ.get("LOCALDA_PREFIX", "localda")      # tests use their own prefix, so they never touch a live runtime
+PREFIX = config.env("PREFIX", "tharavu")      # tests use their own prefix, so they never touch a live runtime
+# Before 0.5 the same containers and network were called "localda-…" (the name while the platform was built).
+# Whatever of them is still there is removed before the runtime starts: the proxy would hold the model port.
+LEGACY_PREFIX = "localda" + PREFIX[len("tharavu"):] if PREFIX.startswith("tharavu") else None
+ROLE = "org.tharavu.role"
 NET = f"{PREFIX}-internal"
 LLM_PROXY = f"{PREFIX}-llm"
 EDGE = f"{PREFIX}-edge"
@@ -146,7 +150,7 @@ def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transc
         envf.close()
         args = ["docker", "run", "-d", "--name", name, "--memory", "512m", "--restart", "no", "--env-file", envf.name,
                 "-v", f"{host_path(logs_dir)}:/logs", "-v", f"{host_path(proxy_dir)}:/app:ro",
-                "--label", "org.localda.role=proxy", *run_as()]
+                "--label", f"{ROLE}=proxy", *run_as()]
         if ledger_dir:
             Path(ledger_dir).mkdir(parents=True, exist_ok=True)
             args += ["-v", f"{host_path(ledger_dir)}:/budget"]
@@ -216,7 +220,7 @@ def start_agent(image: str, extra_env: dict | None = None, memory_gb: float | No
         # (A turn sets its own HOME, the chat's folder under /sessions.)
         env = {"HOME": "/tmp", "USER": "analyst", "LOGNAME": "analyst", **env}
     args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", memory,
-            "--cpus", cpu, "--pids-limit", "4096", "--label", "org.localda.role=agent",
+            "--cpus", cpu, "--pids-limit", "4096", "--label", f"{ROLE}=agent",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", *who,
             "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
             "-v", f"{host_path(config.CLIENT_DIR)}:/opt/da:ro",
@@ -287,6 +291,25 @@ def kill_group(pgid: int, hard: bool = False) -> bool:
 def stop_all() -> None:
     for name in (AGENT, LLM_PROXY, EDGE):
         remove(name)
+
+
+def remove_legacy() -> list[str]:
+    """Remove the containers and the network of an installation from before 0.5 (prefix "localda"), and only
+    those: the three names this module gave them, each checked to be one of ours by its label. What was removed."""
+    if not LEGACY_PREFIX:
+        return []
+    gone = []
+    for role in ("agent", "llm", "edge"):
+        name = f"{LEGACY_PREFIX}-{role}"
+        r = sh(["docker", "inspect", "-f", '{{index .Config.Labels "org.localda.role"}}', name], timeout=20)
+        if r.returncode == 0 and r.stdout.strip() in ("agent", "proxy"):
+            remove(name)
+            gone.append(name)
+    net = f"{LEGACY_PREFIX}-internal"
+    if sh(["docker", "network", "inspect", net], timeout=20).returncode == 0:
+        if sh(["docker", "network", "rm", net], timeout=60).returncode == 0:
+            gone.append(net)
+    return gone
 
 
 def status() -> dict:

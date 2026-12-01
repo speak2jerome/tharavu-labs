@@ -162,7 +162,7 @@ class Postgres(SqlConnector):
             opts += " -c default_transaction_read_only=on"
         return psycopg.connect(host=self.p("host"), port=int(self.p("port")), dbname=self.p("database"),
                                user=self.p("user"), password=self.s("password") or "", sslmode=self.p("sslmode"),
-                               connect_timeout=10, options=opts, application_name="LocalDA")
+                               connect_timeout=10, options=opts, application_name="Tharavu Labs")
 
     def _version(self, cur):
         cur.execute("SHOW server_version")
@@ -205,7 +205,7 @@ class SqlServer(SqlConnector):
         pymssql = driver("pymssql", "SQL Server", "mssql")
         return pymssql.connect(server=self.p("host"), port=str(self.p("port")), user=self.p("user"),
                                password=self.s("password") or "", database=self.p("database"), login_timeout=10,
-                               timeout=int(self.p("timeout_s")), appname="LocalDA", charset="UTF-8")
+                               timeout=int(self.p("timeout_s")), appname="Tharavu Labs", charset="UTF-8")
 
     def _version(self, cur):
         cur.execute("SELECT @@VERSION")

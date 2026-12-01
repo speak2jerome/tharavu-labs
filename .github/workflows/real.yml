@@ -1,0 +1,133 @@
+name: Real model and Mac sandbox
+
+# What ci.yml cannot show, because its machines have no GPU and its Macs no Docker (ledger D-065):
+#
+#   linux        a real model (a small one, on the CPU) answers a real question in a real chat: LLMDyno sets up
+#                llama.cpp and downloads the model, Tharavu Labs starts it, the harness runs in the sandbox on
+#                Docker Engine, the analyst reads a file and computes, and the answer is checked against figures
+#                scripts/real_model_check.py knows
+#   mac-sandbox  the whole suite with the real sandbox on a Mac: an Intel Mac runner, with Colima as its Docker
+#                (a Linux virtual machine, as Docker Desktop has; Docker Desktop itself cannot be installed there)
+#
+# Kept apart from ci.yml so that a slow or unlucky run here never turns the CI badge red. Runs on every push to
+# main, on branches named try/…, by hand, and every Monday.
+
+on:
+  push:
+    branches: [main, "try/**"]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_COLOR: "0"
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  THARAVU_VAULT_KEY: file
+  MODEL_REPO: unsloth/Qwen3-4B-Instruct-2507-GGUF
+  MODEL_QUANT: Q4_K_M
+  MODEL_NAME: Check Qwen3-4B on the CPU
+
+jobs:
+  linux:
+    name: A real model, end to end · Linux, on the CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: The Studio's pages
+        run: npm --prefix ui ci && npm --prefix ui run build
+      - name: Tharavu Labs from this checkout
+        run: uv pip install --system -e .
+      - name: LLMDyno with llama.cpp for the CPU, the sandbox image and the Pi harness
+        run: |
+          uv tool install llmdyno
+          llmdyno setup --harnesses pi --no-quality --llama-cpp cpu
+      - name: The model files, kept between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/llmdyno/models
+          key: model-${{ env.MODEL_REPO }}-${{ env.MODEL_QUANT }}
+      - name: The model (2.5 GB from Hugging Face the first time), as a profile chosen for new chats
+        run: |
+          llmdyno local-model --repo "$MODEL_REPO" --quant "$MODEL_QUANT" --name "$MODEL_NAME" --set ctx=32768
+          tharavu use "$MODEL_NAME" --harness pi
+      - name: What tharavu doctor says here
+        run: tharavu doctor || true
+      - name: The Studio, started the way a person starts it
+        run: tharavu start --no-open
+      - name: One real turn, checked against the figures
+        run: python scripts/real_model_check.py --wait 1800 --timeout 2700 --save real-linux.json
+      - name: What happened, if it failed
+        if: failure()
+        run: |
+          tharavu status || true
+          tail -n 120 state/logs/server.log || true
+          docker ps -a --format '{{.Names}}  {{.Status}}  {{.Image}}'
+          for c in tharavu-agent tharavu-llm tharavu-edge; do echo "=== $c"; docker logs --tail 40 "$c" 2>&1 || true; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: real-linux
+          path: |
+            real-linux.json
+            state/logs/
+          if-no-files-found: ignore
+
+  mac-sandbox:
+    name: The sandbox on a Mac · macOS on Intel, Colima
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v10.4.0
+      - name: Docker on the Mac (Colima), with the home folder shared writable as Docker Desktop shares it
+        run: |
+          brew install docker colima
+          mkdir -p "$HOME/tmp"
+          if ! colima start --cpu 3 --memory 8 --disk 40 --vm-type vz --mount-type virtiofs --mount "$HOME:w"; then
+            echo "::warning::Colima with Apple's virtualization did not start; trying QEMU"
+            colima delete -f || true
+            colima start --cpu 3 --memory 8 --disk 40 --vm-type qemu --mount "$HOME:w"
+          fi
+          docker version --format 'client {{.Client.Version}} · server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})'
+          docker info --format '{{.OperatingSystem}} · {{.Driver}} · {{.NCPU}} CPUs · {{.MemTotal}} bytes'
+      - name: The Studio's pages
+        run: npm --prefix ui ci && npm --prefix ui run build
+      - name: LLMDyno and its images (the sandbox and the Pi harness; no model, no llama.cpp)
+        run: |
+          uv tool install llmdyno
+          llmdyno setup --harnesses pi --no-quality --no-llama-cpp
+      - name: Install
+        run: uv pip install --system -e ".[test]"
+      - name: What tharavu doctor says here
+        run: tharavu doctor || true
+      - name: Tests (a real harness in the real sandbox, against a stand-in for the model)
+        env:
+          TMPDIR: /Users/runner/tmp            # the tests' folders must be inside what Colima shares
+        run: python -m pytest -m "not sources and not model and not powerbi and not office and not web" -o addopts= -q -p no:cacheprovider -rfEs
+      - name: Containers and logs, if it failed
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}}  {{.Status}}  {{.Image}}'
+          for c in $(docker ps -a --format '{{.Names}}' | grep '^tharavu-test' || true); do echo "=== $c"; docker logs --tail 60 "$c" 2>&1 || true; done

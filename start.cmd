@@ -5,7 +5,6 @@ rem   task, which keeps the Studio running without a window. Stop it with stop.c
 rem   Without it: makes sure Docker is up and the UI is built, then runs the server in this window (Ctrl+C stops it).
 setlocal
 cd /d "%~dp0"
-if not defined LLMDYNO_DATA set "LLMDYNO_DATA=C:\LocalDA\llmdyno"
 set "PYTHONIOENCODING=utf-8"
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 

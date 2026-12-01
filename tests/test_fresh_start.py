@@ -19,9 +19,9 @@ UI, AGENT, MODEL = 18893, 18894, 18895
 
 
 def test_a_new_installation_starts_and_serves_the_studio(tmp_path):
-    env = {**os.environ, "THARAVU_HOME": str(tmp_path / "home"), "LOCALDA_UI_PORT": str(UI), "LOCALDA_AGENT_PORT": str(AGENT),
-           "LOCALDA_MODEL_PORT": str(MODEL), "LOCALDA_PREFIX": "localda-fresh", "THARAVU_VAULT_KEY": "file", "PYTHONIOENCODING": "utf-8"}
-    for k in ("LOCALDA_STATE", "LOCALDA_WORKSPACE", "LOCALDA_SANDBOX_HOME", "LOCALDA_LLM_UPSTREAM"):      # the test session's own folders: not here
+    env = {**os.environ, "THARAVU_HOME": str(tmp_path / "home"), "THARAVU_UI_PORT": str(UI), "THARAVU_AGENT_PORT": str(AGENT),
+           "THARAVU_MODEL_PORT": str(MODEL), "THARAVU_PREFIX": "tharavu-fresh", "THARAVU_VAULT_KEY": "file", "PYTHONIOENCODING": "utf-8"}
+    for k in [f"{p}_{n}" for p in ("THARAVU", "LOCALDA") for n in ("STATE", "WORKSPACE", "SANDBOX_HOME", "LLM_UPSTREAM")]:      # the test session's own folders: not here
         env.pop(k, None)
     import da_server                                  # the same code as under test, from a checkout or from an installed package
     env["PYTHONPATH"] = os.pathsep.join([str(Path(da_server.__file__).resolve().parents[1])] + [p for p in [env.get("PYTHONPATH")] if p])

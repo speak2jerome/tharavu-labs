@@ -37,8 +37,9 @@ TIE = 1.0
 
 
 def llmdyno(*args: str) -> dict:
-    exe = shutil.which("llmdyno") or str(Path.home() / ".local" / "bin" / "llmdyno.exe")
-    env = {**os.environ, "LLMDYNO_DATA": os.environ.get("LLMDYNO_DATA", r"C:\LocalDA\llmdyno"), "PYTHONIOENCODING": "utf-8"}
+    exe = shutil.which("llmdyno") or str(Path.home() / ".local" / "bin" / ("llmdyno.exe" if os.name == "nt" else "llmdyno"))
+    from da_server import config as _config     # the same folder the Studio uses, on every system
+    env = {**os.environ, "LLMDYNO_DATA": str(_config.LLMDYNO_DATA), "PYTHONIOENCODING": "utf-8"}
     r = subprocess.run([exe, *args, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
     if r.returncode != 0:
         raise SystemExit(f"llmdyno {' '.join(args)} failed: {(r.stderr or r.stdout).strip()[-400:]}")

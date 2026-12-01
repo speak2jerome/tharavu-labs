@@ -201,12 +201,12 @@ def test_a_decision_server_can_stand_in_for_the_loaded_model(monkeypatch):
 @pytest.mark.model
 def test_the_loaded_model_answers_typed_questions_in_one_token(monkeypatch):
     import httpx
-    url = os.environ.get("LOCALDA_TEST_LLM", "http://127.0.0.1:18180")
+    url = os.environ.get("THARAVU_TEST_LLM", "http://127.0.0.1:18180")
     try:
         httpx.get(url + "/health", timeout=3)
     except Exception:
         pytest.skip("the model server is not running")
-    monkeypatch.setenv("LOCALDA_LLM_UPSTREAM", url)
+    monkeypatch.setenv("THARAVU_LLM_UPSTREAM", url)
     q = {"topic": decisions.make_question("choice", "What is the complaint mainly about?", OPTIONS.split(" | ")),
          "leaving": decisions.make_question("noul", "Is the customer threatening to leave the bank?"),
          "anger": decisions.make_question("score", "How angry is the customer?", ["calm", "annoyed", "furious"])}

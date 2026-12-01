@@ -1,6 +1,6 @@
 # The agent's sandbox: the harness LLMDyno selected, plus a data-analyst's Python stack and the `da` client.
 #
-#   docker build -f docker/agent/Dockerfile --build-arg BASE=llmdyno-harness-pi:1.4.0 -t localda-agent:pi .
+#   docker build -f docker/agent/Dockerfile --build-arg BASE=llmdyno-harness-pi:1.4.0 -t tharavu-agent:pi .
 #
 # BASE is one of LLMDyno's harness images (llmdyno-harness-<id>:<version>), which already hold Python 3.12, Node,
 # git, ripgrep, sqlite3, pandas, numpy, pyarrow, scikit-learn, scipy, matplotlib and the harness itself. The image
@@ -22,8 +22,8 @@ RUN printf '#!/bin/sh\nexec python3 /opt/da/da.py "$@"\n' > /usr/local/bin/da &&
 ENV PYTHONPATH=/opt/da \
     MPLBACKEND=Agg \
     DA_WORKSPACE=/workspace \
-    DA_URL=http://localda-edge:8081 \
+    DA_URL=http://tharavu-edge:8081 \
     PYTHONUNBUFFERED=1 \
     TZ=Asia/Kolkata
-LABEL org.localda.role=agent
+LABEL org.tharavu.role=agent
 WORKDIR /workspace

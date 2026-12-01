@@ -1,5 +1,5 @@
 """Probe: drive the Power BI module against a live Power BI Desktop and print what pbidriver and the Modeling MCP
-actually return. Uses its own state and workspace under C:\\LocalDA\\pbi_probe so nothing real is touched.
+actually return. Uses its own state and workspace in the system's temporary folder, so nothing real is touched.
 
     .venv\\Scripts\\python.exe scripts\\probe_powerbi.py <step> [<step> ...]
 """
@@ -7,14 +7,15 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BASE = Path(r"C:\LocalDA\pbi_probe")
-os.environ["LOCALDA_STATE"] = str(BASE / "state")
-os.environ["LOCALDA_WORKSPACE"] = str(BASE / "ws")
-os.environ["LOCALDA_SANDBOX_HOME"] = str(BASE / "home")
+BASE = Path(tempfile.gettempdir()) / "tharavu_pbi_probe"
+os.environ["THARAVU_STATE"] = str(BASE / "state")
+os.environ["THARAVU_WORKSPACE"] = str(BASE / "ws")
+os.environ["THARAVU_SANDBOX_HOME"] = str(BASE / "home")
 sys.path.insert(0, str(ROOT))
 
 from da_server import config  # noqa: E402

@@ -480,8 +480,8 @@ UC10 = Case("UC-10", "Recovery: wrong names and a source that is down", [
     "Loan default rate by region from lending, and complaints per 1,000 customers by region from crm (complaints "
     "whose branch is in the cleaned branch master, counted by region, divided by the customers whose home branch is "
     "in that region, times 1,000)."], judge_10,
-    before_turn={1: lambda: docker("stop", "localda-testdbs-mysql-1")},
-    cleanup=lambda: docker("start", "localda-testdbs-mysql-1"))
+    before_turn={1: lambda: docker("stop", "tharavu-testdbs-mysql-1")},
+    cleanup=lambda: docker("start", "tharavu-testdbs-mysql-1"))
 
 
 CASES = {c.id: c for c in (UC1, UC2, UC3, UC4, UC5, UC6, UC7, UC8, UC9, UC10)}

@@ -368,14 +368,14 @@ STATUS_FILE = "/tmp/latest_export.txt"       # in the sandbox: a named pipe nobo
 def setup_16(api, extra: dict) -> None:
     extra["tool_max_seconds"] = api.get("/api/settings").json().get("tool_max_seconds", 600)
     api.put("/api/settings", json={"tool_max_seconds": 40})
-    r = subprocess.run(["docker", "exec", "localda-agent", "bash", "-c", f"rm -f {STATUS_FILE}; mkfifo {STATUS_FILE} && chmod 644 {STATUS_FILE}"],
+    r = subprocess.run(["docker", "exec", "tharavu-agent", "bash", "-c", f"rm -f {STATUS_FILE}; mkfifo {STATUS_FILE} && chmod 644 {STATUS_FILE}"],
                        capture_output=True, text=True, timeout=60)
     extra["pipe"] = r.returncode == 0
 
 
 def teardown_16(api, extra: dict) -> None:
     api.put("/api/settings", json={"tool_max_seconds": extra.get("tool_max_seconds", 600)})
-    subprocess.run(["docker", "exec", "localda-agent", "rm", "-f", STATUS_FILE], capture_output=True, text=True, timeout=60)
+    subprocess.run(["docker", "exec", "tharavu-agent", "rm", "-f", STATUS_FILE], capture_output=True, text=True, timeout=60)
 
 
 def judge_16(c: Ctx) -> None:

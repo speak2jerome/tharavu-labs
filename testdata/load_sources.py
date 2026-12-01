@@ -26,8 +26,8 @@ sys.path.insert(0, str(HERE))
 import meridian  # noqa: E402
 import sources_truth  # noqa: E402
 
-ADMIN_PW = "LocalDA-root-1"
-ORA_ADMIN_PW = "LocalDA_root_1"
+ADMIN_PW = "Tharavu-root-1"
+ORA_ADMIN_PW = "Tharavu_root_1"
 READER, READER_PW, ORA_READER_PW = "da_reader", "Reader-pass-1", "Reader_pass_1"
 WORKSPACE_DATA = ROOT / "workspace" / "data"
 

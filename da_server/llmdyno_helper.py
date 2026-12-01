@@ -115,7 +115,7 @@ def describe(req: dict) -> dict:
     _db()
     prof, model, prov = executor.load_profile(_find_profile(req["profile"])["id"])
     harness = catalog.get(req["harness"], custom=executor.custom_harnesses())
-    proxy = req.get("proxy", "localda-llm")
+    proxy = req.get("proxy", "tharavu-llm")
     p = prof["params"] or {}
     out: dict = {"ok": True, "kind": prof["kind"]}
     if prof["kind"] == "local":
@@ -137,7 +137,7 @@ def describe(req: dict) -> dict:
         rc = catalog.RunCtx(model=executor.LOCAL_MODEL_NAME, base_url=f"http://{proxy}:8081", api_style=style, ctx=int(p.get("ctx") or 65536),
                             max_tokens=int(p.get("max_output_tokens") or 16384), reasoning=None,
                             temperature=(p.get("sampling") or {}).get("temperature"), local=True,
-                            session_id=req.get("session_id") or "localda", display_name=prof["name"])
+                            session_id=req.get("session_id") or "tharavu", display_name=prof["name"])
         out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "local", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": model["name"],
                             "quant": model.get("quant"), "model_path": paths[0], "params": p},
                    server={"args": args, "port": port, "host": host, "llama_dir": llamacpp.installed().get("dir")},
@@ -159,7 +159,7 @@ def describe(req: dict) -> dict:
             # at its own default effort
             prof = {**prof, "params": {**p, "reasoning_effort": None}}
             thinking = "adaptive"
-        rc = executor.run_ctx(prof, style, model_name, proxy, req.get("session_id") or "localda")
+        rc = executor.run_ctx(prof, style, model_name, proxy, req.get("session_id") or "tharavu")
         ledgers = [{"name": f"provider_{prov['id']}", "budget": prov["budget_usd"]}] if prov and vendor != "custom" else []
         out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "cloud", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": prof["remote_model"],
                             "params": p, "vendor": vendor, "pricing": prof.get("pricing") or {}, "thinking": thinking,

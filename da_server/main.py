@@ -1,6 +1,6 @@
 """Start Tharavu Labs: the UI API (with the Studio) and the agent API, in one process.
 
-    .venv\\Scripts\\python.exe -m da_server.main            # http://127.0.0.1:8790
+    python -m da_server.main            # http://127.0.0.1:8790 (or `tharavu serve`)
 """
 from __future__ import annotations
 

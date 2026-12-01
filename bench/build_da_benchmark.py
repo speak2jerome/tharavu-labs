@@ -1,6 +1,6 @@
 """Package the da_branch_analytics benchmark into LLMDyno's data folder.
 
-    python bench/build_da_benchmark.py [--data C:\\LocalDA\\llmdyno] [--txns 80000]
+    python bench/build_da_benchmark.py [--data <LLMDyno's folder>] [--txns 80000]
 
 Creates <data>/benchmarks/da_branch_analytics with the workspace (generated data), the prompt, the hidden grader
 with its ground truth, and the reference solution. Validate afterwards with
@@ -19,13 +19,20 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "testdata"))
 import meridian  # noqa: E402
 
+
+def _llmdyno_data() -> Path:
+    """LLMDyno's folder as the Studio finds it (da_server.config), on every system."""
+    sys.path.insert(0, str(ROOT))
+    from da_server import config
+    return config.LLMDYNO_DATA
+
 SRC = Path(__file__).resolve().parent / "da_branch_analytics"
 BID = "da_branch_analytics"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=os.environ.get("LLMDYNO_DATA", r"C:\LocalDA\llmdyno"))
+    ap.add_argument("--data", default=os.environ.get("LLMDYNO_DATA") or str(_llmdyno_data()))
     ap.add_argument("--txns", type=int, default=80_000)
     args = ap.parse_args()
 

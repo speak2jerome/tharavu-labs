@@ -105,14 +105,14 @@ def test_an_answer_is_remembered_for_the_same_picture_and_question(cache, da, mo
 @pytest.mark.model
 def test_the_model_reads_a_real_chart(da, monkeypatch, tmp_path):
     import httpx
-    url = os.environ.get("LOCALDA_TEST_LLM", "http://127.0.0.1:18180")
+    url = os.environ.get("THARAVU_TEST_LLM", "http://127.0.0.1:18180")
     try:
         props = httpx.get(url + "/props", timeout=4).json()
     except Exception:
         pytest.skip("the model server is not running")
     if not (props.get("modalities") or {}).get("vision"):
         pytest.skip("the model server was started without its vision projector")
-    monkeypatch.setenv("LOCALDA_LLM_UPSTREAM", url)
+    monkeypatch.setenv("THARAVU_LLM_UPSTREAM", url)
     monkeypatch.setattr(look, "_cache_dir", lambda: tmp_path)
     import matplotlib
     matplotlib.use("Agg")

@@ -47,7 +47,9 @@ def _cwd() -> Path:
 def _env() -> dict:
     """What the keeper needs to find its home again when the scheduler starts it."""
     env = {}
-    for k in ("THARAVU_HOME", "LLMDYNO_DATA", "LOCALDA_STATE", "LOCALDA_WORKSPACE", "LOCALDA_UI_PORT", "LOCALDA_AGENT_PORT"):
+    names = ["THARAVU_HOME", "LLMDYNO_DATA"] + [f"{p}_{n}" for n in ("STATE", "WORKSPACE", "UI_PORT", "AGENT_PORT", "MODEL_PORT")
+                                              for p in ("THARAVU", "LOCALDA")]
+    for k in names:
         if os.environ.get(k):
             env[k] = os.environ[k]
     return env

@@ -44,6 +44,8 @@ from . import config, hostos
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,40}$")
 RESERVED = {"cache", "files", "store", "main", "memory", "temp", "system", "information_schema", "pg_catalog"}
+# Part of every DPAPI-protected vault key: changing it would make existing vaults unreadable, so it keeps the
+# spelling of the name the platform had when the first vault was written.
 _ENTROPY = b"localda-vault-v1"
 
 
@@ -53,7 +55,7 @@ class VaultError(Exception):
 
 def _dpapi_protect(data: bytes) -> bytes:
     import win32crypt
-    return win32crypt.CryptProtectData(data, "Local DA vault key", _ENTROPY, None, None, 0)
+    return win32crypt.CryptProtectData(data, "Tharavu Labs vault key", _ENTROPY, None, None, 0)
 
 
 def _dpapi_unprotect(blob: bytes) -> bytes:

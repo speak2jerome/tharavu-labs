@@ -25,7 +25,7 @@ import time
 import urllib.error
 import urllib.request
 
-PORT = int(os.environ.get("LOCALDA_UI_PORT", "8790"))
+PORT = int(os.environ.get("THARAVU_UI_PORT") or os.environ.get("LOCALDA_UI_PORT") or "8790")
 BASE = f"http://127.0.0.1:{PORT}"
 results: list[tuple[str, bool, str]] = []
 

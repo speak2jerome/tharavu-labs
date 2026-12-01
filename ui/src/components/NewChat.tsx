@@ -7,7 +7,7 @@ import { Button, ErrorNote, inputCls, Spinner } from "../ui";
 import { Check, Field, fmtUsd, Modal, Radio } from "./dialog";
 import { errText } from "./panel";
 
-const KEY = "localda.newchat";
+const KEY = "tharavu.newchat";
 type Saved = { memoryOn: boolean; memory: MemoryMode; save: boolean; kbOn: boolean; semOn: boolean };
 const saved = (): Partial<Saved> => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>; } catch { return {}; } };
 
