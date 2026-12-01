@@ -174,7 +174,9 @@ def main() -> int:
         r = subprocess.run([py, "-c", code, os.path.join(home, "smoke_vault")], capture_output=True, text=True, timeout=120,
                            env={k: v for k, v in os.environ.items() if k != "THARAVU_VAULT_KEY"})
         out = (r.stdout.strip() or r.stderr.strip().splitlines()[-1] if (r.stdout.strip() or r.stderr.strip()) else "").split()
-        want = {"Windows": "dpapi", "Darwin": "keyring"}.get(platform.system())
+        # Linux has a keyring only where a desktop session (or CI, on purpose) provides one; THARAVU_SMOKE_EXPECT says
+        # which keeper this run must find, so that a silent fall-back to the key file does not pass for the keyring.
+        want = os.environ.get("THARAVU_SMOKE_EXPECT") or {"Windows": "dpapi", "Darwin": "keyring"}.get(platform.system())
         step("a vault's key is kept by this system and the secret reads back", r.returncode == 0 and len(out) == 3 and out[1] == "True" and out[2] == "False"
              and (want is None or out[0] == want), " ".join(out)[:200] + (f" (expected {want})" if want else ""))
 

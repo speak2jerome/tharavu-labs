@@ -204,6 +204,14 @@ jobs:
           python -c "import da_server, pathlib; p = pathlib.Path(da_server.__file__); assert 'site-packages' in p.parts, p; print('installed', da_server.__version__, 'at', p.parent)"
       - name: It starts, serves the Studio, keeps a vault with this system's own key, and stops
         run: python scripts/smoke.py --keyring
+      - name: Linux with a keyring, as a desktop session has one (the Secret Service; the step above found none and used the key file)
+        if: runner.os == 'Linux'
+        env:
+          THARAVU_SMOKE_EXPECT: keyring
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnome-keyring
+          dbus-run-session -- bash -c 'echo smoke-login | gnome-keyring-daemon --unlock --components=secrets > /dev/null && python scripts/smoke.py --keyring'
       - name: It starts at sign-in the way this system does it (a scheduled task, a launchd agent, a systemd user unit)
         run: python scripts/smoke.py --autostart
       - name: The npm package starts the same program

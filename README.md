@@ -573,7 +573,7 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
   every chat. Read the *Read as* line and the note under an answer.
 - **macOS and Linux are tested by machines, not yet by a person.** Every push runs the tests on both and the
   installed package's start, vault and start-at-sign-in on both; on Linux also the whole suite in the real sandbox
-  on Docker Engine with a stand-in for the model (the first runs found and fixed eight defects there). What no
+  on Docker Engine with a stand-in for the model (the first runs found seven defects, all fixed). What no
   hosted machine has: a GPU model, so no turn with a real model has run on either; Docker on a Mac, so the sandbox
   has not run there at all; a desktop session, LibreOffice, or a keyring that asks for a password. Expect rough
   edges; `tharavu doctor` is the place to start.
