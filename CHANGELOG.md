@@ -31,6 +31,12 @@ Windows, macOS and Linux, and a real model and a Mac in the tests.
   `tharavu use`"; "start Docker", not only "start Docker Desktop").
 
 ### Fixed
+- **On Linux the local model server was ended seconds after it had loaded.** It was tied to the Studio in a way
+  Linux attaches to the thread that started it, and that thread ends once the runtime is up. Each turn started it
+  again (and loaded the model again), and a turn that began in the wrong second got no answer at all. It now lives
+  as long as the Studio, and still ends with it.
+- **A turn whose model never answered showed as done, with an empty answer.** It is now an error that says so,
+  and says when the model server is not running.
 - **On a computer without a GPU a turn could be stopped as "nothing happened for 300 seconds"** while the model
   was still reading the turn's first request (over five minutes on four CPU cores). The runtime now asks the local
   model server whether it is working, and a model that is working is not a stall.

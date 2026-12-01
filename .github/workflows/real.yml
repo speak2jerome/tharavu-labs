@@ -64,7 +64,7 @@ jobs:
           key: model-${{ env.MODEL_REPO }}-${{ env.MODEL_QUANT }}
       - name: The model (2.5 GB from Hugging Face the first time), as a profile chosen for new chats
         run: |
-          llmdyno local-model --repo "$MODEL_REPO" --quant "$MODEL_QUANT" --name "$MODEL_NAME" --set ctx=32768
+          llmdyno local-model --repo "$MODEL_REPO" --quant "$MODEL_QUANT" --name "$MODEL_NAME" --set ctx=32768 --set temperature=0
           tharavu use "$MODEL_NAME" --harness pi
       - name: What tharavu doctor says here
         run: tharavu doctor || true

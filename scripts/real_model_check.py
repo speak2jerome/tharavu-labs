@@ -105,14 +105,14 @@ def main() -> int:
 
     st = wait_running(a.port, a.wait)
     print(f"model {st['model'].get('profile')} · harness {st['harness'].get('name')}\n", flush=True)
-    # The question asks for code in so many words, and for nothing but the four totals. This checks the chain (model,
-    # harness, sandbox, the answer coming back), not the model's judgement, which UC-1 … UC-27 test on the large
-    # model. A 4B model left to itself read the file and added 48 amounts in its head (all four totals wrong: first
-    # run, 2026-12-01); asked also for the number of orders, it computed the totals right and left the number out
-    # of its answer (third run).
-    prompt = (f"Use the file data/{FILE}. What is the total amount for each region? Work it out by running Python "
-              "on the file in your sandbox (pandas is there); do not add the amounts up by reading. Give the four "
-              "totals as whole numbers.")
+    # The question names the command. This checks the chain (the model answers, the harness runs a command in the
+    # sandbox, the result reaches the model and comes back to the chat), not the model's judgement, which UC-1 …
+    # UC-27 test on the large model. A 4B model told only to "use Python" did so in one run of two; in the others it
+    # added the amounts in its head and every total was wrong (CI, 2026-12-01, runs 1 and 5).
+    command = (f"python -c \"import pandas as pd; print(pd.read_csv('data/{FILE}').groupby('region')['amount']"
+               ".sum().to_string())\"")
+    prompt = (f"What is the total amount for each region in data/{FILE}? Run this command in your sandbox and "
+              f"answer with the four totals it prints, as whole numbers:\n\n    {command}")
     t0 = time.time()
     rec = run_turn(prompt, title="Real model check", timeout=a.timeout, port=a.port,
                    say=lambda s: print(s, flush=True))

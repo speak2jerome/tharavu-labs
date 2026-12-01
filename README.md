@@ -587,7 +587,7 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
 - **macOS and Linux are tested by machines, not yet by a person.** Every push runs the tests on both and the
   installed package's start, vault and start-at-sign-in on both; on Linux also the whole suite in the real sandbox
   on Docker Engine, and a real model on the CPU answering a checked question end to end; on an Intel Mac with
-  Colima the whole suite in the real sandbox. The first runs found eight defects in the product, all fixed. What
+  Colima the whole suite in the real sandbox. The first runs found ten defects in the product, all fixed. What
   no hosted machine has: a GPU, so no large model has run on either and Metal is untried; a Mac with Apple
   silicon and Docker (those runners cannot run a virtual machine), Docker Desktop on a Mac, a desktop session,
   LibreOffice, or a keyring that asks for a password. Expect rough edges; `tharavu doctor` is the place to start.
