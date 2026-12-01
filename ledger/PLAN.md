@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-01 20:56 (Phase 17: 0.4.0 is on PyPI; npm after 2026-12-02 14:21 UTC, OPEN_QUESTIONS L-11).
+Last update: 2026-12-02 01:33 (Phase 18 done: R-016. Yours: npm on 2026-12-02 (L-11), then the release of 0.5.0).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -181,6 +181,18 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 17.3 | The tag `v0.4.0`, pushed; the release workflow (the macOS job re-run after GitHub found no machine for it) | ☑ T-059: PyPI published |
 | 17.4 | Installed from PyPI into an empty environment | ☑ T-059 |
 | 17.5 | npm again: a bootstrap copy, the trusted publisher, the failed jobs re-run (npm, then the GitHub release), the copy rejected | ☐ after 2026-12-02 14:21 UTC, OPEN_QUESTIONS L-11 |
+
+## Phase 18 — The same on every system (R-016) ☑ (the release of 0.5.0: yours)
+
+| Step | What | Status |
+|---|---|---|
+| 18.1 | The working name out of the code; what an older installation has honoured or cleaned up (D-066) | ☑ T-060 |
+| 18.2 | The test databases renamed and reloaded on this PC | ☑ T-060 |
+| 18.3 | README, docs and the scripts' help: commands and paths for every system; `tharavu vision` | ☑ |
+| 18.4 | A real model on the CPU on Linux, end to end, checked (D-065) | ☑ T-061 (one defect found and fixed) |
+| 18.5 | The sandbox on a Mac (Intel, Colima) | ☑ T-061 |
+| 18.6 | This PC on the final code; the whole suite; version 0.5.0; ledger; to `main` | ☑ |
+| 18.7 | Release 0.5.0 | ☐ yours: `python scripts/release.py tag --push` (after npm has 0.4.0, L-11) |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

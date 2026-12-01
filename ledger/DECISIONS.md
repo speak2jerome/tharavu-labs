@@ -122,6 +122,66 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-066 · The working name leaves the code; what an older installation has is still honoured or cleaned up — accepted
+2026-12-01 · R-016, T-060
+
+Until 0.5 the platform's working name, *Local DA*, was in 13 environment variables (`LOCALDA_*`), the names of its
+containers, network, labels and sandbox image (`localda-…`), the name databases saw a connection by (`LocalDA`),
+the Studio's browser storage (`localda.*`), the test databases and two scripts' default folder (`C:\LocalDA`).
+README said so and called it invisible; it is not invisible to a DBA's session list, `docker ps`, or anyone
+setting up a second installation, and it reads as a project nobody finished naming. Renaming outright would have
+broken this PC (its scheduled task, its running containers holding the model port, its 30 GB model folder) and
+any installation of 0.4.0.
+
+| Where | Now | What an older installation keeps |
+|---|---|---|
+| Environment | `THARAVU_<NAME>`, read by `config.env()` | `LOCALDA_<NAME>` is read when the new one is not set; the scheduled task passes both on |
+| Containers, network | `tharavu-agent`, `-llm`, `-edge`, `tharavu-internal`; label `org.tharavu.role` | `sandbox.remove_legacy()` removes `localda-agent`, `-llm`, `-edge` before the runtime starts, each only if it carries the old label of this platform, and the old network |
+| Sandbox image | `tharavu-agent:<harness>-<version>` | the old image is re-tagged (seconds) instead of rebuilt (minutes), and its old name dropped |
+| Databases | `application_name` / `appname` "Tharavu Labs" | – |
+| The Studio's browser storage | `tharavu.*` | moved over once, before anything reads it (`ui/src/storage.ts`) |
+| The vault | – | **unchanged:** the DPAPI entropy `localda-vault-v1` is part of every existing vault key; only its description changed |
+| LLMDyno's folder | LLMDyno's own default for the system | `C:\LocalDA\llmdyno` is used where it exists (this PC) |
+| Test databases | compose project `tharavu-testdbs`, admin passwords `Tharavu-…` | recreated on this PC and reloaded; the old ones removed after the new ones passed |
+
+**Not changed:** the checkout's folder on this PC (`H:\Python\Local DA`, not in the repository) and the ledger,
+which records history under the names it had.
+
+## D-065 · A real model and the sandbox on a Mac in CI, in a workflow of their own — accepted
+2026-12-01 · R-016, T-061
+
+GitHub's machines have no GPU and its Macs no Docker, so until now no real model had answered on Linux or macOS
+and the sandbox had never run on a Mac (G-32). Both can be had without a GPU and without Docker Desktop:
+
+* **Linux:** a small model on the CPU. Qwen3-4B-Instruct-2507, Q4_K_M, 2.5 GB, Apache-2.0, not gated; LLMDyno's
+  CPU build of llama.cpp. `scripts/real_model_check.py` writes a table of 48 orders into the workspace, asks for
+  the number of orders and the total per region, and checks the answer against the table: the model must start,
+  the harness must run in the sandbox on Docker Engine, a command must run there, and the figures must be right.
+  The model files are cached between runs.
+* **macOS:** an Intel runner (`macos-15-intel`), whose virtual machine can run another: Colima (a Linux VM, the
+  way Docker Desktop has one) with Homebrew's docker and buildx, the home folder shared writable. The whole suite
+  with a real harness in the real sandbox, as on Linux. Apple-silicon runners cannot run a VM inside theirs.
+
+Kept in `.github/workflows/real.yml`, apart from `ci.yml`: a CPU model is slow (4 tokens a second) and a small
+one can be wrong, and neither should turn the CI badge red. It runs on every push to `main`, on `try/…` branches,
+by hand and weekly.
+
+**What a small model is asked:** the question names the command to run (a pandas one-liner) and the model samples at
+temperature 0. Left to itself the 4B model read the file and added 48 amounts in its head (all four totals wrong,
+run 1); told to "use Python", it did so in one run of two (right in run 3, invented totals in run 5). A check that
+passes or fails by the model's mood would be ignored. This one is about the chain: the model answers, the harness
+runs a command in the sandbox, the result reaches the model and comes back right. The analyst's judgement is
+what UC-1 … UC-27 test, with the large model.
+
+**What the first runs found in the product (all fixed, each with a test):** on Linux the local model server was
+ended seconds after loading (its tie to the Studio followed the thread that started it), so each turn loaded the
+model again and a turn could get no answer; a turn whose requests all went unanswered showed as done with an
+empty answer; and on a computer without a GPU the stall rule stopped a turn while the model was still reading.
+None of the three can happen with the scripted stand-in model that `ci.yml` uses, and none on this PC's GPU.
+
+**Still not shown:** a GPU model on Linux or macOS; Metal; Docker Desktop on a Mac (Colima is not it, though its
+file sharing works the same way for the sandbox); a person.
+
 ## D-064 · Both indexes publish from the release workflow through trusted publishers; npm's package is made by staging a copy that is never released — accepted
 2026-12-01 · R-015, T-059
 
@@ -703,7 +763,7 @@ table once a week. **Limit:** this makes the right path cheap; it does not make 
 handle takes the arrow keys. Ctrl+B folds the conversations, Ctrl+Alt+B the right panel, and the icon rail has
 a fold button. Widths are remembered in the browser. No library was added for this.
 
-## D-037 · The platform is called Tharavu Labs; internal identifiers keep the old name — accepted
+## D-037 · The platform is called Tharavu Labs; internal identifiers keep the old name — accepted; its half about internal identifiers superseded by D-066 (2026-12-01)
 2026-11-30 · from R-007 item 4
 
 *Tharavu* is Tamil for *data*. **Choice:** everything a user reads says Tharavu Labs: the Studio, the README,

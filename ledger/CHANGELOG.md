@@ -2,6 +2,33 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-01 — seventh round (R-016): the same on every system; version 0.5.0 (not released)
+
+### Machine
+- **The runtime's containers, network and image are `tharavu-…`** (D-066): the old `localda-agent`, `-llm`, `-edge`
+  and `localda-internal` were removed by the runtime itself when the Studio restarted on the new code at 21:50;
+  the sandbox image `localda-agent:pi-1.4.0` was re-tagged `tharavu-agent:pi-1.4.0` and its old tag dropped.
+- **The six test databases are `tharavu-testdbs-*`**, with new throwaway admin passwords (`testdata/sources.json`),
+  reloaded with the same data; the old `localda-testdbs` containers, volumes and network removed after the new ones
+  passed. The Studio's six test connections use the reader accounts, unchanged.
+- The built-in browser's storage for the Studio was used for the storage test and set back to the system theme.
+
+### Outside this computer
+- The branch `try/real-model` on GitHub (the work of this round before it went to `main`): merged into `main` when both jobs had passed, then deleted.
+
+### Files
+- The rename: `da_server/config.py` (`env()`), `sandbox.py`, `runtime.py`, `llm.py`, `llmdyno_helper.py`,
+  `autostart.py`, `vault.py`, `web.py`, the connectors, `docker/agent/Dockerfile`, `ui/src/storage.ts` and the
+  storage keys, `ui/index.html`, `docker/testdbs/docker-compose.yml`, `testdata/`, the tests, `start.cmd`.
+- `da_server/vision.py` and `tharavu vision`; `scripts/get_vision_projector.py` uses it.
+- `da_server/runtime.py`: a model that is working is not a stall (`_model_busy`).
+- `da_server/knowledge.py`: `da find` looks at the files too.
+- `tharavu_labs/cli.py`: `tharavu stop` asks before it writes the stop file.
+- `scripts/release.py`: writes UTF-8 to a Windows console.
+- `.github/workflows/real.yml`, `scripts/real_model_check.py`; `ci.yml` (container names).
+- `README.md`, `docs/releasing.md`, `docs/api.md`, every script's usage lines.
+- Version 0.5.0 in the five places; `CHANGELOG.md` section 0.5.0, unreleased.
+
 ## 2026-12-01 — sixth round (R-015): 0.4.0 on PyPI
 
 ### Outside this computer

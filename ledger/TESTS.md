@@ -34,6 +34,34 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-061 · 2026-12-01 16:10–20:02 UTC · A real model on Linux and the sandbox on a Mac, on GitHub's machines (R-016) — PASS: a real model answers right through the whole chain on Linux, and the sandbox suite passes on a Mac; three defects of the product found and fixed on the way
+
+`real.yml` on the branch `try/real-model`; each row a run of both jobs.
+
+| Run | Linux: a real model on the CPU (Qwen3-4B-Instruct-2507 Q4_K_M) | Mac: the sandbox suite (macOS 15 on Intel, Colima) |
+|---|---|---|
+| 1 (46689727038) | the chain worked: llama.cpp for the CPU and the model set up by LLMDyno, the runtime started (image 20 s, model 5 s), the analyst read the file in the sandbox and answered in 398 s. **The answer was wrong**: it added the 48 amounts in its head, all four totals off (East 14,488 for 15,654 …). The check caught it | Colima started (Apple's virtualization, virtiofs). LLMDyno's image build failed: `docker build` answered with its usage, exit 125: Homebrew's docker has no buildx and LLMDyno passes BuildKit's `--progress` (not a defect of Tharavu Labs; LLMDyno finding U-5) |
+| 2 (46692104697) | **a defect found:** the turn was stopped after 300 s as "nothing happened" while the model was still reading the first request on four CPU cores; fixed (`Runtime._model_busy`: the model server is asked whether it is working) | the runner lost its connection to GitHub after 46 minutes (Colima had 3 of its 4 cores and 8 of 14 GB); given half |
+| 3 (46701867893) | the analyst profiled the file (`da know`), wrote a pandas script, ran it in the sandbox: **all four totals right** (North 21,318, South 17,079, East 15,654, West 9,885), 423 s, 4.9 tokens/s. It left the number of orders out of its answer; the question now asks only for the totals | **585 passed, 37 skipped**, 45 deselected in 14 min 15 s: the whole suite with a real harness in the real sandbox, on a Mac. Docker 29.5.2 in Colima's Ubuntu 24.04, 2 CPUs, 6 GB |
+| 4 (46709348228) | **two more defects found.** llama-server loaded the model and was sent SIGTERM three seconds later: its tie to the Studio was `PR_SET_PDEATHSIG`, whose signal Linux sends when the *thread* that started the child ends, and the runtime starts it from a thread that ends once the runtime is up. Runs 1–3 had answered only because each turn found the server gone and started it again from its own thread (which lives as long as the turn): a Linux user would have had the model loaded again for every turn. This time it died just after that check, every request of the turn failed, and the turn ended **"done" with an empty answer**. Both fixed (`hostos.popen_tied`: the watcher process from any thread but the main one; the runtime: no answer at all is an error) | 585 passed, 37 skipped in 17 min 39 s: the second time |
+| 5 (46719853526) | the first attempt never started ("the hosted runner lost communication with the server" during the first setup step). The second: **the fixes held**: the model server stayed up through the turn (no reload, no empty answer), 575 s. But the model, told to "use Python", read the file and wrote invented totals, all four wrong; in the third run the same words had made it run pandas. The question now names the command, and the model samples at temperature 0 | **586 passed**, 37 skipped in 17 min 7 s (the new test of a child started from a thread among them): the third time |
+| 6 (46731412569) | **PASS**: `python -c "import pandas as pd; … groupby('region')['amount'].sum() …"` run in the sandbox, its output read, and the answer East 15,654, North 21,318, South 17,079, West 9,885: all four right. 346 s for the turn, 3 tokens a second | (not waited for: it had passed three times; it runs again on `main`) |
+
+CI (`ci.yml`) on the same branch, by hand: green on all eleven jobs with the new names (46689767921), and again with every fix of this round (46719887355), the new test of a child started from a thread passing on Linux.
+
+### T-060 · 2026-12-01 21:39–22:12 · The rename and the commands for every system, on this PC (R-016) — PASS: 658 passed
+
+| What | Outcome |
+|---|---|
+| The suite without Docker, the sources or a model, right after the rename | 565 passed, in 9 min 27 s |
+| This PC moved to the new names: `tharavu stop`, `tharavu start` | the old `localda-agent`, `-llm`, `-edge` and `localda-internal` removed when the runtime started, `tharavu-*` running; the image re-tagged in seconds (no rebuild), the old tag dropped |
+| The Studio's browser storage, in the built-in browser: `localda.theme = dark`, `localda.left = 333` set, the page reloaded | `tharavu.theme` dark and applied, `tharavu.left` 333, no `localda.*` left |
+| The test databases recreated as `tharavu-testdbs` with the new admin passwords, reloaded (`testdata/load_sources.py`, 26 s) | 300,276 transactions and the rest as before; the source tests: **37 passed** after one fix below; the old containers and volumes removed afterwards |
+| A defect found on the way: `da find branch` returned no files when the databases had been read first (order-dependent; the full suite passed only because an earlier test happened to read the files first) | fixed in `knowledge.cmd_find`; the test passes alone and in any order |
+| The whole suite with the real sandbox here (everything but the GPU model, Power BI and Office) | **658 passed**, 8 deselected, in 14 min 30 s |
+| `tharavu vision --check`, `scripts/get_vision_projector.py --check` | the projector next to Qwen3.8-27B found by both |
+| The Studio's tests | 40 passed (2 new: the storage move) |
+
 ### T-059 · 2026-12-01 14:57–15:23 UTC · The release of 0.4.0 (R-015) — PASS for PyPI; npm not yet (its package is missing until 2026-12-02)
 
 | What | Outcome |
