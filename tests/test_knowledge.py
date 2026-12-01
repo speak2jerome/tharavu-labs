@@ -176,7 +176,7 @@ def test_sources_are_learned_once_and_then_answered_from_what_is_known(sources, 
     assert da("know", {"table": "lending"})["ok"]                        # a connection name: its tables
     found = da("find", {"word": "branch"})
     refs = {row[0] for row in found["table"]["rows"]}
-    assert {"erp.core.transactions", "erp.core.accounts"} <= refs and "files.branch_master" in refs
+    assert {"erp.core.transactions", "erp.core.accounts"} <= refs and "files.branch_master" in refs, found["table"]["rows"]
     assert any(row[1] == "value" for row in da("find", {"word": "posted"})["table"]["rows"])
 
     text = knowledge.data_map()

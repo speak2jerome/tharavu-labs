@@ -1,8 +1,8 @@
 """Send one message to the analyst through the Studio's own API and follow the turn as it happens.
 
-    .venv\\Scripts\\python.exe scripts\\run_usecase.py "What data sources do I have?"
-    .venv\\Scripts\\python.exe scripts\\run_usecase.py --session s_ab12cd "And by segment?"
-    .venv\\Scripts\\python.exe scripts\\run_usecase.py --title "UC-2" --file prompt.txt --save docs\\evidence\\uc2.json
+    python scripts/run_usecase.py "What data sources do I have?"
+    python scripts/run_usecase.py --session s_ab12cd "And by segment?"
+    python scripts/run_usecase.py --title "UC-2" --file prompt.txt --save docs/evidence/uc2.json
 
 Prints each step (thinking shortened, commands in full, results shortened) and a summary. The chat is an ordinary
 session: open the Studio to see it rendered. `run_turn` is also what scripts/run_usecases.py drives.

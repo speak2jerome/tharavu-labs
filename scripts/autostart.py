@@ -1,9 +1,9 @@
 """Install, remove or show what keeps Tharavu Labs running from sign-in on (ledger D-042). The work is in
 da_server/autostart.py; the command for it is `tharavu autostart install | remove | status`.
 
-    .venv\\Scripts\\python.exe scripts\\autostart.py            install (or update) and start it
-    .venv\\Scripts\\python.exe scripts\\autostart.py --status   what the system knows about it
-    .venv\\Scripts\\python.exe scripts\\autostart.py --remove   stop it and take it out
+    python scripts/autostart.py            install (or update) and start it
+    python scripts/autostart.py --status   what the system knows about it
+    python scripts/autostart.py --remove   stop it and take it out
 """
 import sys
 from pathlib import Path

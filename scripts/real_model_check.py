@@ -107,15 +107,21 @@ def main() -> int:
 
     st = wait_running(a.port, a.wait)
     print(f"model {st['model'].get('profile')} · harness {st['harness'].get('name')}\n", flush=True)
+    # The question asks for code in so many words. This checks the chain (model, harness, sandbox, the answer coming
+    # back), not the model's judgement: a 4B model left to itself read the file and added 48 amounts in its head,
+    # and all four totals were wrong (first run, 2026-12-01). The judgement is what UC-1 … UC-27 test, on the large
+    # model.
     prompt = (f"Use the file data/{FILE}. How many orders are in it, and what is the total amount for each region? "
-              "Compute the figures from the file; give the four totals as whole numbers.")
+              "Work the figures out by running Python on the file in your sandbox (pandas is there); do not add them "
+              "up by reading. Give the four totals as whole numbers.")
     t0 = time.time()
     rec = run_turn(prompt, title="Real model check", timeout=a.timeout, port=a.port,
                    say=lambda s: print(s, flush=True))
     answer = rec.get("final_text") or ""
     checks = judge(answer, want)
     ran = [s for s in rec["steps"] if s.get("tool")]
-    checks.append(("the analyst ran something in the sandbox", bool(ran)))
+    executed = [s for s in ran if (s.get("tool") or "").lower() == "bash" and not s.get("is_error")]
+    checks.append(("the analyst ran a command in the sandbox", bool(executed)))
     checks.append(("the turn finished", rec.get("status") == "done"))
     ok = all(c[1] for c in checks)
     print(f"\n{'PASS' if ok else 'FAIL'} in {time.time() - t0:.0f} s, {len(ran)} tool call(s), "

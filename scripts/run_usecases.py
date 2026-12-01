@@ -1,8 +1,8 @@
 """Run the end-to-end use cases against the live Studio (real model, real sources) and judge the results.
 
-    .venv\\Scripts\\python.exe scripts\\run_usecases.py UC-1 UC-2        some cases
-    .venv\\Scripts\\python.exe scripts\\run_usecases.py all              every case (several hours)
-    .venv\\Scripts\\python.exe scripts\\run_usecases.py --rejudge UC-2   judge a saved run again, without the model
+    python scripts/run_usecases.py UC-1 UC-2        some cases
+    python scripts/run_usecases.py all              every case (several hours)
+    python scripts/run_usecases.py --rejudge UC-2   judge a saved run again, without the model
 
 The Studio must be running with the runtime started (start.cmd). Each case is an ordinary chat that stays in the
 Studio afterwards. Records go to docs/evidence/usecases/<id>.json; the verdicts are printed and summarised.

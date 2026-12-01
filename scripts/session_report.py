@@ -1,9 +1,9 @@
 """A compact timeline of a stored chat, for diagnosing what the analyst did: every model response with its
 thinking (shortened), each tool call with the head of its result, timings, context growth, repeated calls.
 
-    .venv\\Scripts\\python.exe scripts\\session_report.py s_ab12cd34            the timeline
-    .venv\\Scripts\\python.exe scripts\\session_report.py s_ab12cd34 --stats    numbers only
-    .venv\\Scripts\\python.exe scripts\\session_report.py --all --stats         every chat, one line each
+    python scripts/session_report.py s_ab12cd34            the timeline
+    python scripts/session_report.py s_ab12cd34 --stats    numbers only
+    python scripts/session_report.py --all --stats         every chat, one line each
 """
 from __future__ import annotations
 

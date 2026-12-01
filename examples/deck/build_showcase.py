@@ -1,6 +1,6 @@
 """Build one deck per theme, each using different layouts, new slide types and a free-form slide.
 
-    .venv\\Scripts\\python.exe examples\\deck\\build_showcase.py <out folder> [theme …] [--images]
+    python examples/deck/build_showcase.py <out folder> [theme …] [--images]
 
 Used to look at what the deck builder can produce (ledger T-04x). With --images each deck is also rendered to PNGs
 through PowerPoint and tiled into a contact sheet.

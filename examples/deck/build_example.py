@@ -1,6 +1,6 @@
 """Render the example deck (every slide type) in both themes, export PDF and per-slide images.
 
-    .venv\\Scripts\\python.exe examples\\deck\\build_example.py
+    python examples/deck/build_example.py
 
 Output goes to examples/deck/out/. The charts on the image slides are generated here with seaborn, the way the
 analyst produces them in its sandbox.

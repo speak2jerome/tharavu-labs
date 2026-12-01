@@ -1,9 +1,9 @@
 """Choose the model profile and harness from an LLMDyno benchmark plan, and save the choice.
 
-    .venv\\Scripts\\python.exe scripts\\select_runtime.py                      show the table and save the winner
-    .venv\\Scripts\\python.exe scripts\\select_runtime.py --dry                show only
-    .venv\\Scripts\\python.exe scripts\\select_runtime.py --plan plan_abc123   another plan (default: the newest)
-    .venv\\Scripts\\python.exe scripts\\select_runtime.py --profile prof_x --harness pi    set by hand
+    python scripts/select_runtime.py                      show the table and save the winner
+    python scripts/select_runtime.py --dry                show only
+    python scripts/select_runtime.py --plan plan_abc123   another plan (default: the newest)
+    python scripts/select_runtime.py --profile prof_x --harness pi    set by hand
 
 The rule (ledger/MODEL_SELECTION.md explains why):
   1. a pair (profile, harness) qualifies only if every run it was given finished and it passed at least 90% of the

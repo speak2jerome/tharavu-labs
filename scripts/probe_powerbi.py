@@ -1,7 +1,7 @@
 """Probe: drive the Power BI module against a live Power BI Desktop and print what pbidriver and the Modeling MCP
 actually return. Uses its own state and workspace in the system's temporary folder, so nothing real is touched.
 
-    .venv\\Scripts\\python.exe scripts\\probe_powerbi.py <step> [<step> ...]
+    python scripts/probe_powerbi.py <step> [<step> ...]
 """
 import json
 import os

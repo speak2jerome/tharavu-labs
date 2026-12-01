@@ -109,9 +109,10 @@ def cmd_serve(args) -> int:
 
 def cmd_stop(_args) -> int:
     from da_server import keeper
+    was_running = running()          # asked before the keeper sees the file: it ends the server within a second
     keeper.STATE.mkdir(parents=True, exist_ok=True)
     keeper.OFF.write_text(f"stopped with tharavu stop at {time.ctime()}\n", encoding="utf-8")
-    if not running():
+    if not was_running:
         print("Tharavu Labs is not running. It stays stopped until: tharavu start")
         return 0
     print("Stopping Tharavu Labs…")

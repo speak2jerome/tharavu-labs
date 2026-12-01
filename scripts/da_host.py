@@ -1,7 +1,7 @@
 """Call a gateway command from the host exactly as the sandbox would (through the agent API of the running Studio).
 
-    .venv\\Scripts\\python.exe scripts\\da_host.py look outputs/chart.png "Do labels overlap?"
-    .venv\\Scripts\\python.exe scripts\\da_host.py web search "duckdb pivot"
+    python scripts/da_host.py look outputs/chart.png "Do labels overlap?"
+    python scripts/da_host.py web search "duckdb pivot"
 
 For trying commands and for diagnosing what the analyst sees. It uses the `da` client itself, pointed at the
 Studio's agent port, so output and exit codes are the ones the analyst gets.

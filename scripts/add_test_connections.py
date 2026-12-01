@@ -1,7 +1,7 @@
 """Register the six Docker test databases (docker/testdbs) as connections in the real vault, and test each.
 
-    .venv\\Scripts\\python.exe scripts\\add_test_connections.py            add (or update) and test
-    .venv\\Scripts\\python.exe scripts\\add_test_connections.py --remove   take them out again
+    python scripts/add_test_connections.py            add (or update) and test
+    python scripts/add_test_connections.py --remove   take them out again
 
 They are the demo sources of the synthetic "Meridian Bank": erp (SQL Server), crm (PostgreSQL), lending (MySQL),
 fin (Oracle), telemetry (Cassandra), digital (MongoDB). The accounts are the read-only `da_reader` ones written to

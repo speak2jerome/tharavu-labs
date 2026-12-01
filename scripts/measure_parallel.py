@@ -1,6 +1,6 @@
 """What would two chats at the same time cost? Measured, not assumed (ledger D-035, R-007 item 1).
 
-    .venv\\Scripts\\python.exe scripts\\measure_parallel.py            (the Studio's runtime must be stopped: it needs the GPU)
+    python scripts/measure_parallel.py            (the Studio's runtime must be stopped: it needs the GPU)
 
 Starts llama-server by hand in three configurations and measures video memory and decode speed for one request
 alone and for two at once:

@@ -1,7 +1,7 @@
 """What the analyst asked the gateway for, and how it went: per command the number of calls, failures and time,
 then every distinct failure. Reads state/logs/agent_calls.jsonl (written by commands.dispatch).
 
-    .venv\\Scripts\\python.exe scripts\\calls_report.py [--since-hours 24]
+    python scripts/calls_report.py [--since-hours 24]
 """
 from __future__ import annotations
 

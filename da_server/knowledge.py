@@ -682,6 +682,12 @@ def cmd_find(word: str) -> dict:
         return fail("give a word of at least two letters")
     if not objects():
         refresh_all()
+    elif not objects("files"):
+        # Sources listed first (a `da schema`, a `da know`) do not make the files in data/ known: look at them too.
+        try:
+            learn_files()
+        except Exception:  # noqa: BLE001 — a file that cannot be read must not stop a search of everything else
+            pass
     hits = []
     for o in objects():
         ref = f"files.{o['name']}" if o["conn"] == "files" else o["ref"]

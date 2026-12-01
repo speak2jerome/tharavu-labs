@@ -1,7 +1,7 @@
 """Load the Meridian Bank test data into the six Docker databases and into workspace/data.
 
-    .venv\\Scripts\\python.exe testdata\\load_sources.py                 # everything
-    .venv\\Scripts\\python.exe testdata\\load_sources.py --only postgres files
+    python testdata/load_sources.py                 # everything
+    python testdata/load_sources.py --only postgres files
 
 Idempotent: each loader drops and recreates its own objects. The credentials here are throwaway values for local
 test containers (see docker/testdbs/docker-compose.yml). Each database also gets a read-only account, `da_reader`,

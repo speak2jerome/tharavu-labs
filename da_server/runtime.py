@@ -450,6 +450,7 @@ class Runtime:
             return tag
         legacy = f"localda-agent:{h['id']}-{h['version']}"       # the same image, built before 0.5 under the old name
         if sandbox.image_exists(legacy) and sandbox.sh(["docker", "tag", legacy, tag], timeout=60).returncode == 0:
+            sandbox.sh(["docker", "rmi", legacy], timeout=60)      # only the old name goes: the image keeps the new one
             return tag
         if not sandbox.image_exists(h["image"]):
             raise RuntimeNotReady(f"LLMDyno's harness image {h['image']} is missing: run `llmdyno setup`")
