@@ -94,7 +94,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0
       - name: Install
         run: uv pip install --system -e ".[test]"
       - name: Tests
@@ -116,7 +116,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0
       - name: Docker Engine, as it is on this runner
         run: |
           docker version --format 'client {{.Client.Version}} · server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})'
@@ -156,7 +156,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.0
       - run: uv build
       - name: What is in them, and what must not be
         run: python scripts/check_packages.py
