@@ -122,6 +122,186 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-063 · What the CI runs on three systems found is fixed in the product, not in the workflow — accepted
+2026-12-01 · R-014.1, T-056
+
+The first runs on hosted Linux, Windows and macOS failed for reasons that were all real defects somebody installing
+the package would have met. Each got a change in the product and a test that fails without it; none was made to
+pass by changing what the workflow asks.
+
+| Found on | What happened | Changed |
+|---|---|---|
+| every fresh installation (found by `scripts/smoke.py` on this PC against an empty home, while the install job was being written) | the server crashed three seconds after starting when no model was chosen yet (a quote in the wrong place in a line it prints; introduced the evening before) | the line; `tests/test_fresh_start.py` starts a new installation and waits for the Studio |
+| Linux, Docker Engine | `docker run --cpus 12` is refused on a four-core machine | D-059 |
+| Linux, Docker Engine | the agent could not write to its workspace or its home | D-059 |
+| Linux | a provider's key was readable in LLMDyno's `secrets.json` | D-058 |
+| Linux, npm installed globally | the launcher found its own `tharavu` command, ran it as "the installed tharavu", which found it again: a storm of processes until the runner was shut down | the npm package's only command is `tharavu-labs`; the launcher looks through the PATH itself, leaves out anything that is itself (a link to its file, or npm's few lines that start it), and whatever it starts carries a mark that stops a second launcher from looking again |
+| macOS without Docker | the keeper waited two and a half minutes for Docker before starting the Studio (`open -ga Docker` found no such application; the wait came anyway), so the Studio started at sign-in was late by that much and the test gave up | no `docker` command: nothing is tried; a start command that fails (`open`, `colima`, `systemctl`) is not waited for |
+| Linux, a fast machine | a limit was reached, the analyst wrapped up at once, and the turn ended before the once-a-second look at what the watchdog had to tell the user: the turn stopped and nothing said why | the watchdog's notices are read once more when the harness has ended |
+| Linux, by chance (one run in sixteen) | `da kb read b.md` returned `a.md`: the name asked for was compared with the end of the file name the library stores a document under, which is its id, and that id ended in "b" | a path is matched by whole names |
+| all | the suite needed demo data that only existed on the machine it was written on | the test session generates it when it is absent |
+
+Two changes were made on a wrong guess and kept because they are right anyway: `autostart.install()` clears an
+earlier "stay stopped" before installing (suspected as the cause of the Mac's late start; the cause was the wait
+for Docker), and `tharavu start` starts this installation's keeper directly when the system's start-at-sign-in
+entry belongs to another installation and brings nothing up in 20 s (met on this PC while testing beside the
+user's own installation, not in CI).
+
+In the workflows themselves, four mistakes of mine: `uv pip install --system` on a Python the system manages; an
+action version that has no moving tag; a test that needed a git identity; and `npm install js/x.tgz`, which npm
+reads as the GitHub repository `js/x.tgz` (the same mistake sat in the release workflow's publish step, found by
+reading it and proven with `npm publish --dry-run`; a rehearsal now runs that dry run).
+
+* **Rejected:** marking the failing steps as allowed to fail, or skipping them on the system that failed. A step
+  that cannot run on a hosted machine (a GPU model, Power BI Desktop, Microsoft Office, the six demo databases)
+  is left out by a marker and named in the workflow's header, so what is not tested is written down.
+* **What a hosted machine cannot show:** a turn with a real model on a Mac or on Linux, and the sandbox on a Mac
+  (the hosted Macs have no Docker). Those stay open (G-32).
+
+## D-062 · The logo is the user's choice, and everything else is cut from that one picture — accepted
+2026-12-01 · R-014.7
+
+Asked for: a logo made with ChatGPT through the browser, for an open-source project. The first proposal (a flask,
+indigo and amber) was "too simple, with not so good color combination"; the second set was modern but blue-violet,
+and the Studio is orange, yellow and brown. The third set was made in the Studio's own palette and the user chose
+option A.
+
+* **Choice:** `docs/brand/logo-source.png` is the picture as chosen. `scripts/brand_assets.py` cuts everything else
+  from it: the mark at 512 … 32 px, `favicon.ico`, the Studio's `favicon.png` and header logo, and a 1280×640 social
+  card. Nothing is redrawn by hand, so a new source picture replaces all of them in one run.
+* It is in the Studio's header and browser tab, at the top of both READMEs (with absolute links for the package
+  pages, which do not resolve relative ones) and in `docs/brand/README.md`, which says what may be done with it.
+* **Not done:** a vector version. The source is a raster picture from an image model; tracing it would be a redraw.
+
+## D-061 · macOS and Docker Engine are tested by GitHub's machines on every push; a release publishes only what was installed and run on all three systems — accepted
+2026-12-01 · R-014.1, R-014.5, R-014.6
+
+There is one computer here and it runs Windows. "Test it on macOS and on Docker Engine for Linux" can only be met
+by machines that are those systems.
+
+* **CI (`.github/workflows/ci.yml`), on every push and pull request:** one version everywhere (D-060); the Studio's
+  tests and build and the npm package's tests; the Python tests on Ubuntu (3.12 and 3.13), Windows and macOS; the
+  whole suite on Ubuntu with Docker Engine and LLMDyno, a real harness in the real sandbox against a stand-in for
+  the model; the wheel, source archive and npm tarball built and their contents checked; then, on each of the three
+  systems, the wheel installed with nothing from the checkout and `scripts/smoke.py` run against it: start, the
+  Studio served, a vault whose key is kept by that system (DPAPI, the Keychain, the keyring), stop, start at
+  sign-in the way that system does it (a scheduled task, a launchd agent, a systemd user unit), and the npm
+  package starting the same program.
+* **Release (`.github/workflows/release.yml`), on a tag `v<version>`:** the tag must match the version in all five
+  places and the changelog must have that section; the packages are built once; those exact files are installed
+  and smoke-tested on the three systems; only then are they published to PyPI and npm, and a GitHub release is
+  made with the changelog section as its text. A release candidate goes out as a pre-release (npm tag `next`).
+  Run by hand (`workflow_dispatch`) it does everything except publish: a rehearsal.
+* **No stored passwords.** PyPI by trusted publishing (the workflow's identity, environment `pypi`); npm by
+  trusted publishing or, until that is set up, a token in the environment `npm`. Both environments can require a
+  person's approval. Setting up the two publishers needs the owner's accounts: `docs/releasing.md` lists the steps.
+* **Action versions are named exactly where a moving tag does not exist** (`astral-sh/setup-uv@v10.4.0`); Dependabot
+  proposes updates weekly for actions, Python and npm.
+* **Rejected:** a self-hosted runner on the user's PC for the GPU and Power BI cases (a public repository must not
+  run pull requests' code on someone's own machine); publishing from a laptop (nothing proves what was uploaded
+  is what was tested).
+
+## D-060 · One version number, written in five places, moved by one script — accepted
+2026-12-01 · R-014.6
+
+The version was in `da_server/__init__.py`, two `package.json` files and their lock files, and in prose. They had
+already drifted once.
+
+* **Choice:** semantic versioning, `MAJOR.MINOR.PATCH`, release candidates `-rc.N` (written `rcN` for Python, as
+  PEP 440 wants). While the major is 0 a minor may break things and says so. The Python package and the npm package
+  always carry the same version and are released together.
+* `scripts/release.py`: `show`, `check [--tag]`, `sync`, `bump patch|minor|major|rc|release|<version>`, `notes`
+  (that version's changelog section), `tag [--push]` (dates the section, commits, tags). It reads and writes this
+  repository and runs git; it talks to no package index.
+* `CHANGELOG.md` has one section per version, `## x.y.z — unreleased` until the day it is tagged. `check` fails when
+  the section is missing, so a version cannot be released without saying what changed.
+* **A release is a tag on `main`; pushing the tag is what publishes** (D-061). Nothing else does.
+* **Rejected:** deriving the version from git tags at build time (the Studio shows its version, and an installation
+  from a source archive has no tags); a release bot that writes the changelog from commit messages (the changelog
+  is written for the person who uses the program, the commits are not).
+
+## D-059 · With Docker Engine on Linux the sandbox runs as the person who runs the Studio, and never asks for more than Docker has — accepted
+2026-12-01 · R-014.1, found by CI (T-056)
+
+Two things that Docker Desktop hides and Docker Engine does not.
+
+* **Who writes.** Docker Desktop passes a mounted folder through a file-sharing layer: whatever the container's user
+  is, it may write, and the files belong to the folder's owner. Docker Engine mounts the folder as it is. The
+  sandbox runs with every capability dropped, and without them the container's root may not write into a folder
+  that belongs to someone else: every turn ended with `EACCES: mkdir /sessions/<chat>/sessions`. **Choice:** with
+  Docker Engine on Linux the agent's container and the two proxies run as the Studio's own user (`--user uid:gid`),
+  with a name and a home given in the environment for programs that ask. What the analyst writes is then the
+  user's to open, change and delete. Rootless Docker and Docker Desktop for Linux already behave that way and are
+  left alone; `THARAVU_SANDBOX_USER` overrides (`uid:gid`, or `image`).
+  **Rejected:** giving the container back the capability to override file permissions (it would write, as root,
+  files the user cannot change, and it weakens the sandbox); making the workspace writable by everyone.
+* **How much.** The settings ask for 16 GB and 12 CPUs. Docker Engine refuses a container that asks for more CPUs
+  than the machine has. **Choice:** `sandbox.limits()` takes the settings and never more than `docker info` reports
+  (CPUs as they are, memory at most nine tenths).
+
+## D-058 · On macOS and Linux a model provider's key is kept in the vault, not by LLMDyno — accepted
+2026-12-01 · the standing rule that keys are stored encrypted; found by CI (T-056)
+
+A test that looks for a provider's key in every file LLMDyno writes passed on Windows and failed on Linux:
+`secrets.json` held the key as it is. LLMDyno encrypts with Windows DPAPI and has nothing of the kind elsewhere
+(the file is readable by its owner only, which is not encryption).
+
+* **Choice:** where LLMDyno would write the key in the clear (every system but Windows), Tharavu Labs keeps it:
+  `state/vault/kept.json`, AES-256-GCM like the connections' credentials, the vault's own key in the Keychain or
+  the keyring. LLMDyno is told nothing. The one short-lived process that asks LLMDyno how to run a model is handed
+  the keys on its standard input (`_keys`) and puts them where LLMDyno looks, in memory, for that one call: never
+  on a command line, in the environment or on disk.
+* A key LLMDyno already holds (added there directly, or before this rule) is moved into the vault the first time
+  the Studio lists its providers, and removed from LLMDyno's file.
+* Windows is unchanged: DPAPI, by LLMDyno.
+* **What it costs:** on macOS and Linux, LLMDyno's own app and command line no longer see a key that was added
+  through Tharavu Labs (G-33). Its budget ledgers are still shared.
+* **Rejected:** teaching LLMDyno to use the Keychain and the keyring (the right place for it, and proposed upstream
+  in OPEN_QUESTIONS; it would not protect anyone on the released LLMDyno); leaving it as it is and documenting it
+  (the user's rule is that stored keys are encrypted).
+
+## D-057 · A provider can be sent headers that are not keys — accepted
+2026-12-01 · R-014.4
+
+The first Anthropic key was one that works across an organisation's workspaces, and the API answered 400: such a
+key must say which workspace it means, in a header (`anthropic-workspace-id`). There was nowhere to put one.
+
+* **Choice:** a provider has optional extra headers, stored with the provider's other settings (not in the vault:
+  they are not secrets) and sent by the proxy with every request beside the key. The provider's form in the Studio,
+  `tharavu provider header <provider> k=v`, and `headers` in the API. A header named like a credential
+  (`authorization`, `x-api-key`, anything ending in `-key`, `-token` or `-secret`), or whose value has the shape of
+  a key, is refused: a key belongs in the key field, where it is encrypted and never shown again. At most eight.
+* When a provider's test fails with that error, the hint says which header is missing and where to find its value.
+* The user then replaced the key with one that belongs to a single workspace, so the tests ran without the header;
+  the feature stays, tested against the stand-in.
+
+## D-056 · Claude's current models think adaptively, and a chat on a model that signs its reasoning keeps the instructions it began with — accepted
+2026-12-01 · R-014.4, from the first real runs (T-053)
+
+Two refusals from the real API that no stand-in had produced.
+
+* **`thinking.type.enabled` is not supported.** Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5 take no reasoning budget;
+  they decide themselves how much to think. LLMDyno's profile for them asked for a budget. **Choice:** before a
+  model is described to the harness, the provider's own list of models is asked whether it takes a budget (the
+  answer is kept for a week); where that cannot be asked, the model's name decides. For such a model no reasoning
+  setting is sent at all. **Not done:** passing the effort setting (low … max) to these models; the harness cannot
+  write it yet (G-34).
+* **`Invalid signature in thinking block … The system prompt differs`.** These models sign each piece of reasoning,
+  and the signature covers the system prompt, the tools and every message before it. The standing instructions
+  (AGENTS.md) are the system prompt and were written afresh before every turn: one definition saved mid-chat, and
+  the next message was refused (UC-18 on Opus, 12 of 14). **Choice** (`da_server/thinking.py`): for a model that
+  signs its reasoning, a chat's standing instructions stay as they were when the model first read them; what has
+  changed since is added to the end of the user's next message as a note. If a history is refused all the same,
+  the signed blocks are taken out of the harness's stored history and the message is sent once more: what was said
+  and done stays, only the model's private notes go.
+* **A turn whose every request the provider refused now ends as an error, in the provider's words.** It ended as
+  "done" with an empty answer.
+* Models that do not sign their reasoning (the local model, OpenAI's) are untouched: their instructions are written
+  afresh each turn, as before.
+* **Rejected:** never changing the instructions for any model (the local model is the default and benefits from
+  fresh instructions every turn); dropping all reasoning from every history (it is what makes these models good
+  at long tool-using work).
+
 ## D-055 · A column is a key only if it is still unique once cleaned; profiles carry a version — accepted
 2026-11-30 · from the first run of UC-21 (T-050)
 

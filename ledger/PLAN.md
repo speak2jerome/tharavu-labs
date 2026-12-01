@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-01 00:10 (Phase 15 done: R-011, R-012, R-013. What is left is yours to decide: publishing, OPEN_QUESTIONS L-4).
+Last update: 2026-12-01 12:10 (Phase 16 done: R-014. What is left is yours: publishing, OPEN_QUESTIONS L-4; and what the public repository shows, L-2).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -154,6 +154,23 @@ searches them; the backend before the Studio; everything before the end-to-end r
 | 15.15 | all | Ledger, README, API contract, SDK guide; commit; push | ☑ |
 | 15.18 | R-013 | **A real cloud model**: the key from the user's file into the store without passing through a conversation (`tharavu provider add --key-file`, D-054); OpenAI GPT-6 Luna with a $3 budget; UC-26 (analysis, chart, picture, back to local) and UC-27 (both limits) | ☑ |
 | 15.19 | all | **What the end-to-end runs found**: a key must be unique once cleaned and the map warns of repeated keys (D-055); a failed check shows its details; one lock for the PDF renderer; a provider's models go with it; small amounts shown in full | ☑ |
+
+## Phase 16 — Tested where it had not been; packages, versions, CI/CD, a logo (R-014) ☑ (publishing itself: yours)
+
+Order: what costs money or needs the user's browser first, while the long runs go in the background; CI as early
+as possible, because each round on GitHub's machines takes ten minutes and finds one layer of problems at a time.
+
+| Step | R-014 item | What | Status |
+|---|---|---|---|
+| 16.1 | 4, 8, 9, 10 | **Anthropic with a real account**: the key from the user's file; Claude Haiku 5.5, Sonnet 5.5, Opus 5.5; UC-26 and UC-27 on each, then UC-18, 20, 21, 22 on each; adaptive thinking, signed reasoning, extra headers (D-056, D-057) | ☑ T-053 |
+| 16.2 | 7 | **A logo** through ChatGPT in the user's browser; three rounds; the user's choice cut into every size (D-062) | ☑ |
+| 16.3 | 2 | **A model downloaded through the Studio**, set up, used, removed | ☑ T-054 |
+| 16.4 | 6 | **One version, one script**: `scripts/release.py`, the changelog's sections, `docs/releasing.md` (D-060) | ☑ |
+| 16.5 | 1, 6 | **CI on Linux, Windows and macOS**, the whole suite on Docker Engine, the package installed and started on each; everything it found fixed in the product (D-058, D-059, D-061, D-063) | ☑ T-056 |
+| 16.6 | 5, 6 | **The packages**: contents checked, `twine check`, names free; the release workflow, rehearsed twice | ☑ T-057 |
+| 16.7 | 3 | **UC-1 … UC-17 again** with the local model on the code of this round | ☑ T-055 |
+| 16.8 | all | The whole suite on the final code; the Studio switched to it; ledger; commit; push | ☑ T-058 |
+| 16.9 | 5 | **Publish 0.4.0** to PyPI and npm | ☐ yours: three steps in your accounts, OPEN_QUESTIONS L-4 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

@@ -2,6 +2,81 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-01 — fifth round (R-014): tested where it had not been, a second provider, packages, versions, CI/CD, a logo
+
+### Machine
+- **LLMDyno's store now holds an Anthropic provider** ("Anthropic (Claude)", `prov_8b58faa60f`: the key from
+  `Keys\anthropic key.ini`, encrypted with DPAPI; budget $100.00) and three model profiles: Claude Haiku 5.5, Claude
+  Sonnet 5.5, Claude Opus 5.5. Added with `tharavu provider add` / `tharavu model add`, left in place
+  (OPEN_QUESTIONS L-8). The key was replaced once, by the user's second key, the same way. The default model is
+  unchanged (the local Qwen3.8-27B).
+- **Money spent at Anthropic: $4.94** as counted here (T-053). OpenAI: nothing more ($0.0116 in all).
+- UC-27 lowered the limit of one request and the provider's budget on purpose, three times (once per model), and
+  put them back each time. Checked at the end: $2.00 for one request, $20.00 a day; budgets OpenAI $3.00, Anthropic $100.00.
+- **A model was downloaded and deleted again** (T-054): `Qwen/Qwen2.5-1.5B-Instruct-GGUF`, the Q4_K_M file, 1.0 GB,
+  into LLMDyno's model folder; its profile and the file were removed after one chat.
+- **The PC was restarted at about 09:30** (not by me). The Studio came back by its scheduled task; the six demo
+  databases did not, and were started by hand. `docker/testdbs/docker-compose.yml` now gives them
+  `restart: unless-stopped`, so they come back with Docker.
+- **The Studio was switched to new code several times** (`tharavu stop`, `tharavu start`), the last time at
+  11:41 on the code of this round's last commit. The scheduled task is unchanged.
+- **The user's Chrome was used for ChatGPT** (Claude in Chrome, on JERRYS-PC), in new conversations there,
+  to make logo proposals. Four pictures were downloaded to `C:\Users\ADMIN\Downloads`; the chosen one was copied to
+  `docs/brand/logo-source.png` (OPEN_QUESTIONS L-10).
+- **GitHub:** eight commits pushed to `main` of `speak2jerome/tharavu-labs` (this one included), which is public. GitHub Actions ran on
+  each push (T-056); the release workflow was run twice by hand as a rehearsal (T-057), which publishes nothing.
+  Dependabot, switched on by `.github/dependabot.yml`, opened pull request 1 (L-9). **Not done:** no tag, no
+  release, no environment, no secret, no setting of the repository was created or changed; nothing was published to
+  PyPI or npm.
+- A wheel, a source archive and an npm tarball were built locally several times (`dist/`, `js/*.tgz`; not
+  committed). `npm publish … --dry-run` was run twice to prove a path (it uploads nothing).
+- `scripts/smoke.py --autostart` was **not** run on this PC (it installs and removes the real start-at-sign-in
+  entry); `scripts/smoke.py` without it was, against scratch home folders.
+- Claude's own notes for this project (outside the repository) now say that the repository is public and that
+  the autostart smoke test is for CI machines only.
+
+### New files
+- **Reasoning that is signed:** `da_server/thinking.py` (D-056).
+- **Versions, packages, releases:** `scripts/release.py`, `scripts/check_packages.py`, `scripts/smoke.py`,
+  `docs/releasing.md`, `.github/dependabot.yml`; `.github/workflows/ci.yml` and `release.yml` were written anew.
+- **Brand:** `docs/brand/` (the source picture, the mark at six sizes, `favicon.ico`, a social card, a README),
+  `ui/public/logo.png`, `ui/public/favicon.png`, `scripts/brand_assets.py`.
+- **Studio:** `ui/src/components/ErrorBoundary.tsx`.
+- **Tests:** `tests/test_thinking.py`, `tests/test_fresh_start.py`, `tests/test_release.py`.
+- **Evidence:** `docs/evidence/usecases/UC-{18,20,21,22,26,27}@claude-{haiku,sonnet,opus}-5.5.json` (18 records);
+  UC-1 … UC-17 written anew.
+
+### Changed
+- `da_server/llmdyno_helper.py`: which models take a reasoning budget (asked of the provider, kept a week);
+  extra headers; keys handed over in memory (`_keys`) and `provider_secret_take`.
+- `da_server/models.py`: extra headers (`clean_headers`, `set_headers`), the hint for a key that needs a workspace;
+  one shape for a fit estimate (`fit_of`); removing a provider removes its models; any priced provider is booked;
+  on macOS and Linux a provider's key goes to the vault (`keys_here`, `provider_keys`).
+- `da_server/vault.py`: single named secrets (`keep`, `kept`, `kept_names`), scrubbed like the rest.
+- `da_server/runtime.py`: instructions frozen per chat for models that sign their reasoning, the note of what
+  changed, one recovery from a refused history; a refused turn ends as an error in the provider's words; the
+  watchdog's notices are read once more when the harness has ended.
+- `da_server/sandbox.py`: `run_as()` (the Studio's own user with Docker Engine on Linux), `limits()` (never more
+  than Docker has). `da_server/hostos.py`: no wait for a Docker that is not installed; more places to find the
+  `docker` command on a Mac. `da_server/autostart.py`: installing clears an earlier "stay stopped".
+- `da_server/library.py`: a document's path is matched by whole names. `da_server/powerbi.py`: a capture says its
+  layout verdict in its last line too. `da_server/main.py`: the line that crashed a new installation.
+  `da_server/config.py`: `sandbox_memory_gb`, `sandbox_cpus`. `da_server/ui_api.py`: headers on a provider.
+- `tharavu_labs/cli.py`: `provider header`; `start` falls back to starting this installation directly; `doctor`
+  says where providers' keys are kept.
+- `js/`: one command (`tharavu-labs`); the launcher searches the PATH itself and never runs itself.
+- `ui/`: the logo in the header and the tab; the provider form's headers; "Check" and "Set up" in **Models**;
+  an error boundary around the side panel and the transcript.
+- `pyproject.toml`: the README for PyPI built with absolute links. `README.md`, `js/README.md`, `SECURITY.md`,
+  `CHANGELOG.md`, `CONTRIBUTING.md`, `docs/api.md`.
+- `scripts/run_usecases.py`: `--model`, `--room`, the cost in the summary. `tests/usecases/`: UC-26 and UC-27 run
+  on a named model; UC-27's chats say that their limits are low on purpose; UC-7's judge (T-055).
+- `tests/conftest.py`: the demo data is generated when it is absent. `tests/mock_llm.py`: the provider's list of
+  models, signed reasoning and its refusal, which key a request carried.
+
+### Removed
+- The npm package's second command, `tharavu` (D-063).
+
 ## 2026-11-30 — fourth round (R-011, R-012): version 0.4.0
 
 ### Machine

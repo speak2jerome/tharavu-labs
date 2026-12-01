@@ -81,6 +81,10 @@ Models on disk (2026-11-30): Qwen3.8-27B UD-IQ3_XXS 10.2 GB (in use) with its pr
 UD-IQ3_XXS 12.3 GB (the fast alternative of D-020); Qwen3.8-27B UD-Q2_K_XL 9.3 GB (benchmarked, not chosen).
 The last two are not in use; whether to keep them is the user's call (OPEN_QUESTIONS L-1). C: has 547 GB free.
 
+Cloud providers set up in LLMDyno's store (2026-12-01), keys encrypted with DPAPI, the default model still the
+local one: **OpenAI** (budget $3.00; model GPT-6 Luna; R-013, L-7) and **Anthropic** (budget $100.00; models Claude
+Haiku 5.5, Sonnet 5.5, Opus 5.5; R-014, L-8). The key files the keys came from are in `Keys\`, which git ignores.
+
 ## Docker images already present (from earlier LLMDyno use)
 
 `llmdyno-sandbox:1`, `llmdyno-quality:1`, `llmdyno-polyglot:1`, and all seven harness images:

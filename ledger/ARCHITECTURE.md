@@ -304,8 +304,50 @@ build instead, and `guides.get` rewrites the pages the analyst reads to match.
 
 ### State added (`state/`, never mounted into the sandbox)
 `workspaces.json`, `semantic.sqlite`, `library.sqlite`, `vectors/`, `uploads/<workspace>.json`, `plugins.json`,
-`model_providers.json` (which preset a provider was made from; no secrets), `runtime/powerbi_file.json`.
-A provider's key is not in `state/` at all: it is in LLMDyno's own store.
+`model_providers.json` (which preset a provider was made from, and its extra headers; no secrets),
+`runtime/powerbi_file.json`.
+A provider's key: on Windows it is not in `state/` at all, it is in LLMDyno's own store (DPAPI). On macOS and Linux
+it is in the vault (`state/vault/kept.json`, D-058).
+
+## Since R-014: what changed in how it is put together
+
+### Where a provider's key is kept, by system (`models.py`, `vault.py`, `llmdyno_helper.py`; D-058)
+| | Windows | macOS, Linux |
+|---|---|---|
+| At rest | LLMDyno's `secrets.json`, each value encrypted with DPAPI | the vault: `state/vault/kept.json`, AES-256-GCM, the vault's key in the Keychain or the keyring |
+| How LLMDyno gets it | reads its own store | `models._ask` and `Runtime._describe` put `_keys` into the request to the helper process (standard input); the helper patches `llmdyno.secrets.get/has` for that one process |
+| While a chat runs | the proxy container's environment, through a file deleted at once | the same |
+
+The vault grew single named secrets for this (`keep`, `kept`, `kept_names`); they are scrubbed from output like
+every other stored secret. `models.overview` moves a key that LLMDyno holds in the clear into the vault.
+
+### Who the containers run as (`sandbox.run_as`, `sandbox.limits`; D-059)
+Docker Desktop: as the image says (root, every capability dropped for the agent); its file sharing gives what is
+written to the folder's owner. Docker Engine on Linux: `--user <uid>:<gid>` of the Studio's own user for the agent
+and both proxies, with `HOME`, `USER` and `LOGNAME` set for the agent. Rootless Docker: nothing added. The agent's
+memory and CPUs are the settings, capped at what `docker info` reports.
+
+### Reasoning that is signed (`thinking.py`, `Runtime.write_agent_files`; D-056)
+`Runtime.signs_its_reasoning()` is true for a model whose profile says it thinks adaptively. For such a model the
+chat's standing instructions are written once (`sandbox_home/<chat>/.turn/standing_first.md`) and what changed
+since goes to the end of the user's message; `thinking.forget` strips signed blocks from the harness's stored
+history when the provider refuses it, and the turn's loop sends the message once more. Other models: instructions
+written afresh each turn.
+
+### What is told to the user at the end of a turn (`Runtime._turn`, `watchdog.py`)
+The watchdog queues notices for the user; the runtime reads them once a second while the harness runs and once
+more when it has ended, before the turn's end is recorded.
+
+### Versions, CI, releases (`scripts/release.py`, `.github/workflows/`; D-060, D-061)
+One version in five places, written by `release.py`. `ci.yml`: version check → Studio and npm tests → Python
+tests on three systems → the whole suite on Docker Engine → packages built and checked → the wheel installed and
+smoke-tested on three systems. `release.yml` (a tag `v*`): check → build → verify on three systems → PyPI and npm
+→ GitHub release; by hand it stops before publishing. `scripts/smoke.py` is what both run against an installed
+package; `scripts/check_packages.py` is what looks inside the files.
+
+### The npm package (`js/`; D-063)
+A typed client (`Studio`) and a launcher with one command, `tharavu-labs`, which runs the Python program: an
+installed `tharavu` found on the PATH by its own search (never itself), else `uvx`, else `pipx`.
 
 ## Repository layout
 

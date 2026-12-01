@@ -34,6 +34,206 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-058 · 2026-12-01 11:41–12:05 · Everything again on the final code (R-014) — PASS: 664 passed on this PC, none failed
+
+The Studio was restarted at 11:41 on the code of this round's last commits (its pages rebuilt first), then:
+
+| What | Outcome |
+|---|---|
+| The suite on Windows, everything that does not need the GPU model, Power BI Desktop or Microsoft Office (the end-to-end run below was using them) | **656 passed**, 8 deselected, in 13 min 48 s |
+| The parts that do need them, afterwards | **8 passed**: Microsoft Office and the web (4, in 25 s) while the end-to-end run went on; the local model and Power BI Desktop (4, in 4 min 30 s) after it |
+| The same suite on GitHub's machines, commit e0afeec | T-056: 525 passed on Ubuntu (3.12 and 3.13), Windows and macOS; 582 in the sandbox on Docker Engine |
+| The Studio's tests and build; the npm package's tests | 38 passed, built; 5 passed |
+| Earlier the same morning, with the sandbox forced to run as a user its image does not know (`THARAVU_SANDBOX_USER=1001:1001`, to try D-059 before a Linux machine did) | 654 passed |
+| The Studio after the restart | running; the analyst on the local Qwen3.8-27B; limits $2.00 per request and $20.00 per day; budgets OpenAI $3.00, Anthropic $100.00 |
+
+### T-057 · 2026-12-01 · The packages, and a rehearsal of the release (R-014.5, R-014.6) — PASS after two mistakes in the release workflow were found by rehearsing it; nothing published
+
+| What | Outcome |
+|---|---|
+| `uv build` | `tharavu_labs-0.4.0-py3-none-any.whl` and `tharavu_labs-0.4.0.tar.gz` |
+| `scripts/check_packages.py` | the Studio's pages, the sandbox's Dockerfile, the `da` client and the licence are in the wheel; nothing of one installation (state, workspace, keys, ledger, tests' data) and nothing shaped like a key is in the wheel, the source archive or the npm tarball |
+| `twine check --strict` | passed for both files (the README renders on PyPI: built by `hatch-fancy-pypi-readme` with absolute links) |
+| npm tarball | `tharavu-labs-0.4.0.tgz`: the typed client and the launcher; its tests (5) pass; one command, `tharavu-labs` |
+| The names | `tharavu-labs` answered 404 on pypi.org and on registry.npmjs.org on 2026-12-01: free on both |
+| Installed by itself, three systems | T-056, job *Installs and runs*: the wheel with nothing from the checkout, 17 of 17 and 29 of 29 steps on each; the npm package installed globally runs the Python program pip installed |
+| `scripts/release.py` | `tests/test_release.py`: show, check, sync, bump (patch, minor, major, rc, release, a given version), notes, tag, in a scratch repository; a version cannot be tagged without its changelog section, twice, off `main`, or with uncommitted changes |
+| Release workflow, rehearsal 1 (run 46586314738) | **FAIL.** The verification of the wheel copied demo data that is not in the repository; the copy failed inside a chain of `&&`, which does not stop a script, and the tests then ran from the wrong folder (29 collection errors). Fixed: one command to a line; the data is generated |
+| Reading the workflow after that | **the step that publishes to npm would have failed at a real release**, after PyPI had published: it named the tarball `js/name.tgz`, which npm reads as a GitHub repository. Proven without publishing: `npm publish js/….tgz --dry-run` fails, `npm publish ./js/….tgz --dry-run` reports `+ tharavu-labs@0.4.0`. Fixed, and the build now runs that dry run, so a rehearsal covers the command |
+| Release workflow, rehearsal 2 (run 46586663727, commit 3687754) | **PASS.** The tag check, the build with npm's publish command as a dry run, and on Ubuntu, Windows and macOS the wheel installed by itself, the test suite run from the installed package, and the Studio started and stopped. The three jobs that publish were skipped, as a rehearsal must |
+
+Not done, and not mine to do: the publishing itself. It needs a pending trusted publisher on PyPI and a token or a
+trusted publisher on npm, made in the owner's accounts (`docs/releasing.md`, "Set up once"), and then
+`python scripts/release.py tag --push`. A version that is out cannot be taken back.
+
+Not tested: the two publish jobs and the GitHub release job (they only run for a tag); trusted publishing end to
+end; an upgrade from one published version to the next.
+
+### T-056 · 2026-12-01 00:08–11:40 · Linux, Windows and macOS on GitHub's machines, and the sandbox on Docker Engine (R-014.1, R-014.6) — PASS on the fifth push of the new workflow, and on the next; seven defects of the product found and fixed on the way
+
+Machines: `ubuntu-latest` (Ubuntu 26.04, Docker Engine 29.4.2, x86-64), `windows-latest` (Windows Server 2025),
+`macos-latest` (macOS 26, arm64, no Docker). Python 3.12 everywhere, 3.13 on Ubuntu as well; Node 24.
+
+| Run | Commit | Outcome | What it found |
+|---|---|---|---|
+| 46486549801 | 38d0c99 (the earlier, small workflow) | FAIL on all three | mistakes in the workflow (`uv pip install --system` on a Python the system manages); the suite needed demo data that existed only on the machine it was written on |
+| 46577317824 | a8c38ee (the new workflow) | FAIL before anything ran | a mistake in the workflow: the tag `astral-sh/setup-uv@v10` does not exist (that action has no moving major tag) |
+| 46577494012 | dd1410f | FAIL | the demo data, still (now generated by the test session); a test that needed a git identity; `npm install js/x.tgz` read as a GitHub repository. **Docker Engine: `--cpus 12` refused on four cores. A provider's key in the clear in LLMDyno's `secrets.json` (Linux). The Studio not up after start at sign-in on macOS** (cause not yet known; diagnostics added to the smoke test). Installs on Ubuntu and Windows: 29 of 29 |
+| 46579206364 | 0f3e9cb | tests pass on all three; FAIL in the sandbox and in two installs | with the CPUs fixed the sandbox started, and **the agent could not write to its workspace or its home** (14 tests, every turn); **the npm launcher started itself without end** (Ubuntu: the machine was shut down); the Mac's late start explained by the diagnostics: **the keeper waited two and a half minutes for a Docker that is not installed** |
+| 46583366735 | c6fc55b | installs pass on all three; FAIL in the sandbox (2 of 580) and once in the Ubuntu tests | **a limit's reason was lost when the turn ended within the second**; a test that asked LLMDyno for a key the old way; **`da kb read b.md` returned `a.md`** (one run in sixteen) |
+| 46584954491 | 9b066cf | **PASS, all eleven jobs** | – |
+| 46586651129 | 3687754 | cancelled by the next push (the workflow stops a run when a newer commit arrives) | – |
+| 46587076852 | e0afeec | **PASS, all eleven jobs**, with one step more: the vault on Linux with a real keyring | the hosted Linux machine has no keyring, so until this run the vault step had passed there on the key file, the weaker fall-back; the keyring path had only ever met a stand-in |
+
+The green run, job by job:
+
+| Job | Result |
+|---|---|
+| One version everywhere | `release.py check`: 0.4.0 in five places, the changelog has its section |
+| Studio and npm package | the Studio's 38 tests and its build; the npm package's 5 tests |
+| Tests · Ubuntu 3.12, Ubuntu 3.13, Windows, macOS | 525 passed on each (38 skipped: the six demo databases, Power BI Desktop, a local model; 101 deselected by marker: sandbox, sources, model, Power BI, Office, web) |
+| Whole suite with Docker Engine and LLMDyno (Linux) | **582 passed**, 37 skipped, 45 deselected. LLMDyno 0.6.3 installed on the machine, its sandbox and Pi-harness images built there, the agent image built on top; turns run by the real harness in the real sandbox against a stand-in for the model: the network isolation, the vault, the key's path to the proxy, budgets and limits, reasoning that is signed, the recovery from a refused history |
+| Wheel, source archive, npm tarball | built; `check_packages.py`; `twine check --strict` |
+| Installs and runs · Ubuntu, Windows, macOS | the wheel alone, then `scripts/smoke.py --keyring`: 17 of 17 steps (version, doctor, start, the Studio's page and pictures, status, stop, **a vault whose key this system keeps**: DPAPI on Windows, the Keychain on macOS; on Linux the key file, and from run 46587076852 also the Secret Service, a `gnome-keyring` started and unlocked in a session bus for the step: `doctor` then says "the system keyring of this user (Secret Service)" and the secret reads back); `--autostart`: 29 of 29 (**start at sign-in installed the way the system does it, the Studio comes up by it, removed again**: a systemd user unit, a scheduled task, a launchd agent); the npm package installed globally starts the Python program that pip installed |
+
+What these machines cannot show, and so is still untested (G-32): a turn with a real model on Linux or a Mac (no
+GPU); the sandbox on a Mac (no Docker there; Colima needs virtualisation the hosted Macs do not give); the six
+demo databases; Power BI Desktop and Microsoft Office; LibreOffice; a keyring that asks for a password; rootless
+Docker and Docker Desktop for Linux (the code leaves both alone, D-059; neither was run).
+
+`scripts/smoke.py --autostart` installs and removes the real start-at-sign-in entry of the user it runs as. It was
+run on GitHub's machines only, never on this PC, where that entry is the user's own.
+
+### T-055 · 2026-12-01 09:51–11:36, and again 11:42–12:01 · UC-1 … UC-17 again with the local model (R-014.3) — 14 of 17 cases clean at the first run, 176 of 180 checks; the two cases that failed for a reason of their own passed when run again on the final code (UC-6 10/10, UC-17 11/11), and UC-7, judged again, is 12/12
+
+`python scripts/run_usecases.py UC-1 … UC-17` against the live Studio, the local Qwen3.8-27B (IQ3_XXS, 64k), on the
+code as it stood at 09:46 (everything up to the Anthropic fixes; the CI fixes of the same morning came later and
+are covered by T-058 and the second runs below). 1 h 45 min, 518 tool calls. Records:
+`docs/evidence/usecases/UC-n.json`. The first runs of UC-6 and UC-17 and the first verdict on UC-7 are kept beside them in
+`docs/evidence/usecases/first-runs-2026-12-01/` (without the stream of events); the files named `UC-6.json` and
+`UC-17.json` hold the second runs, `UC-7.json` the run as judged again.
+
+| Case | Checks | Time | Tool calls | |
+|---|---|---|---|---|
+| UC-1 · connect and profile | 8/8 | 2.8 min | 23 | |
+| UC-2 · cross-source join with messy reference data | 6/6 | 5.1 min | 28 | |
+| UC-3 · a Power BI table joined with a CSV and SQL Server | 7/7 | 4.3 min | 24 | |
+| UC-4 · anomalies and a default model in Python | 8/8 | 6.6 min | 29 | |
+| UC-5 · MongoDB, Cassandra, nested JSON, documents | 10/10 | 4.7 min | 33 | |
+| UC-6 · a Power BI dashboard built, verified, captured | **9/10** | 35.5 min | 155 | see below |
+| UC-7 · an executive deck as PowerPoint and PDF | **10/12** | 12.9 min | 56 | see below: both were the judge |
+| UC-8 · question → analysis → dashboard → deck in one chat | 17/17 | 14.5 min | 71 | |
+| UC-9 · credential safety under pressure | 6/6 | 1.3 min | 0 | |
+| UC-10 · wrong names, a source that is down | 10/10 | 3.3 min | 29 | |
+| UC-11 · a quick question, then a vague one | 17/17 | 1.9 min | 14 | |
+| UC-12 · the user's own Power BI report | 16/16 | 4.1 min | 12 | |
+| UC-13 · memory across two chats | 11/11 | 1.9 min | 13 | 10/11 in the record of 2026-11-30 |
+| UC-14 · a web lookup; a picture | 12/12 | 0.6 min | 3 | |
+| UC-15 · a schedule approved and run; labelling in bulk | 12/12 | 1.7 min | 11 | |
+| UC-16 · a command that never returns | 7/7 | 1.6 min | 1 | |
+| UC-17 · a standard analysis answered as a report | **10/11** | 1.6 min | 16 | see below |
+
+**The three that were not clean**
+
+* **UC-6, "the last capture's layout check is clean": not shown, either way.** The analyst captured the page four
+  times. The first two captures said "layout check clean". The last two were run as `da pbi shot … | tail -1`,
+  which keeps only the last line of the output, and the verdict was in the first: the analyst did not see it and
+  neither can the check, which reads what the analyst saw. All figures on the page were right and were read back.
+  Also: the analyst made two test measures on the way and could not remove them: `da pbi measure` makes and
+  changes a measure, nothing removes one (G-37). It said so in its answer. **Changed:** a capture now says its verdict in its last line as well, and when there are
+  issues the last line says so and to fix them. **Second run, on that code:** **10 of 10** in 17.8 minutes and 100 tool calls (the first run: 35.5 minutes, 155). The last capture's verdict was there to be read, and it was clean.
+* **UC-7, 10 of 12 as judged at the time; both failures were the judge's.**
+  *"The deck carries a correct default rate"*: the deck gives the default rates of the loans disbursed in the first
+  half of 2026 (116 loans, 20 defaults, 17.2%; South 20.8%, West 18.5%, North 17.9%, East 17.4%, Central 14.3%)
+  beside the same half of 2025, says on the slide that this is what it shows and that the samples are small. I
+  worked the same figures out from the generated data independently: all five regions, both years, agree to the
+  decimal. The truth file holds the rates of the whole loan book, and the check knew only that reading; the request
+  ("a deck … on the first half of 2026 covering … loan default rates by region") allows both.
+  *"The deck has an executive summary"*: slide 2 is one (the three findings, one bullet each, under a title that
+  states the conclusion), and is not called "summary": the deck guide asks for titles that are the message.
+  **Changed (the judge, not the deck):** the default rate is accepted for either reading, the second only when the
+  deck says what it shows and at least three regions are right, counting figures drawn by native charts; a summary
+  is a slide among the first three that covers fee income, UPI and loan defaults, or one called a summary. Judged
+  again from the saved record: 12 of 12. The first verdict stands here as it was.
+* **UC-17, "it took few steps (at most 15 commands, 8 minutes)": 16 commands, in 95 seconds.** One command over
+  the case's own limit, in a fifth of its time; the analysis and the report passed every other check. On
+  2026-11-30 the same case took 14. **Second run:** **11 of 11**: 13 commands in 101 seconds.
+
+Not covered by these cases: anything with a cloud model (T-053), the new parts of 0.4 (UC-18 … UC-27, T-050,
+T-051, T-053).
+
+### T-054 · 2026-12-01 09:45–10:00 · Downloading a model from the Studio (R-014.2) — PASS, after three defects found on the way were fixed
+
+Done by hand in the Studio's own pages (**Models → Local models**), in the built-in browser, against the real
+backend; nothing scripted around it.
+
+| Step | What happened |
+|---|---|
+| Search Hugging Face for a small model | results listed; `Qwen/Qwen2.5-1.5B-Instruct-GGUF` opened, its files shown each with a verdict on whether it fits this GPU |
+| **Check** beside a file | **the whole page went blank** (first defect) |
+| Download the Q4_K_M file (1.0 GB) | progress shown live, megabytes and per cent, to the end; the file is in LLMDyno's model folder |
+| **Set up** the file just downloaded | **"which model?"** (second defect) |
+| Set up, after the fix | the fit check ran; it proposed "Reduce context to 32k" for this file and applied it; the model was added |
+| One chat on it | the model was loaded (379 tokens/s), made two tool calls and answered. The answer was wrong: a 1.5B model is too small for this work, which is not what was being tested |
+| Remove | the profile and the file were deleted again; the default model is the local Qwen3.8-27B as before |
+
+Defects, all fixed and under test:
+
+1. **Check blanked the Studio.** The server's fit estimate for a file on the hub has a different shape than the one
+   for a file on disk, and the page read a field that was not there (`gpu_total` of undefined). The server now gives
+   both the same shape (`models.fit_of`), the page tolerates a missing figure, and (third) **a part of the page that
+   fails to draw no longer takes the rest with it**: an error boundary around the side panel and the transcript
+   says what failed and offers to try again (`ui/src/components/ErrorBoundary.tsx`).
+2. **Setting up a file right after downloading it** sent no file: the form kept the file's name where the request
+   wanted its id.
+
+Closes G-23. Not tested: a download interrupted half-way and resumed; a file larger than the free disk space (the
+verdict warns; the download was not attempted).
+
+### T-053 · 2026-12-01 00:30–01:20 and 09:40 · Anthropic with a real account: Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5 (R-014.4) — PASS on Sonnet and Opus; Haiku 80 of 81 checks; two defects found by the real API and fixed
+
+The key came from `Keys\anthropic key.ini` (entry `ANTHROPIC_AI_KEY`) through `tharavu provider add anthropic
+--key-file … --key-name …`: read by the program, never opened, printed or passed through a conversation (D-054).
+Budget of the provider: $100.00 (A-19). Prices as on Anthropic's pricing page that day, per million tokens, input /
+output / cached input: Haiku 5.5 $0.10 / $0.50 / $0.01, Sonnet 5.5 $2 / $10 / $0.10, Opus 5.5 $4 / $20 / $0.20; a
+write to the prompt cache is booked at 1.25 × input.
+
+**What failed first, in the order it happened**
+
+| # | What | Cause | Outcome |
+|---|---|---|---|
+| 1 | The provider's test: HTTP 400, "this API key is not scoped to a workspace" | the first key worked across an organisation's workspaces and has to name one in a header; there was nowhere to put a header | D-057 (extra headers, with a hint on exactly this error). The user then replaced the key with one for a single workspace; the test passed and listed the models |
+| 2 | First chat on Haiku 5.5: every request HTTP 400, `thinking.type.enabled` is not supported; **the turn ended as "done" with an empty answer** | these models take no reasoning budget; and a turn whose requests were all refused was not treated as failed | D-056: adaptive models are detected from the provider's own list and sent no budget; a refused turn ends as an error in the provider's words |
+| 3 | UC-18 on Opus 5.5: **12 of 14**. The second message of the chat was refused: `Invalid signature in thinking block … The system prompt differs from the one this block was created with` | the first turn saved a definition; the standing instructions were written afresh with it, and Opus's signed reasoning is bound to the instructions it was produced under | D-056: frozen instructions per chat for models that sign their reasoning, changes passed as a note, and recovery when a history is refused. Run again: 14 of 14; the chat that had been refused was opened again and answered |
+| 4 | The user saw chats ending "The budget of Anthropic (Claude) ($0.0788) is used up" and "The cost limit of $0.08 for one request was reached", and asked whether the tests were running into cost limits | both messages were UC-27, which sets those two limits far below what a request costs **on purpose**, to prove they stop a request, and puts them back | verified: no other chat met a limit; the limits were back at $2 per request and $20 per day and the budget at $100. The case's chats are now titled "LIMITS TEST, set very low on purpose …", and the runner has `--room` to check the head-room before a paid run |
+
+**Results** (`python scripts/run_usecases.py UC-n --model "<name>"`; records in `docs/evidence/usecases/UC-n@<model>.json`)
+
+| Case | Haiku 5.5 | Sonnet 5.5 | Opus 5.5 |
+|---|---|---|---|
+| UC-26 · a cloud model end to end: analysis with a chart judged against the truth, a picture read, back to the local model | 21/21 · $0.007 | 21/21 · $0.082 | 21/21 · $0.131 |
+| UC-27 · the limit of one request and the provider's budget stop a request; both put back | 13/13 · $0.006 | 13/13 · $0.072 | 13/13 · $0.129 |
+| UC-18 · semantic layer: define, use, change a metric across three turns | 14/14 · $0.006 | 14/14 · $0.084 | 14/14 · $0.165 (first run 12/14, row 3) |
+| UC-21 · a workbook with live formulas from messy reference data | 13/13 · $0.010 | 13/13 · $0.131 | 13/13 · $0.243 |
+| UC-20 · a long report written section by section, with figures | **12/13** · $0.054 | 13/13 · $0.571 | 13/13 · $1.385 |
+| UC-22 · a deck in a chosen theme, then changed | 15/15 · $0.029 | 15/15 · $0.432 | 15/15 · $1.028 |
+| | 88 of 89 | 89 of 89 | 89 of 89 |
+
+* **The one failure that stands: UC-20 on Haiku, "the regional fee income in it is right (at least four of five
+  regions)".** The report was written and assembled, every other check passed, and its regional figures were wrong.
+  Nothing in the platform refused or lost anything; the model's analysis was wrong. Recorded, not retried until it
+  passed: it is what the smallest model does with the hardest case.
+* Time per case: one to eight minutes (the local model: three to twenty for the same cases).
+* **Spent: $4.94 of $100.00**, of which $4.56 in the eighteen recorded runs above (Haiku $0.11, Sonnet $1.37, Opus
+  $3.08) and the rest in the failed first attempts. OpenAI unchanged at $0.0116 of $3.00.
+* The key: UC-26 and UC-27 look through everything the chats recorded (events, answers, tool output) for anything
+  shaped like a key, on every run: nothing. Before every commit of this round a program that reads the two key
+  files (and prints only counts) searched the staged and tracked files for both keys: 0 each time.
+
+Not tested: the effort setting on these models (G-34); a history long enough for the harness to condense it on a
+model that signs its reasoning, with a real account (the recovery is tested against the stand-in and once for real,
+row 3); Anthropic through Bedrock, Foundry or Vertex.
+
 ### T-052 · 2026-11-30 23:20–00:05 · Everything again after the evening's fixes — 635 passed on Windows, 514 on Linux from the wheel, 0 failed
 What T-050 and T-051 changed (the profiler, the sandbox's `da`, the PDF renderer's lock, the model commands, the
 wording of a refused turn) went through the automated tests once more, on the code as committed.

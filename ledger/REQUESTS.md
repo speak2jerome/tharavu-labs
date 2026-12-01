@@ -296,3 +296,52 @@ Sent while the end-to-end runs of R-011 and R-012 were in progress:
 | R-013.1 | The key in that file is the one to use | It must get from the file into the encrypted store without passing through a conversation, a log, a command line or the repository | `tharavu provider add openai --key-file … --key-name OPEN_AI_KEY` (new, with `provider test / models / key / budget` and `model add / list`); `Keys/` git-ignored | D-054 | T-051: the provider answers and lists 105 models; the key was searched for and found nowhere it must not be |
 | R-013.2 | GPT 6 Luna for testing cloud models | Real end-to-end chats on `gpt-6-luna`: an analysis with a chart judged against the truth, a picture, both limits, and the switch back to the local model | UC-26, UC-27 (`tests/usecases/cases3.py`); **Models** in the Studio | D-054 | T-051: UC-26 21/21, UC-27 13/13 |
 | R-013.3 | Budget = 3$ max | The provider's budget is $3.00 (requests are refused beyond it), and the testing stays far below | the provider's budget, enforced by the proxy's ledger | D-054, A-17 | T-051: $0.0116 spent in all; a turn was refused when the budget was set below the spend |
+
+## R-014 · 2026-12-01 · Test what was not tested, a second provider, packages, versioning, CI/CD, a logo — done, except the publishing itself, which is yours to start (OPEN_QUESTIONS L-4)
+
+Sent after the report on R-013:
+
+> Do these:
+>
+> 1. macOS, and the sandbox on Docker Engine for Linux. - Test it
+> 2. Downloading a model from the Studio. - test it
+> 3. The older cases UC‑1 to UC‑17 were not re-run after tonight's fixes. - test it
+> 4. Any cloud provider other than OpenAI with a real account. - Added anthropic api key "H:\Python\Local DA\Keys\anthropic key.ini" ANTHROPIC_AI_KEY= - test it using the latest haiku, sonnect and opus models.
+> 5. Once done Create a pypi package and a node package.. we are going to publish them in pypi.org and npm library for anyone to pull and use
+> 6. Create a versioning system and a CICD pipeline in github
+
+Sent while it was being worked on, in this order:
+
+> I have promotional 100$ credits for anthropic, so its all yours
+
+> Create a logo using chatgpt using claude in chrome for branding since we are opensouring this. Chatgpt is logged in - add this request to the list and continue
+
+> Replaced the key with non organizational one
+
+> The logo looks too simple, with not so good color combination. Come up something modern and better
+
+> Lot of your tests are running into costs limits. Please verify and then test
+
+(with two pictures of chats: "The budget of Anthropic (Claude) ($0.0788) is used up …" and "The cost limit of $0.08 for one request was reached …")
+
+> Also for the logo, use something relevant to our color theme. We are using orange-yellow-brown, but the logo you generated is blue-violet-purple
+
+> We will go with A for logo
+
+> The usage limit has been reset, please continue from where you left off
+
+(The work had stopped at a usage limit of the assistant doing it, and was taken up again from the ledger drafts
+and the repository.)
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-014.1 | macOS, and the sandbox on Docker Engine for Linux: test it | There is one computer here and it runs Windows. Test on machines that are those systems, on every push, and fix what they find; say plainly what such machines cannot show | `.github/workflows/ci.yml` (jobs *Tests*, *Whole suite with Docker Engine and LLMDyno*, *Installs and runs*), `scripts/smoke.py`; the fixes in `sandbox.py`, `hostos.py`, `models.py`, `vault.py`, `runtime.py`, `library.py`, `js/src/cli.ts` | D-061, D-063, D-058, D-059 | T-056: green on Ubuntu 26.04, Windows Server 2025 and macOS 26 (arm64) on the fifth push, after seven defects of the product were found and fixed; on Docker Engine 29.4 the suite with a real harness in the real sandbox, 582 passed. **Not shown by them:** a turn with a real model on either system, the sandbox on a Mac (G-32) |
+| R-014.2 | Downloading a model from the Studio: test it | A real download through the Studio's own pages, then set up, used once, removed | **Models → Local models** | – | T-054: pass; three defects found on the way and fixed |
+| R-014.3 | UC-1 … UC-17 were not re-run after the fixes: test it | All seventeen again with the real local model, on the code as it is now | `scripts/run_usecases.py UC-1 … UC-17` | – | T-055: 14 of 17 cases clean and 176 of 180 checks at the first run. Of the four failed checks two were the judge's (UC-7, judged again: 12/12), one could not be shown either way (UC-6) and one was one command over a limit (UC-17); UC-6 and UC-17 run again on the final code: 10/10 and 11/11 |
+| R-014.4 | A cloud provider other than OpenAI with a real account: Anthropic, key in `Keys\anthropic key.ini` (`ANTHROPIC_AI_KEY`), the latest Haiku, Sonnet and Opus | The key from the file into the encrypted store, never read by me or shown; the two cloud cases on each of Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5, and four of the heavy cases on each | `tharavu provider add anthropic --key-file …`; `da_server/thinking.py`; `llmdyno_helper.py` (adaptive thinking, extra headers) | D-056, D-057 | T-053: Sonnet 89/89, Opus 89/89 (after a fix: first 87/89), Haiku 88/89; $4.94 spent |
+| R-014.5 | A PyPI package and a node package, to be published for anyone to pull and use | Both built, checked for what must and must not be in them, installed by themselves on three systems and run; the names are free. **Publishing itself is not done:** it needs the owner's PyPI and npm accounts and a decision that cannot be taken back | `pyproject.toml`, `js/`, `scripts/check_packages.py`, `.github/workflows/release.yml`, `docs/releasing.md` | D-061 | T-057: wheel, source archive and npm tarball pass their checks and `twine check --strict`; installed and started on three systems; the release workflow rehearsed |
+| R-014.6 | A versioning system and a CI/CD pipeline on GitHub | One version in five places moved by one script; CI on every push; a release by pushing a tag | `scripts/release.py`, `.github/workflows/ci.yml`, `release.yml`, `.github/dependabot.yml`, `docs/releasing.md` | D-060, D-061 | T-056, T-057; `tests/test_release.py` |
+| R-014.7 | A logo made with ChatGPT through Claude in Chrome, for branding ("add this request to the list") | Proposals made in the user's ChatGPT through the browser; the user chooses | `docs/brand/`, the Studio's header and tab, both READMEs, a social card; `scripts/brand_assets.py` | D-062 | Two sets rejected by the user (too simple; wrong colours), option A of the third chosen. Looked at in the Studio, light and dark |
+| R-014.8 | "I have promotional 100$ credits for anthropic, so its all yours" | The provider's budget is $100.00: requests are refused beyond it. Spend what the testing needs, not more | the provider's budget | A-19 | T-053: $4.94 of $100.00 |
+| R-014.9 | "Replaced the key with non organizational one" | The first key needed a workspace named in a header and was refused; the new one is taken from the same file the same way | `tharavu provider key Anthropic --key-file …` | D-057 | T-053: the provider's test passed and listed the models |
+| R-014.10 | "Lot of your tests are running into costs limits. Please verify and then test" | Find out whether any test met a limit it was not meant to meet, before spending more | UC-27 (its chats are now titled "LIMITS TEST, set very low on purpose …"); `run_usecases.py --room` | – | T-053 row 4: the two messages in the pictures were UC-27's own, which sets those limits low on purpose and puts them back; no other chat met a limit; limits and budget verified afterwards |

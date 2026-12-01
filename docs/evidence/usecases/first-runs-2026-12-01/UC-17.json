@@ -1,0 +1,284 @@
+{
+ "note": "First run of 2026-12-01 (11:34-11:36), kept because it was not clean: 10 of 11 (16 commands where the case allows 15). The record beside this folder is the second run (11 of 11). The stream of events is left out. ledger/TESTS.md T-055.",
+ "events_left_out": 899,
+ "id": "UC-17",
+ "title": "A standard analysis with the recipes, answered as a report",
+ "model": null,
+ "session": "s_4a37e6e2",
+ "sessions": [
+  "s_4a37e6e2"
+ ],
+ "at": "2026-12-01 11:36:15",
+ "wall_s": 95.6,
+ "turns": [
+  {
+   "session": "s_4a37e6e2",
+   "prompt": "What drives loan defaults in the lending data? And is the gap in default rate between Self-Employed and Salaried borrowers real, or could it be chance? One chart is enough.",
+   "model": {
+    "name": "Qwen3.8-27B-UD-IQ3_XXS",
+    "profile": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "profile_id": "prof_38ed5ac4e8",
+    "kind": "local",
+    "provider": null,
+    "ctx": 65536,
+    "loaded": true,
+    "decode_tps": 63.5
+   },
+   "harness": {
+    "id": "pi",
+    "name": "Pi",
+    "version": "1.4.0"
+   },
+   "steps": [
+    {
+     "thinking": "The user is asking about lending data: factors behind loan defaults, and whether the default rate gap between self-employed and salaried is statistically significant. One chart is enough.\n\nThe `lending.lending.loans` table has about 5k rows and contains the following: loan_id, customer_id, branch_code, loan_product, principal, interest_rate, tenure_months, disbursed_on, credit_score, debt_to_income, employment_type, emis_missed, +1 additional. The \"+1 additional\" is probably a `defaulted` column.\n\nPlan:\n1. Use `da skill run drivers` to find the factors behind default (outcome) — this is the recommended tool for \"what drives the outcome.\"\n2. For the employment_type gap, `da skill run groups` — tests whether the difference between groups is real or just chance.\n3. Create one chart.\n\nLet's set the plan. 3–5 steps.\n\nSteps:\n- `da plan set --goal \"What drives loan defaults; is the Self-Employed vs Salaried default gap real?\" \"Confirm the default field in the lending data\" \"Identify factors behind defaults via the drivers skill\" \"Test the Self-Employed vs Salaried gap via the groups skill\" \"One chart of the findings\"`\n\nAfter that, run the commands. First, let's check the table to confirm the column names. `da know lending.lending.loans` will give us the columns. The data map already tells us the columns: \"..., debt_to_income, employment_type, emis_missed, +1 additional\". The +1 is probably `defaulted`.\n\nLet's proceed: first `da know`, then `da skill run drivers` (probably with an option for the outcome column), and `da skill run groups`.\n\nLet's get started. First, set the plan (this is analysis, so we need a plan).\n\nActually, let me check `da skill list` to understand the options for drivers and groups. The data map says this: `da skill run drivers` · `groups` · `trend` · `forecast` · `anomaly` · `pareto` · `segment` (options in `da skill list`).\n\nTo save round trips, I can run `da know lending.lending.loans` and `da skill list` in parallel.\n\nAfter that:\n- `da skill run drivers --?` I need the syntax. `da skill run drivers --help` might be helpful. Let's look at skill list first.\n\nLet's do this:\n1. `da plan set`\n2. In parallel: `da know lending.lending.loans`, `da skill list`\n\nAfter that, run drivers with the outcome=loans.defaulted (or whatever it's called).\n\nNext, for employment_type vs salaried, `da skill run groups`.\n\nThen, create the chart in Python: for example, a bar chart of default rate by employment type, or a drivers chart (importance of drivers). \"One chart is enough\" — I think the most useful chart would be either a bar chart of default rate by employment type with an annotation, or a chart of driver importance. The question is two-part, so one chart covering both: probably a bar chart of default rate by employment type (shows the gap), and the drivers answer is text. Or a bar chart of default rate by top drivers. Hmm.\n\nWhat seems most useful: bar chart of default rate by employment type (with counts), directly showing the gap. The drivers part is in the text. Or a combined chart: top drivers on the left, employment gap on the right. That's two subplots in one figure — still \"one chart\". I think the default rate by employment type is the central visual. Actually, the factors are the primary question, so a bar chart of default rates across the top factors is also possible. Hmm, but the factors include credit_score (continuous), debt_to_income (continuous), tenure, principal... The drivers skill probably quantifies the impact. The chart could be \"default rate by employment type\" — simple and directly answers Q2.\n\nOr, I can decide after seeing the drivers output. Let's get started.\n\nFirst, let me run the plan set."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan set --goal \"What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\" \"Confirm the default measure and columns in lending.loans\" \"Run drivers skill on the default outcome\" \"Test Self-Employed vs Salaried gap with the groups skill\" \"One chart of the key result\"",
+     "result": "ok: plan set: 1 steps, now on step 1\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [>] Confirm the default measure and columns in lending.loans Run drivers skill on the default outcome Test Self-Employed vs Salaried gap with the groups skill One c\nhint: when a step is finished: da plan next\n",
+     "is_error": false
+    },
+    {
+     "thinking": "It seems the plan got set up with a single step (the steps got merged into one). Let me add the remaining steps properly — actually, it shows \"ok: plan set: 1 steps\", so maybe it needs different delimiters. Let me check `da plan --help`... Actually, the data map says `da plan set` with 3–7 steps separated by \" | \". It looks like the shell consumed the quotes in a weird way — it displayed as \"1 steps\" with the text all mixed together. Probably I should use a different delimiter. Let me check the plan command help."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan --help",
+     "result": "ok: da plan: 5 commands\n  da plan set     Write the task list for this request: the goal in one line and 3 to 7 steps\n  da plan next    Mark the step in progress as done and start the next one\n  da plan add     Add a step to the list (after the one in progress, or at the end with --last)\n  da plan drop    Take a step off the list because it turned out not to be needed, saying why\n  da plan show    The current task list\nhint: da plan <command> --help shows one command's arguments and examples\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The pipe-delimited steps got merged into a single step (probably because the shell interpreted the `|` as a pipe... no wait, I should have quoted it. Hmm, I definitely used `|` inside double quotes. But the result shows one step containing all the text. Maybe the separator needs to be something different, like `;;`, or perhaps each step needs to be passed as a separate argument. Let me check `da plan set --help`."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan set --help",
+     "result": "usage: da plan set <steps> [--goal <goal>]\n\nWrite the task list for this request: the goal in one line and 3 to 7 steps. Do this before any work that needs more than a few tool calls; it replaces the previous list.\n\n  steps        the steps, separated by ' | ' or one per line\n  --goal       the request restated in one line: what, for which period, in which form\n  The steps can also come on standard input, e.g.  da plan set <<'Q'\\n…\\nQ\n\nexamples:\n  da plan set --goal \"Fee income by region, H1 2026, as a table\" \"Check the sources | Clean the branch master | Join and aggregate | Cross-check the total | Answer\"\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The pipe character worked in the example. It's possible that the earlier call got split by the shell. Let me try again using a heredoc to avoid the pipe issue."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan set --goal \"What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\" <<'Q'\nConfirm the default measure and columns in lending.loans\nRun drivers skill on the default outcome\nTest Self-Employed vs Salaried gap with the groups skill\nOne chart of the key result\nQ",
+     "result": "ok: plan set: 4 steps, now on step 1\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [>] Confirm the default measure and columns in lending.loans\n2. [ ] Run drivers skill on the default outcome\n3. [ ] Test Self-Employed vs Salaried gap with the groups skill\n4. [ ] One chart of the key result\nhint: when a step is finished: da plan next\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Alright, let's check the loan table, and at the same time verify the options for the skill list."
+    },
+    {
+     "tool": "bash",
+     "command": "da know lending.lending.loans",
+     "result": "ok: lending.lending.loans: 5,000 rows, 13 columns\ncolumn | type | nulls | distinct | values | notes\nloan_id | VARCHAR |  | 5000 | text, 7–7 characters | unique\ncustomer_id | VARCHAR |  | 3165 | e.g. C001017, C004115, C000068 | \nbranch_code | VARCHAR |  | 60 | e.g. BR006, BR038, BR039 | \nloan_product | VARCHAR |  | 4 | Personal (42%), Auto (23%), Home (20%), Business (15%) | \nprincipal | DECIMAL(10,2) |  | 4379 | 14700.0 … 30925700.0 (mean 1,371,235) | \ninterest_rate | DECIMAL(4,2) |  | 453 | 5.84 … 11.76 (mean 8.875) | \ntenure_months | BIGINT |  | 9 | 12 … 240 (mean 66.72); values: 12, 24, 36, 48, 60, 84, 120, 180 | \ndisbursed_on | DATE |  | 1454 | 2022-01-01 … 2026-02-08 | \ncredit_score | BIGINT |  | 339 | 468 … 890 (mean 704.3) | \ndebt_to_income | DECIMAL(3,3) |  | 732 | 0.03 … 0.895 (mean 0.3375) | \nemployment_type | VARCHAR |  | 4 | Salaried (55%), Self-Employed (22%), Business (17%), Retired (6%) | \nemis_missed | BIGINT |  | 8 | 0 … 7 (mean 0.6618); values: 0, 1, 2, 3, 4, 5, 6, 7 | \ndefaulted | BIGINT |  | 2 | 0 … 1 (mean 0.1296); values: 0, 1 | \nnote: profiled 12 h ago; --refresh reads the source again\nnote: unique, never null (possible keys): loan_id\nnote: sample row 1: L000001 | C003902 | BR009 | Personal | 352400.00 | 7.38 | 60 | 2024-07-12 | 853 | 0.581 | Business | 1 | 0\nnote: sample row 2: L000002 | C003000 | BR039 | Personal | 231100.00 | 7.57 | 60 | 2024-07-29 | 812 | 0.166 | Business | 1 | 0\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "da skill list",
+     "result": "ok: 7 skill(s)\nskill | what it does\nanomaly | values far from what is normal for their own group (a branch, a product, a customer), with a chart.\ndrivers | what explains an outcome: a model with a hold-out, a baseline to beat, and the main drivers.\nforecast | the next periods of a measure, with a check of how well the method would have done on the recent past.\ngroups | is the difference between groups real? Sizes, averages, the gap with its uncertainty, and a test.\npareto | who or what makes up the total: the biggest contributors, their cumulative share, and how concentrated it is.\nsegment | natural groups in the data (clusters), how many there are, and what sets each one apart.\ntrend | how a measure moves over time: growth, trend, seasonality, unusual periods, with a chart.\nhint: da skill run <skill> --help shows its options; every skill takes --table <table> or --sql \"<SELECT>\"\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The table has a `defaulted` column (0/1, average 0.1296 → about a 13% default rate). Step 1 complete.\n\nNext, I'll run the drivers skill with defaulted as the outcome variable. Let me check `da skill run drivers --help` for the options."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan next --note \"loans has defaulted 0/1 (~13% overall), plus credit_score, debt_to_income, tenure, principal, rate, product, employment_type, emis_missed\"",
+     "result": "ok: step 2 of 4 started\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [x] Confirm the default measure and columns in lending.loans  — loans has defaulted 0/1 (~13% overall), plus credit_score, debt_to_income, tenure, principal, rate, product, employment_type, emis_missed\n2. [>] Run drivers skill on the default outcome\n3. [ ] Test Self-Employed vs Salaried gap with the groups skill\n4. [ ] One chart of the key result\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "da skill run drivers --help",
+     "result": "usage: drivers.py [-h] [--table TABLE] [--sql SQL] [--name NAME]\n                  [--max-rows MAX_ROWS] --target TARGET [--features FEATURES]\n                  [--exclude EXCLUDE] [--test-size TEST_SIZE]\n\ndrivers: what explains an outcome: a model with a hold-out, a baseline to beat, and the main drivers.\n\nusage:\n  da skill run drivers --table lending.lending.loans --target defaulted [--features \"a,b,c\"] [--exclude \"id,notes\"]\n  --target    the outcome: yes/no (0/1, true/false, two labels) or a number\n  The data is split 75/25. A gradient-boosting model is compared with the simplest possible guess; drivers are\n  ranked by how much shuffling each one hurts the model on the hold-out (permutation importance).\n\noptions:\n  -h, --help            show this help message and exit\n  --table TABLE         a table: cache.x, files.x, conn.schema.table\n  --sql SQL             or a SELECT (DuckDB SQL) that returns the rows to\n                        analyse\n  --name NAME           base name for the files this skill saves (default: the\n                        skill's name)\n  --max-rows MAX_ROWS   refuse more rows than this (aggregate in SQL first)\n  --target TARGET\n  --features FEATURES\n  --exclude EXCLUDE\n  --test-size TEST_SIZE\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Next, I'll run drivers with target defaulted. Features: credit_score, debt_to_income, tenure_months, principal, interest_rate, loan_product, employment_type, emis_missed. Exclude loan_id, customer_id, branch_code, disbursed_on (dates aren't very useful; and branch_code could be noise). Actually, I might include disbursed_on as a date — the model can't use dates directly; exclude it.\n\nCommand:\nda skill run drivers --table lending.lending.loans --target defaulted --exclude \"loan_id,customer_id,branch_code,disbursed_on\"\n\nThis should automatically include the rest."
+    },
+    {
+     "tool": "bash",
+     "command": "da skill run drivers --table lending.lending.loans --target defaulted --exclude \"loan_id,customer_id,branch_code,disbursed_on\" --name loan_default_drivers",
+     "result": "ok: AUC 0.746 on the hold-out for defaulted = 1 (0.5 is chance, 1.0 is perfect)\n5,000 rows, 8 features; trained on 3,750, tested on 1,250 held out\n13.0% of rows are 1; accuracy 87.8% against 87.0% for always guessing the common outcome\nthe model separates the outcomes moderately\nmain drivers (how much the model loses when the feature is shuffled):\nfeature | importance | direction\ndebt_to_income | 0.11 | higher debt_to_income goes with higher chance of 1 (ρ +0.21)\ncredit_score | 0.06 | higher credit_score goes with lower chance of 1 (ρ -0.20)\nloan_product | 0.02 | highest for Business (15.5%), lowest for Home (7.4%)\nprincipal | 0.01 | higher principal goes with lower chance of 1 (ρ -0.05)\ntenure_months | 0.0097 | higher tenure_months goes with higher chance of 1 (ρ +0.06)\nemployment_type | 0.007 | highest for Self-Employed (15.3%), lowest for Salaried (11.3%)\ninterest_rate | 0.0004 | higher interest_rate goes with higher chance of 1 (ρ +0.19)\nnote: drivers are associations in this data, not proven causes\nsaved: outputs/loan_default_drivers.png\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The driver skill has been executed. Main drivers: debt_to_income is the strongest factor (ρ +0.21), followed by credit_score (ρ -0.20), then loan_product, principal, tenure, employment_type, interest_rate.\n\nNote: interest_rate has a low importance value (0.0004), yet ρ is +0.19 — this is interesting, but I'll go with the importance ranking.\n\nStep 2 complete. Next is the groups skill: test whether the difference in default rates between Self-Employed and Salaried is real.\n\nCheck `da skill run groups --help`."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan next --note \"drivers: debt_to_income and credit_score dominate; employment_type a weak driver (SE 15.3% vs Salaried 11.3%)\"",
+     "result": "ok: step 3 of 4 started\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [x] Confirm the default measure and columns in lending.loans  — loans has defaulted 0/1 (~13% overall), plus credit_score, debt_to_income, tenure, principal, rate, product, employment_type, emis_missed\n2. [x] Run drivers skill on the default outcome  — drivers: debt_to_income and credit_score dominate; employment_type a weak driver (SE 15.3% vs Salaried 11.3%)\n3. [>] Test Self-Employed vs Salaried gap with the groups skill\n4. [ ] One chart of the key result\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "da skill run groups --help",
+     "result": "usage: groups.py [-h] [--table TABLE] [--sql SQL] [--name NAME]\n                 [--max-rows MAX_ROWS] --group GROUP --value VALUE [--a A]\n                 [--b B]\n\ngroups: is the difference between groups real? Sizes, averages, the gap with its uncertainty, and a test.\n\nusage:\n  da skill run groups --table crm.crm.customers --group segment --value age\n  da skill run groups --sql \"SELECT app_version, success::int AS ok FROM cache.upi\" --group app_version --value ok\n  --group   the column that defines the groups       --value  a number, or a yes/no outcome (0/1, true/false)\n  --a / --b compare exactly these two groups (default: the two largest; with more groups an overall test is added)\n\noptions:\n  -h, --help           show this help message and exit\n  --table TABLE        a table: cache.x, files.x, conn.schema.table\n  --sql SQL            or a SELECT (DuckDB SQL) that returns the rows to\n                       analyse\n  --name NAME          base name for the files this skill saves (default: the\n                       skill's name)\n  --max-rows MAX_ROWS  refuse more rows than this (aggregate in SQL first)\n  --group GROUP\n  --value VALUE\n  --a A\n  --b B\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Run groups on employment_type, value is defaulted, and compare Self-Employed and Salaried with --a/--b. However, the two largest groups are Salaried (55%) and Self-Employed (22%), and the overall test is added when there are more groups. For clarity, use --a \"Self-Employed\" --b \"Salaried\" to compare exactly these two groups."
+    },
+    {
+     "tool": "bash",
+     "command": "da skill run groups --table lending.lending.loans --group employment_type --value defaulted --a \"Self-Employed\" --b \"Salaried\" --name se_vs_salaried_default",
+     "result": "ok: Self-Employed 15.3% against Salaried 11.3%: a gap of +4.0 points; unlikely to be chance\nemployment_type | rows | rate\nSalaried | 2,731 | 11.3%\nSelf-Employed | 1,099 | 15.3%\nBusiness | 862 | 14.8%\nRetired | 308 | 14.0%\n95% interval for the gap: +1.5 to +6.4 points; two-proportion test p < 0.001\nacross all 4 groups: chi-square test p = 0.002 (the groups differ)\nnote: a difference between groups is not proof of cause: the groups may differ in other ways too\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The difference is real: self-employed 15.3% vs. salaried 11.3%, a +4.0pp difference, 95% CI +1.5 to +6.4pp, p < 0.001.\n\nOne more check worth doing: is this difference just reflecting differences in credit score / DTI? The note says \"the groups may differ in other respects as well.\" A simple cross-check: compare the mean credit_score and mean DTI between SE and salaried. If SE borrowers have systematically lower scores / higher DTI, then the difference is largely explained by those risk factors (which are the real drivers). This is a good analyst-style check and it's quick to do in da sql. It's not strictly required, but it reinforces the answer. The user asked \"is the difference real, or is it due to chance?\" — the group skill answered that: it's real. But a caveat: part of it may be due to composition. A simple query will make that clear.\n\nLet me run a quick da sql to get the mean credit score, DTI, and principal by employment type."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan next --note \"gap is real: +4.0pp, 95% CI +1.5 to +6.4, p<0.001\"",
+     "result": "ok: step 4 of 4 started\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [x] Confirm the default measure and columns in lending.loans  — loans has defaulted 0/1 (~13% overall), plus credit_score, debt_to_income, tenure, principal, rate, product, employment_type, emis_missed\n2. [x] Run drivers skill on the default outcome  — drivers: debt_to_income and credit_score dominate; employment_type a weak driver (SE 15.3% vs Salaried 11.3%)\n3. [x] Test Self-Employed vs Salaried gap with the groups skill  — gap is real: +4.0pp, 95% CI +1.5 to +6.4, p<0.001\n4. [>] One chart of the key result\n",
+     "is_error": false
+    },
+    {
+     "tool": "bash",
+     "command": "da sql <<'SQL'\nSELECT employment_type,\n       count(*) n,\n       round(avg(credit_score), 1) avg_score,\n       round(avg(debt_to_income), 3) avg_dti,\n       round(avg(principal), 0) avg_principal,\n       round(avg(interest_rate), 2) avg_rate\nFROM lending.lending.loans\nGROUP BY 1 ORDER BY 1;\nSQL",
+     "result": "ok: 4 row(s) × 6 column(s) · 12 ms\nemployment_type | n | avg_score | avg_dti | avg_principal | avg_rate\nBusiness | 862 | 703.6 | 0.341 | 1399611 | 8.88\nRetired | 308 | 702.3 | 0.337 | 1370225 | 8.89\nSalaried | 2731 | 704 | 0.339 | 1366665 | 8.87\nSelf-Employed | 1099 | 705.9 | 0.331 | 1360618 | 8.87\nnote: lending.lending.loans: from the cache (1.7 h old; da refresh src_lending__lending__loans to re-read)\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Interesting — the groups have nearly identical average credit scores (702–706), DTI (0.331–0.341), principal, and interest rate. In other words, this gap isn't explained by these visible risk factors: even at comparable scores/DTI, Self-Employed defaults about 4pp more. This is a noteworthy insight.\n\nNext, one chart. The drivers skill saved outputs/loan_default_drivers.png. Let me check what that looks like — \"one chart is enough.\" The user said one chart is enough, meaning they want one chart, not necessarily that I have to use the skill's chart. Let me look at the saved chart and see if it's good.\n\nActually, let me think about which single chart best answers both questions:\n1. What are the drivers of default → importance by feature (from the drivers skill).\n2. Is the SE vs Salaried gap real → bar chart of default rates by employment type.\n\nThe skill's chart is probably already a bar chart of driver importance. That answers Q1. The answer to Q2 can be conveyed in a table within the text (4 rows). \"One chart is enough\" — a table isn't a chart. So, show the drivers chart as the single chart, and put the group comparison in a Markdown table. That fits the \"how to answer\" guidance (key figures as a Markdown table).\n\nLet me check the saved chart."
+    },
+    {
+     "tool": "bash",
+     "command": "ls -la outputs/ && da look outputs/loan_default_drivers.png \"what does this chart show, axes, labels, readable?\"",
+     "result": "total 9200\ndrwxrwxrwx 1 root root   4096 Dec  1 11:17 .\ndrwxrwxrwx 1 root root   4096 Nov 30 18:32 ..\n-rwxr-xr-x 1 root root 112795 Nov 30 01:43 Attrition CHRO deck.pdf\n-rwxr-xr-x 1 root root  71577 Nov 30 01:43 Attrition CHRO deck.pptx\n-rwxrwxrwx 1 root root 221769 Dec  1 01:04 board-fee-h1-2026.docx\n-rwxrwxrwx 1 root root 262046 Dec  1 01:04 board-fee-h1-2026.html\n-rwxrwxrwx 1 root root 551462 Dec  1 01:04 board-fee-h1-2026.pdf\n-rwxrwxrwx 1 root root    433 Dec  1 00:49 board_fee_by_month.csv\n-rwxrwxrwx 1 root root    502 Dec  1 00:49 board_fee_by_region.csv\n-rw-r--r-- 1 root root  50659 Dec  1 00:49 board_fee_by_region.png\n-rw-r--r-- 1 root root   1092 Dec  1 00:49 board_fee_misses.csv\n-rwxrwxrwx 1 root root   2069 Dec  1 00:49 board_fee_region_month.csv\n-rw-r--r-- 1 root root  84415 Dec  1 00:49 board_fee_trend.png\n-rw-r--r-- 1 root root  65034 Dec  1 00:49 board_fee_variance_heatmap.png\n-rw-r--r-- 1 root root  64708 Nov 30 09:38 drivers_default.png\n-rw-r--r-- 1 root root  60621 Nov 30 09:40 employment_default_rate.png\n-rwxrwxrwx 1 root root 243234 Dec  1 00:50 fee-board.docx\n-rwxrwxrwx 1 root root 290249 Dec  1 00:50 fee-board.html\n-rwxrwxrwx 1 root root 494723 Dec  1 00:50 fee-board.pdf\n-rwxrwxrwx 1 root root 144424 Dec  1 01:16 fee-h1-2026-board-report.docx\n-rwxrwxrwx 1 root root 160080 Dec  1 01:16 fee-h1-2026-board-report.html\n-rwxrwxrwx 1 root root 504905 Dec  1 01:16 fee-h1-2026-board-report.pdf\n-rwxrwxrwx 1 root root 196106 Nov 30 23:44 fee-income-board-h1-2026.docx\n-rwxrwxrwx 1 root root 227761 Nov 30 23:44 fee-income-board-h1-2026.html\n-rwxrwxrwx 1 root root 468948 Nov 30 23:37 fee-income-board-h1-2026.pdf\n-rwxrwxrwx 1 root root 146731 Nov 30 22:52 fee-income-h1-2026.docx\n-rwxrwxrwx 1 root root 161127 Nov 30 22:52 fee-income-h1-2026.html\n-rwxrwxrwx 1 root root 453254 Nov 30 22:52 fee-income-h1-2026.pdf\n-rwxrwxrwx 1 root root   1654 Nov 30 22:43 fee_h1_2026.csv\n-rw-r--r-- 1 root root   4067 Dec  1 01:19 fee_h1_2026_board_deck.json\n-rwxrwxrwx 1 root root  85054 Dec  1 01:19 fee_h1_2026_board_deck.pdf\n-rwxrwxrwx 1 root root  61238 Dec  1 01:19 fee_h1_2026_board_deck.pptx\n-rwxrwxrwx 1 root root 241995 Dec  1 01:08 fee_h1_2026_deck.pdf\n-rwxrwxrwx 1 root root  50468 Dec  1 01:08 fee_h1_2026_deck.pptx\n-rw-r--r-- 1 root root   3142 Dec  1 01:19 fee_h1_2026_townhall.json\n-rwxrwxrwx 1 root root 283386 Dec  1 01:19 fee_h1_2026_townhall.pdf\n-rwxrwxrwx 1 root root  56182 Dec  1 01:19 fee_h1_2026_townhall.pptx\n-rw-r--r-- 1 root root   5304 Dec  1 01:12 fee_income_H1_2026.json\n-rw-r--r-- 1 root root    463 Nov 30 23:43 fee_income_by_region.csv\n-rw-r--r-- 1 root root  46460 Nov 30 23:43 fee_income_by_region.png\n-rwxrwxrwx 1 root root  28861 Dec  1 00:57 fee_income_by_region_H1_2026.xlsx\n-rwxrwxrwx 1 root root    517 Dec  1 01:14 fee_income_by_region_h1_2026.csv\n-rw-r--r-- 1 root root  49253 Dec  1 01:14 fee_income_by_region_h1_2026.png\n-rw-r--r-- 1 root root  53060 Nov 30 09:43 fee_income_by_region_h1_fy2025.png\n-rwxrwxrwx 1 root root    132 Nov 30 09:25 fee_income_by_region_h1_fy26.csv\n-rwxrwxrwx 1 root root    894 Dec  1 00:46 fee_income_h1_2026.csv\n-rwxrwxrwx 1 root root  91025 Dec  1 00:53 fee_income_h1_2026.pdf\n-rw-r--r-- 1 root root  37685 Nov 30 22:38 fee_income_h1_2026.png\n-rwxrwxrwx 1 root root  43085 Dec  1 00:53 fee_income_h1_2026.pptx\n-rwxrwxrwx 1 root root  16732 Dec  1 01:12 fee_income_h1_2026.xlsx\n-rwxr-xr-x 1 root root 110768 Nov 30 23:53 fee_income_h1_2026_board.pdf\n-rwxr-xr-x 1 root root  55925 Nov 30 23:53 fee_income_h1_2026_board.pptx\n-rwxrwxrwx 1 root root  96553 Dec  1 00:55 fee_income_h1_2026_townhall.pdf\n-rwxrwxrwx 1 root root  56118 Dec  1 00:55 fee_income_h1_2026_townhall.pptx\n-rw-r--r-- 1 root root    474 Nov 30 23:43 fee_income_monthly.csv\n-rw-r--r-- 1 root root    284 Nov 30 22:47 fee_income_monthly_h1_2026.csv\n-rw-r--r-- 1 root root  55855 Nov 30 22:45 fee_income_monthly_vs_target.png\n-rw-r--r-- 1 root root    173 Dec  1 00:37 fee_income_posted_by_region_h1_2026.csv\n-rw-r--r-- 1 root root  47807 Dec  1 00:37 fee_income_posted_by_region_h1_2026.png\n-rw-r--r-- 1 root root   1037 Dec  1 01:12 fee_income_region_month_2026H1.csv\n-rw-r--r-- 1 root root 107330 Nov 30 23:43 fee_income_trend_vs_target.png\n-rw-r--r-- 1 root root  45362 Nov 30 09:52 fee_income_vs_target.png\n-rw-r--r-- 1 root root    646 Nov 30 22:52 fee_misses_h1_2026.csv\n-rw-r--r-- 1 root root    397 Dec  1 01:14 fee_monthly_vs_target_h1_2026.csv\n-rw-r--r-- 1 root root  50935 Dec  1 01:14 fee_monthly_vs_target_h1_2026.png\n-rw-r--r-- 1 root root 117963 Dec  1 01:14 fee_region_monthly_small_multiples.png\n-rw-r--r-- 1 root root  38267 Nov 30 10:45 fee_target_gap_h1_2026.png\n-rw-r--r-- 1 root root    891 Nov 30 23:43 fee_target_misses.csv\n-rw-r--r-- 1 root root    726 Dec  1 01:14 fee_target_misses_h1_2026.csv\n-rwxrwxrwx 1 root root    764 Nov 30 22:34 fees_h1_2026.csv\n-rw-r--r-- 1 root root    478 Dec  1 01:00 h1_2026_fee_by_channel.csv\n-rw-r--r-- 1 root root    589 Dec  1 00:59 h1_2026_fee_by_month.csv\n-rw-r--r-- 1 root root    797 Dec  1 00:59 h1_2026_fee_by_region.csv\n-rw-r--r-- 1 root root  54234 Dec  1 00:59 h1_2026_fee_by_region.png\n-rw-r--r-- 1 root root 122163 Dec  1 00:59 h1_2026_fee_trend_vs_target.png\n-rw-r--r-- 1 root root   1046 Dec  1 00:59 h1_2026_target_misses.csv\n-rwxrwxrwx 1 root root  76277 Nov 30 01:33 heatmap_page.png\n-rwxr-xr-x 1 root root 205786 Nov 30 12:51 ifood_customer_analysis.pdf\n-rwxr-xr-x 1 root root 272579 Nov 30 12:51 ifood_customer_analysis.pptx\n-rw-r--r-- 1 root root 217773 Nov 30 11:49 ifood_income_spend.png\n-rw-r--r-- 1 root root  55274 Nov 30 11:49 ifood_response_by_segment.png\n-rw-r--r-- 1 root root  62110 Nov 30 11:50 ifood_spend_concentration.png\n-rw-r--r-- 1 root root  66552 Nov 30 09:17 loan_default_by_employment.png\n-rw-r--r-- 1 root root  64708 Dec  1 11:35 loan_default_drivers.png\ndrwxrwxrwx 1 root root   4096 Dec  1 11:10 pbi\ndrwxrwxrwx 1 root root   4096 Dec  1 11:33 scheduled\n-rwxrwxrwx 1 root root  30738 Dec  1 11:30 uc14_chart.png\n-rwxrwxrwx 1 root root    134 Dec  1 09:58 uc2_fee_by_region.csv\n-rwxrwxrwx 1 root root    590 Dec  1 09:58 uc2_fee_by_segment_region.csv\n-rwxrwxrwx 1 root root    196 Dec  1 10:02 uc3_fee_per_head.csv\n-rw-r--r-- 1 root root    180 Dec  1 10:06 uc4_anomalies.csv\n-rw-r--r-- 1 root root  96747 Dec  1 10:06 uc4_anomaly.png\n-rw-r--r-- 1 root root  84167 Dec  1 10:09 uc4_default_drivers.png\n-rwxrwxrwx 1 root root    149 Dec  1 10:13 uc5_footfall_by_tier.csv\n-rwxrwxrwx 1 root root    141 Dec  1 10:13 uc5_upi_by_version.csv\n-rwxrwxrwx 1 root root 150479 Dec  1 11:01 uc7_h1_review.pdf\n-rwxrwxrwx 1 root root  76420 Dec  1 11:01 uc7_h1_review.pptx\n-rwxrwxrwx 1 root root 360006 Dec  1 11:17 uc8_board_pack.pdf\n-rwxrwxrwx 1 root root 182433 Dec  1 11:17 uc8_board_pack.pptx\n-rw-r--r-- 1 root root  78728 Dec  1 11:07 uc8_cost_to_income.png\nok: looked at outputs/loan_default_drivers.png\n\nThe chart is a horizontal bar chart titled \"What drives defaulted: debt_to_income matters most\". The y-axis lists seven features: debt_to_income, credit_score, loan_product, principal, tenure_months, employment_type, and interest_rate. The x-axis is labeled \"loss in AUC when shuffled\" and ranges from 0.00 to 0.10, with gridlines at 0.02 intervals. All labels and numbers are clearly readable. The bars show debt_to_income with the highest value (approx. 0.11), followed by credit_score (approx. 0.065), loan_product (approx. 0.018), principal (approx. 0.012), tenure_months (approx. 0.010), employment_type (approx. 0.008), and interest_rate (near zero).\nnote: 1500×825 px, 63 KB\nnote: sent as 1280×704 px, 8 s\nhint: ask something specific for a sharper answer: da look <file> \"<question>\"; --region zooms in; numbers are best verified from the data\n",
+     "is_error": false
+    },
+    {
+     "thinking": "The driver chart is good: horizontal bar chart of the main drivers. This becomes the one chart. The group comparison is placed in a markdown table.\n\nAll steps are complete. Let's finalize step 4 (the chart is the one saved by the skill, and we're using it as the single chart). Mark it as done and write the answer.\n\nAnswer structure:\n1. First, the findings: defaults are driven by DTI and credit score, and the gap between SE and Salaried is real.\n2. Key numbers table: drivers with importance + direction.\n3. Chart line: ![...](outputs/loan_default_drivers.png)\n4. What it means: 2-4 insights:\n   - DTI and credit score are dominant; together they explain most of it.\n   - Product mix matters: Business is highest at 15.5%, Home is lowest at 7.4%.\n   - The SE gap is real (p<0.001), but the average score/DTI is almost identical across the entire employment group — meaning the gap isn't due to visible risk factors, so it's not explained by that; employment type itself carries weak incremental signal (importance 0.007, small).\n   - Interest rate: ρ +0.19 but low importance — the rate correlates with defaults, but after the other factors it adds nothing to the model (rate may be correlated with score).\n5. Caveats: association, not causation; 13% base rate; model AUC 0.746 is moderate.\n\nKeep it concise. Table:\n\n| Driver | Importance (AUC loss when shuffled) | Direction |\n| debt_to_income | 0.11 | Higher → more defaults (ρ +0.21) |\n| credit_score | 0.06 | Higher → fewer defaults (ρ −0.20) |\n| loan_product | 0.02 | Business highest (15.5%), Home lowest (7.4%) |\n| principal | 0.01 | Larger → slightly fewer defaults |\n| tenure_months | 0.01 | Longer → slightly more |\n| employment_type | 0.007 | SE highest (15.3%), Salaried lowest (11.3%) |\n| interest_rate | 0.0004 | Correlates (ρ +0.19) but adds nothing after the other factors |\n\nAnd a table for the SE vs Salaried gap:\n\n| Group | Loans | Default rate |\n| Salaried | 2,731 | 11.3% |\n| Self-employed | 1,099 | 15.3% |\n\nGap +4.0pp, 95% CI +1.5 to +6.4pp, p<0.001.\n\nOne chart: the driver chart.\n\nCaveats: data is from cache (1.7 hours ago — noted in the SQL; the driver run was probably also from cache). Actually, the driver skill output didn't have a note about cache; the da sql did. The profile note said \"profiled 12 hours ago.\" For the numbers, I'll add a short note that the data is from a cached read (about 1.7 hours ago). Hmm — the driver skill probably also read from cache. Let me add a one-liner: \"lending table is from a cache read (about 2 hours ago).\"\n\nAlso worth mentioning: 13.0% of all loans default; the model AUC on holdout is 0.746.\n\nInsight on composition: average credit score across the entire employment group is 702-706, average DTI 0.331-0.341 — nearly identical. So the SE gap isn't driven by these visible risk factors; it's a residual difference on top of them.\n\nMark plan step 4 as done."
+    },
+    {
+     "tool": "bash",
+     "command": "da plan next --note \"used the drivers chart as the single chart; SE-vs-Salaried gap goes in a table\"",
+     "result": "ok: all 4 steps done\n\ngoal: What drives loan defaults in lending data, and is the Self-Employed vs Salaried default gap real?\n1. [x] Confirm the default measure and columns in lending.loans  — loans has defaulted 0/1 (~13% overall), plus credit_score, debt_to_income, tenure, principal, rate, product, employment_type, emis_missed\n2. [x] Run drivers skill on the default outcome  — drivers: debt_to_income and credit_score dominate; employment_type a weak driver (SE 15.3% vs Salaried 11.3%)\n3. [x] Test Self-Employed vs Salaried gap with the groups skill  — gap is real: +4.0pp, 95% CI +1.5 to +6.4, p<0.001\n4. [x] One chart of the key result  — used the drivers chart as the single chart; SE-vs-Salaried gap goes in a table\nhint: now give the user the answer\n",
+     "is_error": false
+    },
+    {
+     "thinking": "Now, writing the final answer. Concisely, following the format."
+    },
+    {
+     "text": "**Defaults are driven first by debt-to-income and credit score, and the Self-Employed vs Salaried gap is real, not chance.** Across all 5,000 loans, 13.0% default. A gradient-boosting model on 8 risk features scores AUC 0.746 on a held-out 25% (0.5 = chance) — moderate but usable.\n\nMain drivers, ranked by how much the model loses when each is shuffled:\n\n| Driver | Importance | Direction |\n|---|---|---|\n| debt_to_income | 0.11 | higher DTI → more defaults (ρ +0.21) |\n| credit_score | 0.06 | higher score → fewer defaults (ρ −0.20) |\n| loan_product | 0.02 | Business highest (15.5%), Home lowest (7.4%) |\n| principal | 0.01 | larger loans slightly safer |\n| tenure_months | 0.01 | longer tenure slightly riskier |\n| employment_type | 0.007 | Self-Employed highest (15.3%), Salaried lowest (11.3%) |\n| interest_rate | 0.0004 | correlates (ρ +0.19) but adds nothing once the others are known |\n\n![What drives loan defaults: driver importance](outputs/loan_default_drivers.png)\n\nLook at the step-change: DTI and credit score carry most of the signal; everything else, employment included, is a minor correction on top.\n\n**Is the Self-Employed gap real? Yes.**\n\n| Employment | Loans | Default rate |\n|---|---|---|\n| Salaried | 2,731 | 11.3% |\n| Self-Employed | 1,099 | 15.3% |\n\nGap of +4.0 points; 95% interval +1.5 to +6.4 points; two-proportion test p < 0.001. And it's not just a composition effect: average credit score (702–706) and average DTI (0.331–0.341) are nearly identical across all four employment types, so Self-Employed borrowers default ~4 points more at comparable visible risk levels — though employment type itself adds only a little incremental predictive power (importance 0.007).\n\n> **Note:** These are associations in historical data, not proven causes; the lending table came from a cache read (~2 hours old). Interest rate's low importance despite its correlation suggests rate moves with credit risk rather than driving defaults on its own.\n\nWant me to break down the gap by loan product or score band next, to see where Self-Employed risk concentrates?"
+    }
+   ],
+   "artifacts": [
+    {
+     "path": "outputs/loan_default_drivers.png",
+     "kind": "image",
+     "bytes": 64708
+    }
+   ],
+   "final_text": "**Defaults are driven first by debt-to-income and credit score, and the Self-Employed vs Salaried gap is real, not chance.** Across all 5,000 loans, 13.0% default. A gradient-boosting model on 8 risk features scores AUC 0.746 on a held-out 25% (0.5 = chance) — moderate but usable.\n\nMain drivers, ranked by how much the model loses when each is shuffled:\n\n| Driver | Importance | Direction |\n|---|---|---|\n| debt_to_income | 0.11 | higher DTI → more defaults (ρ +0.21) |\n| credit_score | 0.06 | higher score → fewer defaults (ρ −0.20) |\n| loan_product | 0.02 | Business highest (15.5%), Home lowest (7.4%) |\n| principal | 0.01 | larger loans slightly safer |\n| tenure_months | 0.01 | longer tenure slightly riskier |\n| employment_type | 0.007 | Self-Employed highest (15.3%), Salaried lowest (11.3%) |\n| interest_rate | 0.0004 | correlates (ρ +0.19) but adds nothing once the others are known |\n\n![What drives loan defaults: driver importance](outputs/loan_default_drivers.png)\n\nLook at the step-change: DTI and credit score carry most of the signal; everything else, employment included, is a minor correction on top.\n\n**Is the Self-Employed gap real? Yes.**\n\n| Employment | Loans | Default rate |\n|---|---|---|\n| Salaried | 2,731 | 11.3% |\n| Self-Employed | 1,099 | 15.3% |\n\nGap of +4.0 points; 95% interval +1.5 to +6.4 points; two-proportion test p < 0.001. And it's not just a composition effect: average credit score (702–706) and average DTI (0.331–0.341) are nearly identical across all four employment types, so Self-Employed borrowers default ~4 points more at comparable visible risk levels — though employment type itself adds only a little incremental predictive power (importance 0.007).\n\n> **Note:** These are associations in historical data, not proven causes; the lending table came from a cache read (~2 hours old). Interest rate's low importance despite its correlation suggests rate moves with credit risk rather than driving defaults on its own.\n\nWant me to break down the gap by loan product or score band next, to see where Self-Employed risk concentrates?",
+   "status": "done",
+   "wall_s": 95.3,
+   "stats": {
+    "requests": 13,
+    "tool_calls": 16,
+    "output_tokens": 4589,
+    "context_tokens": 17224,
+    "context_limit": 65536,
+    "cost_usd": 0.0
+   },
+   "error": null,
+   "notices": [],
+   "peak_context": 17224,
+   "decode_tps": [
+    64.0,
+    63.5,
+    63.4,
+    63.2,
+    62.9,
+    62.5,
+    62.4,
+    62.2,
+    61.8,
+    61.9,
+    61.6,
+    60.2,
+    59.8
+   ],
+   "attached": [],
+   "answered_by": {
+    "name": "DA Qwen3.8-27B IQ3_XXS 64k",
+    "kind": "local",
+    "provider": null
+   },
+   "cost_usd": 0.0
+  }
+ ],
+ "extra": {
+  "approved": [],
+  "gpu": {
+   "peak_mib": 14209,
+   "peak_with_power_bi_open_mib": null,
+   "total_mib": 16303,
+   "samples": 18,
+   "samples_with_power_bi_open": 0
+  }
+ },
+ "checks": [
+  {
+   "name": "turn 1 finished",
+   "ok": true,
+   "detail": "done"
+  },
+  {
+   "name": "used the drivers recipe",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "used the group-comparison recipe",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "Self-Employed default rate 15.3%",
+   "ok": true,
+   "detail": "expected 15.3"
+  },
+  {
+   "name": "Salaried default rate 11.3%",
+   "ok": true,
+   "detail": "expected 11.3"
+  },
+  {
+   "name": "names a real driver (debt-to-income or credit score)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "says whether the gap could be chance",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "made a chart",
+   "ok": true,
+   "detail": "outputs/loan_default_drivers.png"
+  },
+  {
+   "name": "the answer is a short report, not a file list",
+   "ok": true,
+   "detail": "table=True chart embedded=True ends in a file list=False"
+  },
+  {
+   "name": "the chart is embedded where it is discussed",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "it took few steps (at most 15 commands, 8 minutes)",
+   "ok": false,
+   "detail": "16 commands, 95.3 s"
+  }
+ ]
+}
