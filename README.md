@@ -298,11 +298,14 @@ Where Power BI Desktop is not available the analyst is told so, reads reports fr
 dashboards as workbooks, documents or decks; nothing pretends to be a Power BI report. Without any office program
 the `.docx`, `.pptx` and `.xlsx` files are still written, and the answer says what was not made.
 
-What has been run where: everything on Windows, by hand and by the tests. On Linux and macOS, by GitHub's machines
-on every push: the tests on both; on Linux the whole suite with Docker Engine, a real harness in the real sandbox
-against a stand-in for the model; and on each of the three systems the package installed by itself, started,
-its Studio fetched, a vault kept with that system's own key store, stopped, and started at sign-in the way that
-system does it. Nobody has yet used it on a Mac or a Linux desktop with a real model (see *Known gaps*).
+What has been run where: everything on Windows, by hand and by the tests. On Linux and macOS, by GitHub's machines:
+the tests on both; on each of the three systems the package installed by itself, started, its Studio fetched, a
+vault kept with that system's own key store, stopped, and started at sign-in the way that system does it. On
+Linux the whole suite with Docker Engine, a real harness in the real sandbox, and **a real model** (a small one,
+Qwen3-4B, on the CPU) answering a question about a file through the whole chain, checked against the figures. On
+**a Mac** (Intel, with Colima as its Docker) the whole suite in the real sandbox. Nobody has yet used it by hand
+on a Mac or a Linux desktop, with a GPU model there, or with Docker Desktop on a Mac (see *Known gaps*).
+`python scripts/real_model_check.py` runs the same check on any computer.
 
 ## Adding a data source
 
@@ -519,7 +522,9 @@ One version number covers the Python package, the npm package and the Studio; `p
 it the same everywhere (`show`, `check`, `bump patch|minor|major|rc`, `tag --push`). A release is a tag
 `v<version>` on `main`: pushing it builds everything, installs the wheel on Linux, Windows and macOS, runs the
 tests from the installed package, and only then publishes to PyPI and npm and makes a GitHub release.
-Every push runs the tests on the three systems and, on Linux, the whole suite with Docker Engine and LLMDyno.
+Every push runs the tests on the three systems and, on Linux, the whole suite with Docker Engine and LLMDyno
+(`ci.yml`). Every push to `main` also runs a real model on the CPU through the whole chain on Linux, and the whole
+suite in the real sandbox on a Mac (`real.yml`, kept apart so that a slow run there never colours the CI badge).
 The rules and the one-time set-up: [docs/releasing.md](docs/releasing.md).
 
 ## Troubleshooting
@@ -581,10 +586,11 @@ See [ledger/OPEN_QUESTIONS.md](ledger/OPEN_QUESTIONS.md). The ones worth knowing
   every chat. Read the *Read as* line and the note under an answer.
 - **macOS and Linux are tested by machines, not yet by a person.** Every push runs the tests on both and the
   installed package's start, vault and start-at-sign-in on both; on Linux also the whole suite in the real sandbox
-  on Docker Engine with a stand-in for the model (the first runs found seven defects, all fixed). What no
-  hosted machine has: a GPU model, so no turn with a real model has run on either; Docker on a Mac, so the sandbox
-  has not run there at all; a desktop session, LibreOffice, or a keyring that asks for a password. Expect rough
-  edges; `tharavu doctor` is the place to start.
+  on Docker Engine, and a real model on the CPU answering a checked question end to end; on an Intel Mac with
+  Colima the whole suite in the real sandbox. The first runs found eight defects in the product, all fixed. What
+  no hosted machine has: a GPU, so no large model has run on either and Metal is untried; a Mac with Apple
+  silicon and Docker (those runners cannot run a virtual machine), Docker Desktop on a Mac, a desktop session,
+  LibreOffice, or a keyring that asks for a password. Expect rough edges; `tharavu doctor` is the place to start.
 - **Two cloud providers were tested with real accounts**, end to end (an analysis with a chart, a picture, a
   workbook, a long report, a deck, the limit of one request, the provider's budget, and back to the local model):
   **OpenAI** (GPT-6 Luna) and **Anthropic** (Claude Haiku 5.5, Sonnet 5.5 and Opus 5.5). The others (Gemini,

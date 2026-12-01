@@ -235,6 +235,9 @@ def tag(push: bool, allow_branch: str | None = None) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):    # a Windows console's code page has no "→" (bump wrote, then crashed)
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="Versions and releases of Tharavu Labs.")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("show", help="the version, and where it is written")

@@ -815,6 +815,12 @@ class Runtime:
                 status, error = "error", refusal_text(turn.model_error, self.desc)
             elif code not in (0, None) and not turn.last_text:
                 status, error = "error", self._failure_text(out_path, err_path, code)
+            elif not turn.answered and not turn.last_text:
+                # Requests went out and nothing came back, and the harness still ended "well" (CI on Linux,
+                # 2026-12-01: the model server had died, the turn showed as done with an empty answer).
+                down = (self.desc or {}).get("kind") == "local" and not config.env("LLM_UPSTREAM") and not self._llama_health()
+                status, error = "error", (f"the model did not answer any of the {turn.stats['requests']} request(s)"
+                                          + ("; its server is not running: Stop runtime, then Start" if down else ""))
             if turn.stats["requests"]:
                 (config.SANDBOX_HOME / sid / ".turn" / "started").write_text(str(time.time()), encoding="utf-8")
         except RuntimeNotReady as e:                           # it may not start: a limit reached, no model chosen

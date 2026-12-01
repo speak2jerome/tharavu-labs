@@ -93,9 +93,12 @@ def popen_tied(args: list[str], **kw) -> tuple[subprocess.Popen, object]:
     if IS_WIN:
         proc = subprocess.Popen(args, creationflags=kw.pop("creationflags", NOWIN), **kw)
         return proc, _job_for(proc)
-    if IS_LINUX:
+    if IS_LINUX and threading.current_thread() is threading.main_thread():
         proc = subprocess.Popen(args, preexec_fn=_pdeathsig, **kw)
         return proc, True
+    # Linux sends PR_SET_PDEATHSIG's signal when the *thread* that started the child ends, not the process. The
+    # model server is started from a thread that ends as soon as the runtime is up, and on Linux it was killed three
+    # seconds after it had loaded (CI, 2026-12-01). From any other thread, the watcher process does the same job.
     proc = subprocess.Popen(args, **kw)
     return proc, _watch_parent(proc)
 

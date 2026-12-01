@@ -109,5 +109,14 @@ publish jobs then wait until a person approves them. A package version cannot be
 | package | the wheel, the source archive and the npm tarball build, and hold what they should and nothing they should not |
 | install | the wheel installed on each system: the Studio starts, serves its pages, keeps a vault with the system's own key, starts at sign-in, stops; the npm launcher starts the same program |
 
-What no hosted runner has is not run there: a model on a GPU, Power BI Desktop, Microsoft Office, the test databases,
-real provider accounts. Those are run on a developer's machine and recorded in `ledger/TESTS.md`.
+[`.github/workflows/real.yml`](../.github/workflows/real.yml) runs on every push to `main`, on `try/…` branches, by
+hand and every Monday, apart from `ci.yml` so that a slow run never colours the CI badge:
+
+| Job | What it proves |
+|---|---|
+| linux | a real model (Qwen3-4B on the CPU, 2.5 GB, cached) through the whole chain: LLMDyno sets up llama.cpp and the model, the Studio starts it, the harness runs in the sandbox on Docker Engine, and `scripts/real_model_check.py` checks the analyst's answer about a file against the figures (about seven minutes for the turn) |
+| mac-sandbox | the whole suite with a real harness in the real sandbox on a Mac: an Intel runner with Colima as its Docker (Homebrew's docker and buildx; the home folder shared writable) |
+
+What no hosted runner has is not run there: a model on a GPU, Metal, an Apple-silicon Mac with Docker, Power BI
+Desktop, Microsoft Office, the test databases, real provider accounts. Those are run on a developer's machine and
+recorded in `ledger/TESTS.md`.

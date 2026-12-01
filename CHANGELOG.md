@@ -3,6 +3,40 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
+## 0.5.0 — unreleased
+
+The same on every system: no internal name from before the platform had its own, commands that read the same on
+Windows, macOS and Linux, and a real model and a Mac in the tests.
+
+### New
+- **`tharavu vision`** downloads the selected local model's vision part (and `--check` says whether it is there),
+  so an installed copy can read images on any system. Before, only a checkout had a way to get it.
+- **A real model in CI.** Every push to `main` runs a small model on the CPU of a Linux machine through the whole
+  chain (LLMDyno, llama.cpp, the runtime, the harness in the sandbox on Docker Engine) and checks its answer to a
+  question about a file against figures that are known. `python scripts/real_model_check.py` does the same on any
+  computer.
+- **The sandbox on a Mac in CI**: the whole suite, with a real harness in the real sandbox, on an Intel Mac with
+  Colima as its Docker.
+
+### Changed
+- **Internal names are Tharavu's.** Environment variables are `THARAVU_*` (`THARAVU_STATE`, `THARAVU_UI_PORT`, …),
+  containers, network and image `tharavu-…`, and databases see the connection as "Tharavu Labs". An older
+  installation keeps working: `LOCALDA_*` variables are still read when the new one is not set, the old
+  `localda-…` containers and network are removed when the runtime starts, the old sandbox image is re-tagged
+  instead of rebuilt, and the Studio moves what it remembered in the browser (theme, panel widths, the open chat).
+- **The README's commands work on every system**: paths with `/`, `python scripts/…` in an activated environment,
+  and one section on working from a checkout. `tharavu autostart status` and `tharavu status` replace the
+  Windows-only advice in the troubleshooting table.
+- Messages that pointed at scripts of a checkout name the `tharavu` command instead ("choose one under Models, or
+  `tharavu use`"; "start Docker", not only "start Docker Desktop").
+
+### Fixed
+- **On a computer without a GPU a turn could be stopped as "nothing happened for 300 seconds"** while the model
+  was still reading the turn's first request (over five minutes on four CPU cores). The runtime now asks the local
+  model server whether it is working, and a model that is working is not a stall.
+- `da find` missed the files in `data/` when a database had been looked at first in the same workspace.
+- `tharavu stop` could say "not running" about a Studio it had just stopped.
+
 ## 0.4.0 — 2026-12-01
 
 The first version meant to be installed rather than checked out.

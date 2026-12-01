@@ -54,6 +54,46 @@ def test_a_child_started_tied_ends_when_its_parent_is_killed(tmp_path):
             parent.kill()
 
 
+def test_a_child_started_from_a_thread_lives_while_its_process_does(tmp_path):
+    """The runtime starts the model server from a thread that ends once the runtime is up. On Linux the tie used to
+    be PR_SET_PDEATHSIG, whose signal comes when that *thread* ends: the server was killed three seconds after it
+    had loaded (CI, 2026-12-01). The child must live as long as the process, and still end with it."""
+    parent_code = (
+        "import sys, threading, time\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from da_server import hostos\n"
+        "keep = []\n"
+        "def start():\n"
+        "    keep.append(hostos.popen_tied([sys.executable, '-c', 'import time; time.sleep(120)']))\n"
+        "t = threading.Thread(target=start)\n"
+        "t.start(); t.join()\n"
+        "print(keep[0][0].pid, flush=True)\n"
+        "time.sleep(120)\n")
+    parent = subprocess.Popen([sys.executable, "-c", parent_code], stdout=subprocess.PIPE, text=True, creationflags=hostos.NOWIN)
+    try:
+        child_pid = int(parent.stdout.readline().strip())
+        time.sleep(4)                                   # the thread has long ended
+        alive = psutil.pid_exists(child_pid) and psutil.Process(child_pid).status() != psutil.STATUS_ZOMBIE
+        assert alive, "the child died with the thread that started it"
+        parent.kill()
+        parent.wait(10)
+
+        def gone() -> bool:
+            try:
+                return psutil.Process(child_pid).status() == psutil.STATUS_ZOMBIE
+            except psutil.NoSuchProcess:
+                return True
+        t0 = time.time()
+        while time.time() - t0 < 12 and not gone():
+            time.sleep(0.3)
+        if not gone():
+            psutil.Process(child_pid).kill()
+            pytest.fail("the child outlived its killed parent")
+    finally:
+        if parent.poll() is None:
+            parent.kill()
+
+
 def test_one_instance_at_a_time(tmp_path):
     first = hostos.lock_file(tmp_path / "x.lock")
     assert first is not None
