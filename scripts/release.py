@@ -5,7 +5,8 @@
     python scripts/release.py sync                    one place has drifted: write the version into all of them again
     python scripts/release.py bump patch|minor|major|rc|release|<version>     write the next version everywhere
     python scripts/release.py notes [<version>]       that version's section of CHANGELOG.md (the text of the GitHub release)
-    python scripts/release.py tag [--push]            date the changelog section, commit it, tag v<version> (and push: that publishes)
+    python scripts/release.py tag [--push]            date the changelog section, point the README's PyPI badge at the
+                                                      version, commit, tag v<version> (and push: that publishes)
 
 The rules (docs/releasing.md says them at length):
 
@@ -31,11 +32,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 INIT = ROOT / "da_server" / "__init__.py"
 CHANGELOG = ROOT / "CHANGELOG.md"
+README = ROOT / "README.md"
 PACKAGES = [ROOT / "js" / "package.json", ROOT / "ui" / "package.json"]
 LOCKS = [ROOT / "js" / "package-lock.json", ROOT / "ui" / "package-lock.json"]
 
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$")
 SECTION = re.compile(r"^## (\d+\.\d+\.\d+(?:-rc\.\d+)?) — (unreleased|\d{4}-\d{2}-\d{2})\s*$", re.M)
+# The README's PyPI badge names the released version in its address. A badge that looks the version up is kept by
+# shields.io's and GitHub's caches for up to six hours: after 0.5.0 was out it still said v0.4.0, and purging GitHub's
+# copy only fetched the stale one again. An address per version has nothing stale to serve. `tag` writes it.
+BADGE = re.compile(r"(img\.shields\.io/badge/PyPI-)v\d+\.\d+\.\d+(?:--rc\.\d+)?(-[0-9a-f]{6})")
 
 
 class Problem(Exception):
@@ -150,6 +156,9 @@ def check(tag: str | None = None, quiet: bool = False) -> tuple:
             raise Problem(f"CHANGELOG.md still says '{semver(cur)} — unreleased': python scripts/release.py tag dates it")
         if not says_something(mine[2]):
             raise Problem(f"CHANGELOG.md: the section for {semver(cur)} has nothing in it yet")
+        said = badge_says()
+        if said is not None and said != badge(cur):
+            raise Problem(f"README.md's PyPI badge says {said}, expected {badge(cur)}: python scripts/release.py tag writes it")
     if not quiet:
         print(f"{semver(cur)}" + (f" (Python: {pep440(cur)})" if cur[3] else "") + f": the same in {len(places)} places; changelog section "
               + ("not yet released" if mine[1] == "unreleased" else f"dated {mine[1]}"))
@@ -168,6 +177,29 @@ def write_all(new: tuple) -> None:
         # the file (its order, its indentation) stays as npm wrote it
         n = 2 if p in LOCKS and ((data.get("packages") or {}).get("") or {}).get("version") == old else 1
         p.write_text(raw.replace(f'"version": "{old}"', f'"version": "{semver(new)}"', n), encoding="utf-8", newline="\n")
+
+
+def badge(t: tuple) -> str:
+    """The version as the README's static badge writes it: v1.2.3, v1.2.3--rc.1 (shields.io reads "--" as one "-")."""
+    return "v" + semver(t).replace("-", "--")
+
+
+def badge_says() -> str | None:
+    """What the README's PyPI badge says, or None when the README has no such badge."""
+    m = BADGE.search(README.read_text(encoding="utf-8")) if README.exists() else None
+    return m[0][len(m[1]):-len(m[2])] if m else None
+
+
+def write_badge(t: tuple) -> bool:
+    """Point the README's PyPI badge at version t. True when the file changed."""
+    if not README.exists():
+        return False
+    text = README.read_text(encoding="utf-8")
+    new = BADGE.sub(lambda m: m[1] + badge(t) + m[2], text, count=1)
+    if new == text:
+        return False
+    README.write_text(new, encoding="utf-8")
+    return True
 
 
 def bump(how: str) -> tuple:
@@ -220,9 +252,14 @@ def tag(push: bool, allow_branch: str | None = None) -> None:
         raise Problem(f"CHANGELOG.md: the section for {semver(cur)} has nothing in it yet: say what changed before releasing it")
     text = CHANGELOG.read_text(encoding="utf-8")
     today = dt.date.today().isoformat()
+    changed = []
     if f"## {semver(cur)} — unreleased" in text:
         CHANGELOG.write_text(text.replace(f"## {semver(cur)} — unreleased", f"## {semver(cur)} — {today}", 1), encoding="utf-8")
-        git("add", "CHANGELOG.md")
+        changed.append("CHANGELOG.md")
+    if write_badge(cur):
+        changed.append("README.md")
+    if changed:
+        git("add", *changed)
         git("commit", "-m", f"Release {semver(cur)}")
     git("tag", "-a", name, "-m", f"Tharavu Labs {semver(cur)}\n\n{notes(None)}")
     print(f"Tagged {name}.")

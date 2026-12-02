@@ -49,9 +49,14 @@ python scripts/release.py tag --push    # dates the section, commits "Release x.
 `tag` refuses when anything is uncommitted, when the branch is not `main`, when the section is empty, or when the tag
 exists already (a released version is never changed: fix it in the next one).
 
+The README's PyPI badge names the version in its address (`img.shields.io/badge/PyPI-v0.5.0-…`), and `tag` writes the
+new one into the release commit; `check --tag` refuses a README that names another. A badge that looks the version up
+was kept for hours by shields.io's and GitHub's caches and showed the previous release after 0.5.0 was out.
+
 Pushing the tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml):
 
-1. **check**: the tag is the version in the files; the changelog section is dated and says something.
+1. **check**: the tag is the version in the files; the changelog section is dated and says something; the README's
+   PyPI badge names this version.
 2. **build**: the Studio, the wheel, the source archive, the npm tarball; `scripts/check_packages.py` looks through
    them for what must be there and for what must never be (anything of one installation, anything shaped like a key).
 3. **verify**: on Linux, Windows and macOS the wheel is installed by itself, the test suite runs from the installed

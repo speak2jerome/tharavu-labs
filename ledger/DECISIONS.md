@@ -122,6 +122,26 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-068 · The README's PyPI badge names the released version in its address — accepted
+2026-12-02 · R-018, T-063
+
+After 0.5.0 was published the README's badge (`img.shields.io/pypi/v/tharavu-labs`) still said v0.4.0 on GitHub
+and on PyPI. shields.io answers with `max-age=21600`; GitHub's image proxy kept its copy for that long, and a purge
+of that copy (`curl -X PURGE`, which GitHub documents) fetched v0.4.0 again from a shields.io edge that had not
+expired either. Every release would show the previous version for up to six hours.
+
+**Choice:** a static badge whose address names the version (`img.shields.io/badge/PyPI-v0.5.0-e8a15c`; a release
+candidate is written `v0.6.0--rc.1`). A new version is a new address, so no cache has an old copy of it.
+`release.py tag` writes it into the release commit next to the dated changelog, and `release.py check --tag` (the
+release workflow's first job) refuses a README that names another version, so the README inside the published
+package always names its own version.
+
+**Rejected:** purging GitHub's proxy after each release (shown not to work while shields.io's edge is stale); a
+query parameter per release on the dynamic badge (if anything asks for it before PyPI has the version, it caches the
+old one for six hours under the new address); a badge from another service (the same caching). **Cost:** between
+pushing the tag and PyPI publishing it (about fifteen minutes) GitHub's README names a version PyPI does not have
+yet, and names it for good if the release fails; the next release corrects it.
+
 ## D-067 · The README positions the product and the manual lives in `docs/`; npm is opt-in for a release — accepted
 2026-12-02 · R-017, T-062
 

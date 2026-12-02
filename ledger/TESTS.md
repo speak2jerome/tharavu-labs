@@ -34,6 +34,16 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-063 · 2026-12-02 · The PyPI badge after a release (R-018) — PASS
+
+| Check | Result |
+|---|---|
+| shields.io, asked directly for `pypi/v/tharavu-labs` | "PyPI: v0.5.0" (`max-age=21600`) |
+| GitHub's copy of that badge (camo), before and after `curl -X PURGE` (`{"status": "ok"}`) | "PyPI: v0.4.0" both times, six times over a minute (`X-Cache: HIT`, age counting from the purge): the refetch got a stale shields.io copy |
+| The new address `img.shields.io/badge/PyPI-v0.5.0-e8a15c` | "PyPI: v0.5.0" |
+| `tests/test_release.py` | passed: `tag` writes the badge into the release commit and leaves the other badges; `check --tag` refuses a README naming v0.3.0 for v0.4.0, after the older reasons (an undated section) are reported first; `v0.6.0--rc.1` for a candidate |
+| `python scripts/release.py check --tag v0.5.0` on the repository | passes (the README names v0.5.0) |
+
 ### T-062 · 2026-12-02 · The new README and docs, and the release of 0.5.0 (R-017) — PASS: 0.5.0 on PyPI and GitHub, without npm
 
 | Check | Result |

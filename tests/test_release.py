@@ -37,6 +37,7 @@ def test_versions_are_semantic_with_release_candidates_in_two_spellings():
     assert nxt("0.4.0", "rc") == "0.4.1-rc.1" and nxt("0.4.1-rc.1", "rc") == "0.4.1-rc.2"
     assert nxt("0.4.1-rc.2", "release") == "0.4.1" and nxt("0.4.1-rc.2", "patch") == "0.4.1"
     assert nxt("0.4.0", "0.5.0-rc.1") == "0.5.0-rc.1"
+    assert release.badge(p("0.5.0")) == "v0.5.0" and release.badge(p("0.6.0-rc.1")) == "v0.6.0--rc.1"   # shields.io: "--" is one "-"
     for v, how in (("0.4.0", "0.4.0"), ("0.4.0", "0.3.9"), ("0.4.0", "release"), ("0.4.1", "0.4.1-rc.1")):
         with pytest.raises(release.Problem):                                   # never backwards, never the same, a candidate comes before its release
             release.next_version(p(v), how)
@@ -54,11 +55,14 @@ def repo(tmp_path, monkeypatch):
             "": {"name": d, "version": "0.4.0"}, "node_modules/left-pad": {"version": "0.4.0"}}}, indent=2) + "\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\nNewest first.\n\n## 0.4.0 — unreleased\n\n### New\n- everything\n\n## 0.3.0 — 2026-11-01\n\n- before\n",
                                            encoding="utf-8")
+    (tmp_path / "README.md").write_text('<p><a href="https://pypi.org/project/x/"><img src="https://img.shields.io/badge/PyPI-v0.3.0-e8a15c" alt="PyPI"></a>\n'
+                                        '<img src="https://img.shields.io/badge/Python-3.12-b9571f" alt="Python"></p>\n', encoding="utf-8")
     for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.com")):
         monkeypatch.setenv(k, v)                           # a machine with no git identity (CI) can still commit here
     monkeypatch.setattr(release, "ROOT", tmp_path)
     monkeypatch.setattr(release, "INIT", tmp_path / "da_server" / "__init__.py")
     monkeypatch.setattr(release, "CHANGELOG", tmp_path / "CHANGELOG.md")
+    monkeypatch.setattr(release, "README", tmp_path / "README.md")
     monkeypatch.setattr(release, "PACKAGES", [tmp_path / "js" / "package.json", tmp_path / "ui" / "package.json"])
     monkeypatch.setattr(release, "LOCKS", [tmp_path / "js" / "package-lock.json", tmp_path / "ui" / "package-lock.json"])
     return tmp_path
@@ -110,7 +114,13 @@ def test_a_release_is_a_dated_changelog_section_and_a_tag_on_main(repo, capsys):
     assert git(repo, "tag", "--list").strip() == "v0.4.0"
     assert "## 0.4.0 — 20" in (repo / "CHANGELOG.md").read_text(encoding="utf-8") and git(repo, "log", "-1", "--format=%s").strip() == "Release 0.4.0"
     assert "- everything" in git(repo, "tag", "-l", "--format=%(contents)", "v0.4.0")
+    readme = (repo / "README.md").read_text(encoding="utf-8")
+    assert "badge/PyPI-v0.4.0-e8a15c" in readme and "badge/Python-3.12-b9571f" in readme, "only the PyPI badge names the release"
+    assert "README.md" in git(repo, "show", "--name-only", "--format=", "HEAD"), "the badge is part of the release commit"
     assert release.main(["check", "--tag", "v0.4.0"]) == 0
+    (repo / "README.md").write_text(readme.replace("PyPI-v0.4.0", "PyPI-v0.3.0"), encoding="utf-8")
+    assert release.main(["check", "--tag", "v0.4.0"]) == 1 and "badge says v0.3.0, expected v0.4.0" in capsys.readouterr().err
+    (repo / "README.md").write_text(readme, encoding="utf-8")
     assert release.main(["tag"]) == 1 and "exists already" in capsys.readouterr().err                          # a released version is never changed
 
     # the next piece of work gets a section of its own above the released one

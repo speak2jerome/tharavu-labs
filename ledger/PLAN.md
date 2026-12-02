@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-02 (Phase 19: R-017, the README and 0.5.0 on PyPI; npm set aside).
+Last update: 2026-12-02 (Phase 20: R-018, the PyPI badge names its version).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -203,6 +203,14 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 19.3 | The rest moved into `docs/`; links and anchors checked; the PyPI description built and checked | ☑ T-062 |
 | 19.4 | A release that skips npm unless it is switched on | ☑ |
 | 19.5 | To `main`, CI green; 0.5.0 tagged and published to PyPI; both pages checked | ☑ T-062 |
+
+## Phase 20 — A version badge that is right after a release (R-018) ☑
+
+| Step | What | Status |
+|---|---|---|
+| 20.1 | Why the badge said v0.4.0: GitHub's and shields.io's caches; a purge does not help | ☑ T-063 |
+| 20.2 | A badge per version, written by `release.py tag`, insisted on by `check --tag` (D-068) | ☑ T-063 |
+| 20.3 | To `main`; the README on GitHub checked | ☑ |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

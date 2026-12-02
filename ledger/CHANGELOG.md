@@ -2,6 +2,20 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-02 — ninth round (R-018): a PyPI badge that names its version
+
+### Project
+- **`README.md`**: the PyPI badge is `img.shields.io/badge/PyPI-v0.5.0-e8a15c` instead of a lookup that caches kept
+  at v0.4.0 (D-068).
+- **`scripts/release.py`**: `badge()`, `badge_says()`, `write_badge()`; `tag` puts the badge into the release commit,
+  `check --tag` refuses a README that names another version. `tests/test_release.py` covers both and the spelling
+  of a release candidate. `docs/releasing.md` says so.
+
+### Outside this computer
+- GitHub's cached copy of the old badge was purged once (`curl -X PURGE` on its camo address); it fetched v0.4.0
+  again, which is what led to D-068. The page of 0.5.0 on PyPI keeps the old badge address, frozen with that
+  version; its caches expire within six hours.
+
 ## 2026-12-02 — eighth round (R-017): a short README, the manual in `docs/`, 0.5.0 on PyPI
 
 ### Project

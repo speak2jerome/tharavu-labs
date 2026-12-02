@@ -390,3 +390,17 @@ Sent after the report that CI on `main` was green again:
 | R-017.1 | "Forget npm for now" | No npm work today (L-11 set aside), and a release must no longer wait for npm or fail on it | `.github/workflows/release.yml` (npm only with the repository variable `NPM_PUBLISH=true`; the GitHub release follows PyPI when npm is skipped), `docs/releasing.md`, OPEN_QUESTIONS L-11 | D-067 | T-062: the release ran without npm (skipped) and made the GitHub release |
 | R-017.2 | "Update the docs in GitHub and pypi. It still shows as ci failed." | On GitHub both badge addresses already read "CI - passing" when this was asked (checked). PyPI showed the README of 0.4.0: a badge address from then and an npm badge for a package that does not exist. A PyPI page changes only with a new version, so: release 0.5.0, which was ready (CI and `real.yml` green on `main`) and carries the new README | `README.md`; the tag `v0.5.0` | D-067 | T-062: 0.5.0 on PyPI with the new README; its CI badge reads "passing" there |
 | R-017.3 | "the read me is way too long. Keep it sharp, precise, proper positioning and use case … how the product is positioned among similar products and alternatives" | A README of about 130 lines that says who it is for (sensitive data, analysed locally), the three ideas it is built on (local first, secure by design, your own definitions), what it is for, how LLMDyno sizes a local model, that cloud models are there when needed, how to install, how it compares and when something else is the better choice. Everything else moved, unchanged, into `docs/` | `README.md`; `docs/guide.md`, `models.md`, `platforms.md`, `troubleshooting.md`, `development.md`, `limitations.md`; the package's description and keywords; the repository's description on GitHub | D-067 | T-062: 619 → 128 lines; links and anchors checked; rendered on GitHub and PyPI |
+
+## R-018 · 2026-12-02 · "Broken icon, wrong version" on the README's top — done (the version; the icon is the user's network)
+
+A screenshot of the README's top on GitHub: the logo as a broken image, and the PyPI badge saying v0.4.0. Then,
+when I began to look into the logo:
+
+> Broken icon, wrong version
+
+> Ignore the logo issue, thats just my office network, look the rest
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-018.1 | "wrong version" | The PyPI badge showed v0.4.0 an hour after 0.5.0 was out. shields.io already answered v0.5.0, but GitHub's copy (camo, `max-age=21600`) still held v0.4.0, and purging it fetched v0.4.0 again from a shields.io cache. Make the badge right now and after every release | `README.md` (a badge per version), `scripts/release.py` (`tag` writes it, `check --tag` insists), `tests/test_release.py`, `docs/releasing.md` | D-068 | T-063 |
+| R-018.2 | "Broken icon … Ignore the logo issue, thats just my office network" | Left as it is: `raw.githubusercontent.com` answers (200, the PNG) and PyPI showed the logo | – | – | – |
