@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.5.0 — unreleased
+## 0.5.0 — 2026-12-02
 
 The same on every system: no internal name from before the platform had its own, commands that read the same on
 Windows, macOS and Linux, and a real model and a Mac in the tests.
