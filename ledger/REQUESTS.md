@@ -404,3 +404,12 @@ when I began to look into the logo:
 |---|---|---|---|---|---|
 | R-018.1 | "wrong version" | The PyPI badge showed v0.4.0 an hour after 0.5.0 was out. shields.io already answered v0.5.0, but GitHub's copy (camo, `max-age=21600`) still held v0.4.0, and purging it fetched v0.4.0 again from a shields.io cache. Make the badge right now and after every release | `README.md` (a badge per version), `scripts/release.py` (`tag` writes it, `check --tag` insists), `tests/test_release.py`, `docs/releasing.md` | D-068 | T-063 |
 | R-018.2 | "Broken icon … Ignore the logo issue, thats just my office network" | Left as it is: `raw.githubusercontent.com` answers (200, the PNG) and PyPI showed the logo | – | – | – |
+
+## R-019 · 2026-12-03 · Stop the auto starter: it holds the GPU — done
+
+> Please stop the auto starter please, I am not able to do anything else on my GPU and it wont close without restarting either
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-019.1 | "stop the auto starter" | Remove the start-at-sign-in task, and stop what it started, so that nothing of Tharavu Labs holds the GPU until the user starts it | this PC: the scheduled task "Tharavu Labs" deleted (`tharavu autostart remove`), the Studio stopped and kept stopped (`tharavu stop`, `state/keeper.off`), the runtime's containers stopped | – | the model server (`llama-server`, 11 GB of the RTX 5080's 16 GB) ended with the Studio; GPU memory in use 14,069 MiB before, 1,429 MiB after; no Tharavu process left; `tharavu-agent`, `-edge`, `-llm` stopped |
+| R-019.2 | "it wont close without restarting" | The keeper brings the Studio back when it ends, by design (D-042); the only ways to stop it were `stop.cmd` / `tharavu stop` and *Stop runtime* in the Studio, and none of them was where the user looked | – | – | OPEN_QUESTIONS U-6 |

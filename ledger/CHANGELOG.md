@@ -2,6 +2,17 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-03 — R-019: the start-at-sign-in task removed from this PC
+
+### Machine
+- **The scheduled task "Tharavu Labs" is deleted** (`tharavu autostart remove`): the Studio no longer starts when the
+  user signs in, and nothing restarts it. It was holding the GPU (the model, 11 GB) all the time.
+- **The Studio is stopped and kept stopped** (`tharavu stop`, `state/keeper.off`); the runtime's containers
+  `tharavu-agent`, `-edge`, `-llm` stopped. To use it again: `start.cmd` (or `tharavu start`); to have it start at
+  sign-in again: `tharavu autostart install`.
+- Left running: the six test databases `tharavu-testdbs-*` (restart policy `unless-stopped`, about 6 GB of memory,
+  no GPU).
+
 ## 2026-12-02 — ninth round (R-018): a PyPI badge that names its version
 
 ### Project
