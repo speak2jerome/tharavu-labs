@@ -34,7 +34,7 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
-### T-062 · 2026-12-02 · The new README and docs, and the release of 0.5.0 (R-017) — in progress
+### T-062 · 2026-12-02 · The new README and docs, and the release of 0.5.0 (R-017) — PASS: 0.5.0 on PyPI and GitHub, without npm
 
 | Check | Result |
 |---|---|
@@ -43,6 +43,12 @@ the case itself created; the permissions are taken back afterwards.
 | The wheel's PyPI description: `uv build --wheel`, `twine check --strict` | PASSED; all 25 links and pictures absolute (`raw.githubusercontent.com`, `github.com/…/blob/main/…`); summary and keywords as intended |
 | `python scripts/release.py check` | the version is 0.5.0 in the five places |
 | The suite on this PC without sandbox, sources, model, Power BI, Office and web (the release's own selection) | 567 selected, exit 0 (all passed) |
+| CI on `main` for the README commit `ab0da84` (46812021745) | success, all eleven jobs at the first attempt; badge "CI - passing" |
+| The README as GitHub renders it | headings, the screenshots, the comparison table and the install block as intended (in the browser pane) |
+| Release run 46813392382 for `v0.5.0` | check, build, the wheel verified on Linux, Windows and macOS, **PyPI published**, **npm skipped** (no `NPM_PUBLISH`), **GitHub release made**: the first run of that job |
+| PyPI after the release | `pypi.org/pypi/tharavu-labs/json`: version 0.5.0, the new summary, the README of 128 lines with five badges (no npm). The page in the browser: "CI passing"; the shields.io version badge still showed v0.4.0 from its cache |
+| Installed from PyPI into an empty environment (`uv pip install tharavu-labs==0.5.0`, no cache) | `tharavu version`: 0.5.0; `tharavu vision --help` present |
+| CI on `main` for `7cad00f` ("Release 0.5.0", 46813387775) | success |
 
 ### T-061 · 2026-12-01 16:10–20:02 UTC · A real model on Linux and the sandbox on a Mac, on GitHub's machines (R-016) — PASS: a real model answers right through the whole chain on Linux, and the sandbox suite passes on a Mac; three defects of the product found and fixed on the way
 

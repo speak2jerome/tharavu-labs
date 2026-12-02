@@ -182,7 +182,7 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 17.4 | Installed from PyPI into an empty environment | ☑ T-059 |
 | 17.5 | npm again: a bootstrap copy, the trusted publisher, the failed jobs re-run (npm, then the GitHub release), the copy rejected | ✗ set aside (R-017.1: "Forget npm for now"); the steps stay in OPEN_QUESTIONS L-11 |
 
-## Phase 18 — The same on every system (R-016) ☑ (the release of 0.5.0: yours)
+## Phase 18 — The same on every system (R-016) ☑ (released as 0.5.0 in R-017)
 
 | Step | What | Status |
 |---|---|---|
@@ -192,9 +192,9 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 18.4 | A real model on the CPU on Linux, end to end, checked (D-065) | ☑ T-061 (one defect found and fixed) |
 | 18.5 | The sandbox on a Mac (Intel, Colima) | ☑ T-061 |
 | 18.6 | This PC on the final code; the whole suite; version 0.5.0; ledger; to `main` | ☑ |
-| 18.7 | Release 0.5.0 | ☐ yours: `python scripts/release.py tag --push` (after npm has 0.4.0, L-11) |
+| 18.7 | Release 0.5.0 | ☑ R-017, T-062 (PyPI and GitHub; npm set aside) |
 
-## Phase 19 — A README that positions the product; 0.5.0 on PyPI (R-017) ◐
+## Phase 19 — A README that positions the product; 0.5.0 on PyPI (R-017) ☑
 
 | Step | What | Status |
 |---|---|---|
@@ -202,7 +202,7 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 19.2 | The README rewritten around who it is for, the three ideas, LLMDyno, the comparison (D-067) | ☑ |
 | 19.3 | The rest moved into `docs/`; links and anchors checked; the PyPI description built and checked | ☑ T-062 |
 | 19.4 | A release that skips npm unless it is switched on | ☑ |
-| 19.5 | To `main`, CI green; 0.5.0 tagged and published to PyPI; both pages checked | ☐ |
+| 19.5 | To `main`, CI green; 0.5.0 tagged and published to PyPI; both pages checked | ☑ T-062 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

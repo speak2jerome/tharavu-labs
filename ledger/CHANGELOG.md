@@ -16,8 +16,18 @@ Newest first. Covers files in the project and changes made to the machine.
   the GitHub release follows PyPI when npm is skipped. `docs/releasing.md` and `docs/development.md` say so.
 - **`pyproject.toml`**: the description says what the product is for; keywords `private-ai`, `data-privacy`,
   `offline`. `js/package.json`: the same description.
-- **`CHANGELOG.md`** (the project's): 0.5.0 gains the README and npm lines. `da_server/schedules.py`: a comment
+- **`CHANGELOG.md`** (the project's): 0.5.0 gains the README and npm lines, and is dated 2026-12-02 (commit
+  "Release 0.5.0", `7cad00f`). `da_server/schedules.py`: a comment
   pointed at the README's old section.
+
+### Outside this computer
+- **PyPI:** `tharavu-labs` 0.5.0, published by the release workflow from the tag `v0.5.0` (`7cad00f`); its page
+  shows the new README and description.
+- **GitHub:** the release *Tharavu Labs 0.5.0* with the wheel, the source archive and the npm tarball (the first
+  GitHub release: 0.4.0 has none). The repository's description now matches the README's position, its website
+  is the PyPI page, and it has ten topics (`ai-agent`, `data-analysis`, `data-privacy`, `duckdb`, `fastapi`,
+  `llama-cpp`, `local-llm`, `power-bi`, `private-ai`, `semantic-layer`).
+- **npm:** nothing (set aside, R-017.1).
 
 ## 2026-12-01 — seventh round (R-016): the same on every system; version 0.5.0 (not released)
 
