@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "tharavu-labs"
 dynamic = ["version", "readme"]
-description = "A local AI data analyst: a sandboxed agent on a local or cloud model, an encrypted source vault, a semantic layer, a knowledge base, and deliverables (Power BI, decks, documents, workbooks) from a web Studio, Python, TypeScript or the command line."
+description = "A private AI data analyst for sensitive data: it runs on your computer, on a local model that LLMDyno sizes to your hardware, with an offline sandbox for the agent, an encrypted credential vault and a semantic layer; cloud models when a task calls for one."
 requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE.md"]
 authors = [{ name = "Jerome Eliezer", email = "jeromeeliezer@zynxtech.in" }]
 maintainers = [{ name = "Zynxtech", email = "jeromeeliezer@zynxtech.in" }]
 keywords = [
-    "data-analyst", "ai-agent", "local-llm", "llama.cpp", "gguf", "duckdb", "semantic-layer", "metrics-layer", "knowledge-base", "rag",
+    "data-analyst", "ai-agent", "local-llm", "private-ai", "data-privacy", "offline", "llama.cpp", "gguf", "duckdb", "semantic-layer", "metrics-layer", "knowledge-base", "rag",
     "chroma", "power-bi", "powerpoint", "excel", "sql", "sandbox", "docker", "anthropic", "claude", "openai", "gemini", "bedrock", "azure",
     "vertex-ai", "deepseek", "kimi", "qwen", "llmdyno", "plugins", "connector-sdk", "fastapi", "react", "zynxtech",
 ]

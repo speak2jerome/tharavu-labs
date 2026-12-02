@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-02 01:33 (Phase 18 done: R-016. Yours: npm on 2026-12-02 (L-11), then the release of 0.5.0).
+Last update: 2026-12-02 (Phase 19: R-017, the README and 0.5.0 on PyPI; npm set aside).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -180,7 +180,7 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 17.2 | npm: the package made by staging a copy; its trusted publisher | ☒ undone by my rejection of the staged copy (D-064); the name is blocked for 24 hours |
 | 17.3 | The tag `v0.4.0`, pushed; the release workflow (the macOS job re-run after GitHub found no machine for it) | ☑ T-059: PyPI published |
 | 17.4 | Installed from PyPI into an empty environment | ☑ T-059 |
-| 17.5 | npm again: a bootstrap copy, the trusted publisher, the failed jobs re-run (npm, then the GitHub release), the copy rejected | ☐ after 2026-12-02 14:21 UTC, OPEN_QUESTIONS L-11 |
+| 17.5 | npm again: a bootstrap copy, the trusted publisher, the failed jobs re-run (npm, then the GitHub release), the copy rejected | ✗ set aside (R-017.1: "Forget npm for now"); the steps stay in OPEN_QUESTIONS L-11 |
 
 ## Phase 18 — The same on every system (R-016) ☑ (the release of 0.5.0: yours)
 
@@ -193,6 +193,16 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 18.5 | The sandbox on a Mac (Intel, Colima) | ☑ T-061 |
 | 18.6 | This PC on the final code; the whole suite; version 0.5.0; ledger; to `main` | ☑ |
 | 18.7 | Release 0.5.0 | ☐ yours: `python scripts/release.py tag --push` (after npm has 0.4.0, L-11) |
+
+## Phase 19 — A README that positions the product; 0.5.0 on PyPI (R-017) ◐
+
+| Step | What | Status |
+|---|---|---|
+| 19.1 | Where "CI failed" still shows: GitHub's badges (green), PyPI's page (0.4.0's README) | ☑ |
+| 19.2 | The README rewritten around who it is for, the three ideas, LLMDyno, the comparison (D-067) | ☑ |
+| 19.3 | The rest moved into `docs/`; links and anchors checked; the PyPI description built and checked | ☑ T-062 |
+| 19.4 | A release that skips npm unless it is switched on | ☑ |
+| 19.5 | To `main`, CI green; 0.5.0 tagged and published to PyPI; both pages checked | ☐ |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

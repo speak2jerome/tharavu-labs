@@ -6,7 +6,7 @@ name: Release
 #   build     the Studio, the wheel, the source archive, the npm tarball
 #   verify    the wheel installed on Linux, Windows and macOS: the test suite from the installed package, and a start
 #   pypi      publishes to PyPI          (waits for approval of the environment "pypi", if the repository asks for one)
-#   npm       publishes to npm           (the same, environment "npm")
+#   npm       publishes to npm           (the same, environment "npm"; only when the variable NPM_PUBLISH is true)
 #   github    a GitHub release with that version's section of the changelog and the three files
 #
 # Nothing is published unless every job before it passed.
@@ -157,7 +157,10 @@ jobs:
   npm:
     name: Publish to npm
     needs: [check, verify]
-    if: needs.check.outputs.publish == 'true'
+    # npm is opt-in until the package is set up there (OPEN_QUESTIONS L-11): the repository variable NPM_PUBLISH=true
+    # switches it on (Settings → Secrets and variables → Actions → Variables). Without it the job is skipped and the
+    # release goes to PyPI and GitHub only.
+    if: needs.check.outputs.publish == 'true' && vars.NPM_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment:
       name: npm
@@ -190,6 +193,8 @@ jobs:
   github:
     name: GitHub release
     needs: [check, pypi, npm]
+    # After PyPI, and after npm unless npm was skipped (not switched on); never after a failure.
+    if: always() && needs.pypi.result == 'success' && (needs.npm.result == 'success' || needs.npm.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write

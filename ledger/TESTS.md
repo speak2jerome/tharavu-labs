@@ -34,6 +34,16 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-062 · 2026-12-02 · The new README and docs, and the release of 0.5.0 (R-017) — in progress
+
+| Check | Result |
+|---|---|
+| Where "CI failed" showed | GitHub: `ci.yml/badge.svg` and `…?branch=main&event=push` both "CI - passing". PyPI: the page of 0.4.0, its README with the badge address of then and an npm badge for a package that does not exist |
+| Every relative link and `#anchor` in `README.md`, `SECURITY.md`, `CHANGELOG.md` and `docs/*.md` points at a file and heading that exist (a script with GitHub's anchor rules) | 0 problems (one hit in `docs/api.md` is an example path inside inline code, not a link) |
+| The wheel's PyPI description: `uv build --wheel`, `twine check --strict` | PASSED; all 25 links and pictures absolute (`raw.githubusercontent.com`, `github.com/…/blob/main/…`); summary and keywords as intended |
+| `python scripts/release.py check` | the version is 0.5.0 in the five places |
+| The suite on this PC without sandbox, sources, model, Power BI, Office and web (the release's own selection) | 567 selected, exit 0 (all passed) |
+
 ### T-061 · 2026-12-01 16:10–20:02 UTC · A real model on Linux and the sandbox on a Mac, on GitHub's machines (R-016) — PASS: a real model answers right through the whole chain on Linux, and the sandbox suite passes on a Mac; three defects of the product found and fixed on the way
 
 `real.yml` on the branch `try/real-model`; each row a run of both jobs.

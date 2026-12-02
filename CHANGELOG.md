@@ -19,13 +19,20 @@ Windows, macOS and Linux, and a real model and a Mac in the tests.
   Colima as its Docker.
 
 ### Changed
+- **A short README**: what Tharavu Labs is for (sensitive data, analysed locally), the three ideas it is built on
+  (local first, secure by design, your own definitions), how LLMDyno sizes a local model to the computer, and how
+  it compares with other ways of putting AI on data. The details moved to `docs/`: a user guide, models,
+  platforms, troubleshooting, development and the known gaps.
+- **npm is left out of this release.** The release workflow publishes to npm only once the package is set up there
+  (the repository variable `NPM_PUBLISH`), so a release no longer waits for it; `pip` and `uv` are the way to
+  install.
 - **Internal names are Tharavu's.** Environment variables are `THARAVU_*` (`THARAVU_STATE`, `THARAVU_UI_PORT`, …),
   containers, network and image `tharavu-…`, and databases see the connection as "Tharavu Labs". An older
   installation keeps working: `LOCALDA_*` variables are still read when the new one is not set, the old
   `localda-…` containers and network are removed when the runtime starts, the old sandbox image is re-tagged
   instead of rebuilt, and the Studio moves what it remembered in the browser (theme, panel widths, the open chat).
-- **The README's commands work on every system**: paths with `/`, `python scripts/…` in an activated environment,
-  and one section on working from a checkout. `tharavu autostart status` and `tharavu status` replace the
+- **The documented commands work on every system**: paths with `/`, `python scripts/…` in an activated
+  environment, and one page on working from a checkout. `tharavu autostart status` and `tharavu status` replace the
   Windows-only advice in the troubleshooting table.
 - Messages that pointed at scripts of a checkout name the `tharavu` command instead ("choose one under Models, or
   `tharavu use`"; "start Docker", not only "start Docker Desktop").

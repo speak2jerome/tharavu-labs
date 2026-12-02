@@ -122,6 +122,32 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-067 · The README positions the product and the manual lives in `docs/`; npm is opt-in for a release — accepted
+2026-12-02 · R-017, T-062
+
+The README had grown into the manual: 619 lines of panels, commands, settings, troubleshooting and test
+instructions. On PyPI it is the project's page. Someone deciding whether Tharavu Labs is for them found no
+sentence saying who it is for, and nothing on how it differs from the many other ways of putting AI on data.
+
+**Choice.** The README answers four questions and stops: what it is and for whom (an analyst for sensitive data,
+on your own computer); why it can be trusted with that (local first, secure by design, your own definitions);
+how to start (LLMDyno sizing a model to the machine, four commands); and how it compares. Its status takes one
+paragraph that names the main gap and points at the full list. Everything else moved unchanged into pages under
+`docs/` (guide, models, platforms, troubleshooting, development, limitations), links rewritten for their new
+place; `docs/models.md` gained a section on how LLMDyno decides whether a model fits.
+
+**The comparison** is by kind of product, each named by examples, dated (December 2026), and says what each kind
+does well and when it is the better choice. Products in this field change monthly, and a comparison that only
+flatters is not believed.
+
+**npm.** "Forget npm for now": the release workflow's npm job runs only when the repository variable
+`NPM_PUBLISH` is `true`, and the GitHub release follows PyPI when npm is skipped. Rejected: deleting the npm job
+(its set-up is written down and will be wanted), and letting it fail without stopping the release (every release
+would carry a red job).
+
+**PyPI** shows the README of a version and cannot be edited, so its page changes by releasing: 0.5.0, which was
+ready and green on `main`.
+
 ## D-066 · The working name leaves the code; what an older installation has is still honoured or cleaned up — accepted
 2026-12-01 · R-016, T-060
 

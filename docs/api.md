@@ -4,14 +4,14 @@ The backend is FastAPI. Two apps, both bound to 127.0.0.1:
 
 | App | Port | Used by | Notes |
 |---|---|---|---|
-| UI API | 8790 | the Studio UI (browser), `tharavu_labs.client`, the npm client | also serves the built UI at `/` |
+| UI API | 8790 | the Studio UI (browser), `tharavu_labs.client`, the TypeScript client in `js/` | also serves the built UI at `/` |
 | Agent API | 8791 | the sandboxed agent, through the edge proxy | never returns a secret; not described here |
 
 (With Docker Engine on Linux the agent API listens on the Docker bridge's gateway instead of the loopback, so
 that the sandbox's proxy can reach it and the network cannot: `hostos.sandbox_host`.)
 
-Two typed clients wrap this API: `tharavu_labs.client.Studio` (Python) and `Studio` from the npm package
-`tharavu-labs` (TypeScript). Both expose `call(method, path, …)` for anything they do not name.
+Two typed clients wrap this API: `tharavu_labs.client.Studio` (Python) and `Studio` from the package
+`tharavu-labs` in `js/` (TypeScript; not on npm yet). Both expose `call(method, path, …)` for anything they do not name.
 
 **Who is answered.** A request must name the server as `localhost` or `127.0.0.1` (with the port), and a
 request that carries an `Origin` must carry the server's own: anything else gets `403` with the reason in

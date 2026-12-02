@@ -9,8 +9,8 @@ Who may create one: the user, in the Studio, directly. The analyst may only *pro
 it does nothing until the user approves it in the Studio, and it can only name recipients that the user has put on
 the channel's list. Sending mail on a timer is an act with an audience, so it is never the model's decision alone.
 
-The clock runs inside the Studio: a schedule fires only while the Studio is running (README: starting it at
-log-on). A run that was missed because the Studio was off is made up once when it next starts, if it is less than
+The clock runs inside the Studio: a schedule fires only while the Studio is running (docs/guide.md: keeping
+it running). A run that was missed because the Studio was off is made up once when it next starts, if it is less than
 `catch_up_hours` late; otherwise it is recorded as missed.
 """
 from __future__ import annotations

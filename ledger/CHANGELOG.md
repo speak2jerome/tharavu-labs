@@ -2,6 +2,23 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-02 — eighth round (R-017): a short README, the manual in `docs/`, 0.5.0 on PyPI
+
+### Project
+- **`README.md`** (619 → 128 lines): who it is for, the three ideas it is built on, what it is for, models through
+  LLMDyno, install, how it compares with other kinds of product and when they are the better choice, status, a
+  table of the documentation. No npm badge or `npx` line (D-067).
+- **`docs/guide.md`, `models.md`, `platforms.md`, `troubleshooting.md`, `development.md`, `limitations.md`** (new):
+  the README's former sections, moved unchanged apart from links fitted to their new place; `models.md` begins with
+  how LLMDyno sizes a model, `guide.md` with install and a contents line. The guide's client section names the
+  Python client and says the TypeScript one is not on npm yet; `docs/api.md` likewise.
+- **`.github/workflows/release.yml`**: the npm job runs only when the repository variable `NPM_PUBLISH` is `true`;
+  the GitHub release follows PyPI when npm is skipped. `docs/releasing.md` and `docs/development.md` say so.
+- **`pyproject.toml`**: the description says what the product is for; keywords `private-ai`, `data-privacy`,
+  `offline`. `js/package.json`: the same description.
+- **`CHANGELOG.md`** (the project's): 0.5.0 gains the README and npm lines. `da_server/schedules.py`: a comment
+  pointed at the README's old section.
+
 ## 2026-12-01 — seventh round (R-016): the same on every system; version 0.5.0 (not released)
 
 ### Machine

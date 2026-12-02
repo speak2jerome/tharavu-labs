@@ -56,8 +56,11 @@ Pushing the tag starts [`.github/workflows/release.yml`](../.github/workflows/re
    them for what must be there and for what must never be (anything of one installation, anything shaped like a key).
 3. **verify**: on Linux, Windows and macOS the wheel is installed by itself, the test suite runs from the installed
    package, and the Studio is started and stopped.
-4. **pypi** and **npm**: published, each in its own environment.
-5. **github**: a release with that version's changelog section and the three files.
+4. **pypi** and **npm**: published, each in its own environment. npm only when the repository variable
+   `NPM_PUBLISH` is `true` (Settings → Secrets and variables → Actions → Variables); until the package is set up
+   there (below) the npm job is skipped and the release goes to PyPI and GitHub only.
+5. **github**: a release with that version's changelog section and the three files, once PyPI (and npm, when it
+   runs) succeeded.
 
 Nothing is published unless every earlier step passed. To rehearse without publishing, run the workflow by hand
 (Actions → Release → Run workflow): it builds and verifies, runs npm's publish command as a dry run, and stops there.
@@ -83,7 +86,8 @@ releasing anything:
 2. npmjs.com → the package → *Settings → Trusted Publisher → GitHub Actions*: `speak2jerome` / `tharavu-labs`,
    workflow `release.yml`, environment `npm`, and tick *Allow npm publish* (without it npm allows only staged
    publishes). The connection has to be used by a publish within two days, or it expires.
-3. Release (the tag). Once the first version is out, reject the staged copy under *Staged Packages*.
+3. Set the repository variable `NPM_PUBLISH` to `true`, then release (the tag). Once the first version is out,
+   reject the staged copy under *Staged Packages*.
 
 **Never reject the only staged version of a package that has no other version.** npm then removes the package, its
 trusted publisher with it, and refuses the name to everyone for 24 hours (`cannot be republished until 24 hours have
