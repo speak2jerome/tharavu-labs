@@ -3,6 +3,16 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
+## 0.6.0 — unreleased
+
+### New
+- **The Studio on your home network.** `tharavu lan on` (or **Settings → From your phone or another computer → On
+  this computer's network**) lets devices on the same Wi-Fi or LAN open the Studio at this computer's address,
+  `http://<this PC>:8790`, with no login. It is off by default and meant for a network you trust: anyone on it can
+  use the Studio, your data sources included. Requests that name another site are still refused, so a web page
+  elsewhere cannot use your browser to reach it, and the agent's own API stays on this computer.
+  `tharavu lan` lists the addresses; allow port 8790 for private networks in the firewall.
+
 ## 0.5.0 — 2026-12-02
 
 The same on every system: no internal name from before the platform had its own, commands that read the same on

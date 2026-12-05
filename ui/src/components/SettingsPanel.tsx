@@ -61,6 +61,8 @@ const GROUPS: { title: string; note?: string; specs: Spec[] }[] = [
   ] },
   { title: "From your phone or another computer", note: "The Studio has no login of its own, so it answers on this computer only. With Tailscale it can also be opened from your other devices: nothing is exposed to the internet or the local network, and only devices signed in to your own Tailscale account are let in.", specs: [
     { key: "remote_access", label: "Remote access", kind: "choice", options: [["off", "Off: this computer only"], ["tailscale", "Through Tailscale, for my account"]] },
+    { key: "lan_access", label: "On this computer's network", kind: "choice", options: [["off", "Off"], ["on", "On, no login (home Wi-Fi)"]],
+      help: "Devices on the same Wi-Fi or LAN open the Studio by this computer's address. There is no login: anyone on the network can use it, your data sources included. Use it on a network you trust. Takes effect when the Studio is restarted." },
   ] },
   { title: "Typed decisions", note: "Yes/no and pick-one questions over many rows (da decide). Empty: the loaded model answers them. A Jev-compatible server (for example Ollaya on localhost) can take them over.", specs: [
     { key: "decision_endpoint", label: "Decision server", kind: "text", placeholder: "http://localhost:11435" },
@@ -144,6 +146,20 @@ function RemoteInfo({ mode }: { mode: string }) {
       {r.urls.slice(0, 1).map((u) => <div key={u} className="mt-1 select-all break-all font-mono text-[12.5px] text-accent">{u}</div>)}
       <div className="mt-1.5">Use the name, not the number ({r.ip}): Tailscale forwards by name. It forwards once you have run, on this computer:</div>
       <div className="mt-1 select-all break-all font-mono text-[11.5px] text-fg">{r.serve}</div>
+    </div>
+  );
+}
+
+function LanInfo({ mode }: { mode: string }) {
+  const [r, setR] = useState<RemoteStatus | null>(null);
+  useEffect(() => { let live = true; api.remote().then((x) => { if (live) setR(x); }, () => undefined); return () => { live = false; }; }, [mode]);
+  if (!r?.lan || mode !== "on") return null;
+  if (!r.lan.urls.length) return <p className="mt-1 text-[12px] leading-snug text-warn">This computer has no network address right now. Connect it to the Wi-Fi; the address appears here.</p>;
+  return (
+    <div className="mt-1.5 rounded-md border border-line bg-surface px-2.5 py-2 text-[12px] leading-snug text-muted">
+      <div>Open this on a device on the same network:</div>
+      {r.lan.urls.slice(0, 2).map((u) => <div key={u} className="mt-1 select-all break-all font-mono text-[12.5px] text-accent">{u}</div>)}
+      <div className="mt-1.5">If it does not open, restart the Studio (it listens on the network from its next start), and allow port {r.lan.port} in the firewall for private networks.</div>
     </div>
   );
 }
@@ -250,6 +266,7 @@ export function SettingsPanel({ status, onChanged }: { status: Status | null; on
               {g.specs.map((s) => <Row key={s.key} spec={s} value={values[s.key] ?? null} onSave={(v) => save(s.key, v)} />)}
             </div>
             {g.title === "From your phone or another computer" && <RemoteInfo mode={String(values.remote_access ?? "off")} />}
+            {g.title === "From your phone or another computer" && <LanInfo mode={String(values.lan_access ?? "off")} />}
             {g.title === "Reading images" && status && (
               <p className="mt-1 text-[11.5px] text-faint">Now: {status.vision ? "the model can look at images." : status.runtime === "running" ? "not available (the vision part is not installed, or it is switched off)." : "known once the runtime is running."}</p>
             )}

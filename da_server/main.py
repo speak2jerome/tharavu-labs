@@ -10,13 +10,14 @@ import webbrowser
 
 import uvicorn
 
-from . import agent_api, config, hostos, ui_api
+from . import agent_api, config, hostos, lan, ui_api
 from .runtime import runtime
 
 
 async def serve(open_browser: bool) -> None:
     config.ensure_dirs()
-    ui = uvicorn.Server(uvicorn.Config(ui_api.create_app(), host=config.HOST, port=config.UI_PORT, log_level="warning"))
+    ui_host = lan.listen_host()                              # 0.0.0.0 only when LAN access is on (lan.py)
+    ui = uvicorn.Server(uvicorn.Config(ui_api.create_app(), host=ui_host, port=config.UI_PORT, log_level="warning"))
     # the agent API listens where the sandbox's proxy can reach it and nobody else: the loopback with Docker Desktop,
     # the Docker bridge's gateway with Docker Engine on Linux (hostos.sandbox_host)
     agent_host = hostos.sandbox_host()
@@ -24,6 +25,8 @@ async def serve(open_browser: bool) -> None:
                                           log_level="warning"))
     s = config.settings()
     print(f"Tharavu Labs   http://{config.HOST}:{config.UI_PORT}", flush=True)
+    for url in lan.status()["urls"]:
+        print(f"on the network    {url}  (no login: anyone on this network can use it)", flush=True)
     print(f"agent API         http://{agent_host}:{config.AGENT_PORT}  (reached from the sandbox only)", flush=True)
     print(f"workspace         {config.WORKSPACE}", flush=True)
     if s.get("profile") and s.get("harness"):

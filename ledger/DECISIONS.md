@@ -122,6 +122,28 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-069 · The Studio can answer the home network with no login, off by default; LLMDyno keeps its token — accepted
+2026-12-06 · R-020, T-064
+
+The Studio has no login, which is safe only because it answers 127.0.0.1 (and, opted in, the owner's Tailscale
+devices). The user asked for every device on their home Wi-Fi, and then for no key or login.
+
+**Choice.** A second opt-in, `lan_access` ("off" | "on"): when on, the server listens on 0.0.0.0 and answers a
+request that names this machine by one of its own network addresses or names, with no login. Kept: a request
+naming any other host is refused (DNS rebinding), and so is one whose Origin is another site, so a web page
+elsewhere still cannot drive the Studio through a browser on the network; the agent API stays on the loopback.
+Off by default, said in the setting, the command, the changelog and SECURITY.md: anyone on the network can use the
+analyst and its data sources. A first version with an access key in a cookie was replaced before it shipped, at
+the user's word.
+
+**LLMDyno** has no mode without its token for other machines, and its token also stands between the network and
+the cloud providers' keys and spend. Changing that is LLMDyno's own decision, not this project's; here it runs with
+`--host 0.0.0.0` and the token travels inside the link (`/#token=…`, kept by the dashboard in the browser), given
+as a QR code, so a device opens it once and is never asked.
+
+**Firewall.** Two inbound rules, Private profile, local subnet, ports 8777 and 8790, rather than a rule for every
+profile: on a public network nothing is let in.
+
 ## D-068 · The README's PyPI badge names the released version in its address — accepted
 2026-12-02 · R-018, T-063
 

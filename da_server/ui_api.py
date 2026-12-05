@@ -108,7 +108,9 @@ def _allowed_hosts() -> set[str]:
 
 def _request_allowed(headers) -> tuple[bool, str]:
     """Is this request one the Studio answers? On this computer: yes. Under this machine's tailnet name, when the
-    user has switched remote access on: only when Tailscale vouches that it is the owner asking (remote.py)."""
+    user has switched remote access on: only when Tailscale vouches that it is the owner asking (remote.py). Under
+    this machine's own network address or name, when the user has switched LAN access on: yes, from that origin
+    only (lan.py)."""
     from . import remote
     host = (headers.get("host") or "").lower()
     origin = headers.get("origin")
@@ -123,6 +125,12 @@ def _request_allowed(headers) -> tuple[bool, str]:
         if origin_host and origin_host not in far:
             return False, "cross-origin requests are not allowed"
         return remote.check(headers)
+    from . import lan
+    near = lan.hosts()                                        # empty unless LAN access is on (lan.py)
+    if host in near:
+        if origin_host and origin_host != host:
+            return False, "cross-origin requests are not allowed"
+        return True, ""
     return False, "this API only answers on localhost"
 
 
@@ -1158,8 +1166,8 @@ def create_app() -> FastAPI:
     @app.get("/api/remote")
     def remote_status() -> dict:
         """Whether the Studio can be opened from another device, and at which address."""
-        from . import remote
-        return remote.status()
+        from . import lan, remote
+        return {**remote.status(), "lan": lan.status()}
 
     @app.get("/api/settings")
     def settings_get() -> dict:

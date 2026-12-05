@@ -135,6 +135,8 @@ DEFAULT_SETTINGS = {
     "ui_expand_details": False,         # thinking, commands and output start collapsed
     # --- reaching the Studio from another device of the user's (D-040). "off": this computer only.
     "remote_access": "off",             # "off" | "tailscale": also answer under this machine's tailnet name, for its owner
+    "lan_access": "off",                # "off" | "on": also answer devices on this computer's own network, with no login
+                                        # (lan.py, R-020); takes effect when the Studio starts
     # --- documents as vectors: the knowledge base and attached files (D-044)
     "embedding": "auto",                # "auto" | "minilm" (ONNX, on the CPU) | "hash" (no model at all) | "endpoint"
     "embedding_endpoint": "",           # an OpenAI-compatible /v1/embeddings server, for "endpoint"
@@ -158,7 +160,7 @@ DEFAULT_SETTINGS = {
 
 # settings the Studio may change, with the values each accepts (None = any value of the default's type)
 CHOICES = {"memory_default": ("none", "facts", "recent"), "web_access": ("off", "on", "allowlist"),
-           "vision": ("off", "auto"), "theme": ("system", "light", "dark"), "remote_access": ("off", "tailscale"),
+           "vision": ("off", "auto"), "theme": ("system", "light", "dark"), "remote_access": ("off", "tailscale"), "lan_access": ("off", "on"),
            "web_search_engine": ("auto", "bing", "duckduckgo", "brave", "mojeek", "yahoo"),
            "embedding": ("auto", "minilm", "hash", "endpoint"), "vector_store": ("auto", "chroma", "builtin"),
            "powerbi": ("auto", "files"), "office": ("auto", "libreoffice", "none")}

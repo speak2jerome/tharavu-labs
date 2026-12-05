@@ -503,6 +503,23 @@ def cmd_autostart(args) -> int:
     return 0
 
 
+def cmd_lan(args) -> int:
+    """Devices on this computer's own network (home Wi-Fi): on | off | status (lan.py)."""
+    from da_server import config, lan
+    if args.action in ("on", "off"):
+        config.save_settings({"lan_access": args.action})
+        print(f"LAN access {args.action}." + (" Anyone on this network can use the Studio: no login." if args.action == "on" else ""))
+        if running():
+            print("Restart the Studio for it to take effect: tharavu stop, then tharavu start.")
+    s = lan.status()
+    print(f"LAN access: {'on' if s['enabled'] else 'off'}")
+    for url in s["urls"]:
+        print(f"  {url}")
+    if s["enabled"] and not s["urls"]:
+        print("  no network address found: is this computer connected?")
+    return 0
+
+
 PLUGIN_TEMPLATE = '''"""{id}: a Tharavu Labs plugin.
 
 Nothing here runs until you enable it in the Studio (Settings → Extensions) or with `tharavu plugins enable {id}`.
@@ -615,6 +632,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("autostart", help="start at sign-in: install | remove | status")
     p.add_argument("action", nargs="?", choices=["install", "remove", "status"], default="status")
     p.set_defaults(fn=cmd_autostart)
+    p = sub.add_parser("lan", help="devices on this computer's network (home Wi-Fi), no login: on | off | status")
+    p.add_argument("action", nargs="?", default="status", choices=["on", "off", "status"])
+    p.set_defaults(fn=cmd_lan)
     p = sub.add_parser("plugins", help="list | enable <id> | disable <id> | new <id>")
     p.add_argument("action", nargs="?", choices=["list", "enable", "disable", "new"])
     p.add_argument("id", nargs="?")

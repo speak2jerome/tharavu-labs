@@ -2,6 +2,26 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-020: the Studio and LLMDyno on the home Wi-Fi; version 0.6.0 (not released)
+
+### Project
+- **`da_server/lan.py`** (new): LAN access with no login, off by default (D-069). `config.py`: setting `lan_access`
+  ("off" | "on"). `main.py`: the Studio listens on 0.0.0.0 only when it is on, and prints the addresses.
+  `ui_api.py`: `_request_allowed` answers this machine's own network names from their own origin; `/api/remote`
+  carries the LAN status. `tharavu lan on | off | status`. Settings: a choice under *From your phone or another
+  computer* and the addresses to open. `tests/test_lan.py` (new). `SECURITY.md`, `docs/guide.md`, `CHANGELOG.md`.
+- Version 0.6.0 (`release.py bump minor`).
+
+### Machine
+- The Wi-Fi network "Loading" was set to Private by the user. Two inbound firewall rules, approved at the
+  administrator prompt: "LLMDyno dashboard (home network)" TCP 8777 and "Tharavu Labs Studio (home network)" TCP 8790,
+  Private profile, local subnet.
+- LLMDyno's dashboard runs with `--host 0.0.0.0` in a terminal tab of the Claude app (plan_d63bc0fc39 was paused
+  for the restart and resumed). Its token was made then; the links are given as QR codes.
+- **The Studio is running again** (`tharavu start`, at the user's request to view it), with `lan_access` on. It was
+  started with the runtime held back (`auto_start_runtime` off for that start, then back on) so that the model does
+  not load next to the benchmark; the start-at-sign-in task stays removed (R-019).
+
 ## 2026-12-03 — R-019: the start-at-sign-in task removed from this PC
 
 ### Machine

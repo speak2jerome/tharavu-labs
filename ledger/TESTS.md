@@ -34,6 +34,23 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-064 · 2026-12-06 · The Studio and LLMDyno on the home Wi-Fi (R-020) — PASS on this PC; from another device: the user's to try
+
+| Check | Result |
+|---|---|
+| `tests/test_lan.py` (new, 4) and `tests/test_remote.py` | passed: off by default (403, loopback bind); on: answered under the LAN address and the machine's names, refused under another host, another address, and from another site's origin; the live stream follows the same rule; the agent API's bind is untouched |
+| The Studio's pages: `npm --prefix ui test`, build | 40 passed; built |
+| `http://192.168.88.5:8790/` and `/api/status` | 200 and 200, no login |
+| The same with `Host: evil.example.com` | 403 "this API only answers on localhost" |
+| `http://192.168.88.5:8777/` and `/api/health` without the token | 200 (the page) and 401 (the API asks for the token) |
+| Listening | `0.0.0.0:8777` (LLMDyno), `0.0.0.0:8790` (the Studio) |
+| Firewall | the two rules present, enabled, Private, Allow; no block rule for Python |
+
+| The user's phone on the Wi-Fi, `http://192.168.88.5:8777` | **reached** (the firewall lets it in); the dashboard asked for the token anyway: my mistake. The first QR code's token came from `llmdyno token` run without `LLMDYNO_DATA`, which made a new token in LLMDyno's default folder instead of reading this server's. The second QR code carries the token the server printed at start, which it accepts (`/api/health` with it: 200) |
+| The fast suite (the release's selection) | exit 0 |
+
+The other requests came from this PC, so they do not pass the firewall; the phone's did.
+
 ### T-063 · 2026-12-02 · The PyPI badge after a release (R-018) — PASS
 
 | Check | Result |

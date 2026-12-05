@@ -193,7 +193,8 @@ export type Decision = {
 export type Settings = Record<string, string | number | boolean | string[] | null>;
 /** Where the Studio can be opened from another device (through Tailscale), if the user switched that on. */
 export type RemoteStatus = { enabled: boolean; tailscale: "running" | "not connected" | "not installed"; urls: string[];
-  account: string | null; ip: string | null; port: number; serve: string };
+  account: string | null; ip: string | null; port: number; serve: string;
+  lan?: { enabled: boolean; port: number; addresses: string[]; urls: string[] } };
 export type FieldSpec = {
   key: string; label: string; kind: "text" | "number" | "password" | "select" | "bool" | "path" | "textarea";
   required?: boolean; default?: string | number | boolean; secret?: boolean; options?: string[]; help?: string;

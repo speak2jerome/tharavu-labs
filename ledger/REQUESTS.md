@@ -413,3 +413,19 @@ when I began to look into the logo:
 |---|---|---|---|---|---|
 | R-019.1 | "stop the auto starter" | Remove the start-at-sign-in task, and stop what it started, so that nothing of Tharavu Labs holds the GPU until the user starts it | this PC: the scheduled task "Tharavu Labs" deleted (`tharavu autostart remove`), the Studio stopped and kept stopped (`tharavu stop`, `state/keeper.off`), the runtime's containers stopped | – | the model server (`llama-server`, 11 GB of the RTX 5080's 16 GB) ended with the Studio; GPU memory in use 14,069 MiB before, 1,429 MiB after; no Tharavu process left; `tharavu-agent`, `-edge`, `-llm` stopped |
 | R-019.2 | "it wont close without restarting" | The keeper brings the Studio back when it ends, by design (D-042); the only ways to stop it were `stop.cmd` / `tharavu stop` and *Stop runtime* in the Studio, and none of them was where the user looked | – | – | OPEN_QUESTIONS U-6 |
+
+## R-020 · 2026-12-06 · LLMDyno and the Studio on the home Wi-Fi — done
+
+> Ensure I am able to view both llmdyno and tharavu labs are viewable in devices connected to my wifi network
+
+Asked how the Studio should be reached (it has no login) and how the firewall should let devices in, the user
+answered: "Changed my wifi to private - as it is supposed to be. Enable it" and "read my previous message". While I
+was building it with an access key:
+
+> No need of any key or login. This is just my home wifi lol
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-020.1 | the Studio "viewable in devices connected to my wifi network", "No need of any key or login" | A LAN mode in the product, off by default, with no login; on this PC switched on | `da_server/lan.py`, `lan_access` setting, `tharavu lan`, Settings, `main.py` (listens on 0.0.0.0 only when on) | D-069 | T-064 |
+| R-020.2 | LLMDyno "viewable" on the Wi-Fi | `llmdyno serve --host 0.0.0.0`. LLMDyno has no mode without its token (it also guards the cloud keys and their spend), so the token rides in the link (`#token=`, which its dashboard stores) behind a QR code: opened once per device, never typed | this PC (terminal tab running the dashboard) | D-069 | T-064 |
+| R-020.3 | "Changed my wifi to private" | The network "Loading" (192.168.88.0/24) is Private; two inbound rules for TCP 8777 and 8790, Private profile, local subnet only (approved by the user at the administrator prompt) | this PC | – | T-064 |

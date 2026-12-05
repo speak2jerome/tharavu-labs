@@ -271,6 +271,26 @@ phone. To switch it off: set the setting to **Off**, and remove the forwarder:
 tailscale serve --http=8790 off
 ```
 
+### On your home Wi-Fi, without Tailscale
+
+On a network you trust (your home Wi-Fi, not an office or a café), the Studio can also answer every device on it:
+
+```sh
+tharavu lan on        # off | status; then restart the Studio: tharavu stop, tharavu start
+```
+
+or **Settings → From your phone or another computer → On this computer's network**. `tharavu lan` lists the addresses
+to open, such as `http://192.168.1.20:8790`. There is **no login**: anyone on the network can use the Studio, your data
+sources and files included, so leave it off anywhere else. Windows also needs the network marked *Private* and port
+8790 allowed for private networks:
+
+```powershell
+New-NetFirewallRule -DisplayName "Tharavu Labs Studio (home network)" -Direction Inbound -Protocol TCP -LocalPort 8790 -Profile Private -RemoteAddress LocalSubnet -Action Allow
+```
+
+(in a PowerShell run as administrator). A web page on another site still cannot reach the Studio through your
+browser, and the agent's own API stays on this computer.
+
 It works while the PC is on and awake, you are signed in to Windows, and Tharavu Labs is running (install the
 background task so that it always is: [Keeping it running](#keeping-it-running)). On a phone the Studio is one column: the button at the top left lists your conversations, the
 grid button at the top right opens Files, Data, Sources, Memory, Schedules, Settings and System, and the
