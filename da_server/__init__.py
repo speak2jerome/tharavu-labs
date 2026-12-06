@@ -7,4 +7,4 @@ the runtime starts (sandbox.remove_legacy), the old sandbox image is re-tagged i
 moves its browser storage over. The vault keeps its old DPAPI entropy, because existing vaults need it.
 """
 
-__version__ = "0.6.2"
+__version__ = "0.6.3"

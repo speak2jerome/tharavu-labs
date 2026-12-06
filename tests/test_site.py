@@ -13,6 +13,8 @@ import pytest
 pytest.importorskip("markdown")
 
 ROOT = Path(__file__).resolve().parent.parent
+if not (ROOT / "scripts" / "build_site.py").exists():      # the tests copied beside an installed wheel: the site is the repository's
+    pytest.skip("the website is built from the repository, not from the installed package", allow_module_level=True)
 
 
 def _load():
