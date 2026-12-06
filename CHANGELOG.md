@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.6.3 — unreleased
+## 0.6.3 — 2026-12-07
 
 The first published release with everything in 0.6.2 below: the website, and the package pages on npm and PyPI.
 0.6.2 was tagged but never published, because a check of the release failed. The program itself is the same as
