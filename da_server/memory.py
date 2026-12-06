@@ -140,7 +140,7 @@ def _chat_material(sid: str) -> dict:
             if final:
                 answers.append(final)
         elif t == "artifact":
-            if ev["path"] not in files and not ev["path"].startswith(("cache/", "notes/.")):
+            if ev["path"] not in files and not ev["path"].startswith(("cache/", "notes/.", ".tharavu/")):
                 files.append(ev["path"])
     return {"asked": asked, "answers": answers, "files": files[-20:]}
 

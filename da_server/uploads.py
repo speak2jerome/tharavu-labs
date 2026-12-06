@@ -110,8 +110,7 @@ def attach(wid: str, filename: str, source) -> dict:
     """Save one attached file into the workspace's uploads/ and work out what it is.
     `source`: a path, or a binary file object. Returns the attachment record (see the module text)."""
     ws = workspaces.path(wid)
-    folder = ws / "uploads"
-    folder.mkdir(parents=True, exist_ok=True)
+    folder = workspaces.ensure("uploads", ws)
     name = _safe_name(filename)
     limit = int(config.settings().get("attach_max_mb") or 300) * 1024 * 1024
     tmp = folder / f".incoming_{time.time_ns()}"
@@ -215,8 +214,8 @@ def remove(wid: str, path: str) -> bool:
     path = path.replace("\\", "/")
     ws = workspaces.path(wid)
     full = config.in_workspace(path, base=ws)
-    if (ws / "uploads").resolve() not in full.parents:
-        raise UploadError("only files in uploads/ are attachments")
+    if workspaces.sub("uploads", ws).resolve() not in full.parents:
+        raise UploadError(f"only files in {workspaces.sub_rel('uploads', ws)}/ are attachments")
     with _lock:
         known = _load(wid)
         rec = known.pop(path, None)

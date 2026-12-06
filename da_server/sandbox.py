@@ -203,10 +203,11 @@ def limits(memory_gb: float | None = None, cpus: float | None = None) -> tuple[s
 
 
 def start_agent(image: str, extra_env: dict | None = None, memory_gb: float | None = None, cpus: float | None = None,
-                workspace: Path | None = None) -> None:
+                workspace: Path | None = None, read_only: bool = False, writable: list[Path] | None = None) -> None:
     """Start the long-lived agent container on one workspace. A turn is a `docker exec` into it; a chat in another
     workspace gets the container started again on that one (runtime._mount), so the agent only ever sees the
-    workspace of the chat it is working for."""
+    workspace of the chat it is working for. `read_only`: the workspace is mounted read-only, with the folders in
+    `writable` (inside it, existing) mounted writable over it."""
     remove(AGENT)
     home = config.SANDBOX_HOME
     home.mkdir(parents=True, exist_ok=True)
@@ -222,9 +223,13 @@ def start_agent(image: str, extra_env: dict | None = None, memory_gb: float | No
     args = ["docker", "run", "-d", "--name", AGENT, "--network", NET, "--memory", memory,
             "--cpus", cpu, "--pids-limit", "4096", "--label", f"{ROLE}=agent",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", *who,
-            "-v", f"{host_path(workspace)}:/workspace", "-v", f"{host_path(home)}:/sessions",
+            "-v", f"{host_path(workspace)}:/workspace" + (":ro" if read_only else ""), "-v", f"{host_path(home)}:/sessions",
             "-v", f"{host_path(config.CLIENT_DIR)}:/opt/da:ro",
             "-v", f"{host_path(config.SANDBOX_SHARE)}:/opt/da_ext:ro", "-w", "/workspace"]
+    if read_only:
+        for w in writable or []:
+            rel = Path(w).resolve().relative_to(workspace.resolve()).as_posix()
+            args[args.index("-w"):args.index("-w")] = ["-v", f"{host_path(Path(w))}:/workspace/{rel}"]
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
     # PID 1 is a reaper that does nothing else. Stopping a turn kills every other process in the container

@@ -11,7 +11,7 @@ const id = (p: string) => `${p}_${Math.random().toString(16).slice(2, 10)}`;
 
 let current = "main";
 let workspaces: Workspace[] = [
-  { id: "main", name: "Main", description: "", created_at: null, main: true, exists: true, path: "H:/Python/Local DA/workspace", chats: 3, last_used: now() - 600, mounted: true, usage: { files: 42, bytes: 18_400_000, more: false } },
+  { id: "main", name: "Main", description: "", created_at: null, main: true, exists: true, path: "H:/Python/Local DA/workspace", chats: 3, last_used: now() - 600, mounted: true, usage: { files: 42, bytes: 18_400_000, more: false }, layout: "standard", default: true, pinned: true },
   { id: "q2-review", name: "Q2 review", description: "Board pack for the second quarter", created_at: now() - 86400 * 3, main: false, exists: true, path: "H:/Python/Local DA/workspaces/q2-review", chats: 1, last_used: now() - 86400, mounted: false, usage: { files: 9, bytes: 2_150_000, more: false } },
 ];
 let uploads: Attachment[] = [];
@@ -92,7 +92,7 @@ function attachment(f: File): Attachment {
 type More = Pick<Backend, "setWorkspace" | "workspace" | "workspaces" | "createWorkspace" | "updateWorkspace" | "deleteWorkspace" | "attach" | "attachments" | "removeAttachment"
   | "kb" | "saveKbCollection" | "deleteKbCollection" | "kbDocuments" | "kbAdd" | "kbAddNote" | "kbRemove" | "kbText" | "kbSearch" | "kbReindex"
   | "semantic" | "semanticGet" | "semanticSave" | "semanticDelete" | "semanticRevert" | "semanticPromote" | "semanticQuery" | "semanticImportPbi" | "semanticExport" | "semanticImport"
-  | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
+  | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "folders" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
   | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile">;
 
 export const mockMore: More = {
@@ -100,15 +100,42 @@ export const mockMore: More = {
   workspace: () => current,
   async workspaces() { return workspaces; },
   async createWorkspace(body) {
-    if (!body.name.trim()) throw new Error("give the workspace a name");
-    const w: Workspace = { id: body.name.trim().toLowerCase().replace(/\W+/g, "-"), name: body.name.trim(), description: body.description ?? "", created_at: now(), main: false, exists: true,
-      path: `H:/Python/Local DA/workspaces/${body.name.trim().toLowerCase().replace(/\W+/g, "-")}`, chats: 0, last_used: null, mounted: false, usage: { files: body.copy_data_from ? 6 : 0, bytes: 0, more: false } };
+    if (body.path) {
+      const known = workspaces.find((x) => x.path === body.path);
+      if (known) return known;
+      const w: Workspace = { id: `f-${Math.random().toString(16).slice(2, 10)}`, name: body.name || body.path.split(/[\\/]/).filter(Boolean).pop() || "Folder", description: "", created_at: now(), main: false,
+        exists: true, path: body.path, chats: 0, last_used: now(), mounted: false, layout: "folder", read_only: !!body.read_only, usage: { files: 37, bytes: 9_800_000, more: false } };
+      workspaces = [...workspaces, w];
+      return w;
+    }
+    const name = (body.name ?? "").trim();
+    if (!name) throw new Error("give the workspace a name");
+    const w: Workspace = { id: name.toLowerCase().replace(/\W+/g, "-"), name, description: body.description ?? "", created_at: now(), main: false, exists: true, layout: "standard",
+      path: body.parent ? `${body.parent}\\${name}` : `H:/Python/Local DA/workspaces/${name.toLowerCase().replace(/\W+/g, "-")}`, chats: 0, last_used: null, mounted: false, usage: { files: body.copy_data_from ? 6 : 0, bytes: 0, more: false } };
     if (workspaces.some((x) => x.id === w.id)) throw new Error(`there is already a workspace named '${w.name}'`);
     workspaces = [...workspaces, w];
     return w;
   },
-  async updateWorkspace(wid, body) { workspaces = workspaces.map((w) => (w.id === wid ? { ...w, ...body } as Workspace : w)); return workspaces.find((w) => w.id === wid)!; },
-  async deleteWorkspace(wid) { if (wid === "main") throw new Error("the main workspace cannot be deleted"); workspaces = workspaces.filter((w) => w.id !== wid); if (current === wid) current = "main"; },
+  async updateWorkspace(wid, body) {
+    const { default: makeDefault, ...rest } = body;
+    workspaces = workspaces.map((w) => ({ ...w, ...(w.id === wid ? rest : {}), default: makeDefault ? w.id === wid : w.default }));
+    return workspaces.find((w) => w.id === wid)!;
+  },
+  async deleteWorkspace(wid) {
+    if (wid === "main") throw new Error("the main workspace cannot be deleted");
+    const w = workspaces.find((x) => x.id === wid);
+    workspaces = workspaces.filter((x) => x.id !== wid);
+    if (current === wid) current = "main";
+    return { files_deleted: w?.layout !== "folder" };
+  },
+  async folders(path) {
+    const tree: Record<string, string[]> = { "C:\\Users\\you\\Documents": ["Analysis", "Board packs", "Tharavu"], "C:\\Users\\you\\Documents\\Analysis": ["2025", "2026"], "C:\\": ["Users", "Windows"], "D:\\": ["Data"] };
+    if (!path) return { path: null, parent: null, refused: null, workspace: null, dirs: ["C:\\Users\\you\\Documents", "C:\\Users\\you\\Desktop", "C:\\", "D:\\"].map((p) => ({ name: p, path: p })) };
+    const parent = path.replace(/\\[^\\]+$/, "") || null;
+    return { path, parent: parent === path ? null : parent, workspace: workspaces.find((w) => w.path === path)?.id ?? null,
+      refused: /^[A-Z]:\\?$/.test(path) ? `${path} is the whole drive: choose a folder in it` : null,
+      dirs: (tree[path] ?? []).map((n) => ({ name: n, path: `${path.replace(/\\$/, "")}\\${n}` })) };
+  },
   async attach(_session, list) {
     await wait(500);
     const made = list.map(attachment);

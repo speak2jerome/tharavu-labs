@@ -5,6 +5,8 @@
 """
 from __future__ import annotations
 
+import re
+
 START = """\
 # Working as a data analyst here
 
@@ -290,7 +292,37 @@ def get(topic: str) -> str | None:
             return pbi_offline.GUIDE.format(why=why)
         for with_, without in WITHOUT_POWERBI:
             text = text.replace(with_, without)
-    return text
+    return for_workspace(text)
+
+
+_WORKING = re.compile(r"(?<![\w./-])(notes|uploads|cache)/")
+
+
+def for_workspace(text: str) -> str:
+    """The guides name the working folders as a workspace Tharavu made has them (notes/, uploads/, cache/). In a
+    folder of the user's they are under .tharavu/ (workspaces.py): said so, so that nothing is left in their folder."""
+    try:
+        from . import workspaces
+        if workspaces.layout_of(workspaces.current()) != workspaces.FOLDER:
+            return text
+    except Exception:  # noqa: BLE001
+        return text
+    return _WORKING.sub(lambda m: f"{workspaces.HIDDEN}/{m.group(1)}/", text)
+
+
+def _layout_text() -> str:
+    from . import workspaces
+    if workspaces.layout_of(workspaces.current()) != workspaces.FOLDER:
+        return ("## This workspace\n\nA workspace Tharavu made: inputs in data/, attached files in uploads/, pulled data in "
+                "cache/, deliverables in outputs/, long documents in documents/, Power BI projects in pbi/, your scripts "
+                "and notes in notes/.")
+    w = workspaces.get(workspaces.current_id())
+    ro = (" It is opened read-only: you can read every file in it but write only in outputs/ and .tharavu/."
+          if w.get("read_only") else " Do not change, move or delete the user's own files unless they ask you to.")
+    return ("## This workspace\n\nA folder of the user's (" + w["name"] + "): its files are the data, wherever they are in it "
+            "(`da files` lists them; tables are files.<name> in SQL). Attached files are in .tharavu/uploads/, pulled data "
+            "in .tharavu/cache/; write your scripts and notes in .tharavu/notes/ and deliverables in outputs/ (documents/ "
+            "and pbi/ for long documents and Power BI projects)." + ro)
 
 
 # ---------------------------------------------------------------------------------------- standing instructions
@@ -310,17 +342,21 @@ def section(order: int):
 
 @section(10)
 def _user_notes(sid: str | None) -> str | None:
-    from . import config
-    notes = config.WORKSPACE / "notes" / "README.md"
+    from . import workspaces
+    notes = workspaces.sub("notes") / "README.md"
     if not notes.exists():
         return None
     body = notes.read_text(encoding="utf-8", errors="replace").strip()[:6000]
-    return "## The user's standing notes (notes/README.md)\n\n" + body if body else None
+    return f"## The user's standing notes ({workspaces.sub_rel('notes')}/README.md)\n\n" + body if body else None
 
 
 def standing(sid: str | None = None) -> str:
     """The standing instructions for a chat: the start guide plus every section that has something to say."""
     parts = [get("start").rstrip()]
+    try:
+        parts.append(_layout_text())
+    except Exception as e:  # noqa: BLE001
+        print(f"[guides] the workspace's layout was not described: {type(e).__name__}: {e}", flush=True)
     for _, fn in SECTIONS:
         try:
             text = fn(sid)

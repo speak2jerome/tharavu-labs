@@ -6,6 +6,7 @@ import { api, type HarnessChoice, type KbCollection, type MemoryMode, type Model
 import { Button, ErrorNote, inputCls, Spinner } from "../ui";
 import { Check, Field, fmtUsd, Modal, Radio } from "./dialog";
 import { errText } from "./panel";
+import { FolderPicker } from "./Workspaces";
 
 const KEY = "tharavu.newchat";
 type Saved = { memoryOn: boolean; memory: MemoryMode; save: boolean; kbOn: boolean; semOn: boolean };
@@ -36,7 +37,8 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
   const [harnesses, setHarnesses] = useState<HarnessChoice[]>([]);
   const [harness, setHarness] = useState("");
 
-  const [wsMode, setWsMode] = useState<"existing" | "new">("existing");
+  const [wsMode, setWsMode] = useState<"existing" | "folder" | "new">("existing");
+  const [opening, setOpening] = useState(false);
   const [ws, setWs] = useState(currentWorkspace);
   const [wsName, setWsName] = useState("");
   const [copyFrom, setCopyFrom] = useState("");
@@ -73,6 +75,7 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
   const start = async () => {
     setError(null);
     if (wsMode === "new" && !wsName.trim()) { setError("Give the new workspace a name."); return; }
+    if (wsMode === "folder") { setError("Choose the folder first (Work in this folder)."); return; }
     const init: NewChat = {
       memory: memoryOn ? memory : "none", save_memory: save,
       kb: kbOn && hasKb ? [...kbPick] : [],
@@ -101,8 +104,23 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
             {wsMode === "existing" && (
               <div className="ml-7 mt-1">
                 <select value={ws} onChange={(e) => setWs(e.target.value)} aria-label="Workspace" className={inputCls}>
-                  {spaces!.map((w) => <option key={w.id} value={w.id}>{w.name}{w.chats ? ` · ${w.chats} chat${w.chats === 1 ? "" : "s"}` : ""}{w.usage ? ` · ${w.usage.files} files` : ""}</option>)}
+                  {spaces!.map((w) => <option key={w.id} value={w.id}>{w.default ? "★ " : ""}{w.name}{w.layout === "folder" ? " · your folder" : ""}{w.chats ? ` · ${w.chats} chat${w.chats === 1 ? "" : "s"}` : ""}{w.usage ? ` · ${w.usage.files} files` : ""}</option>)}
                 </select>
+              </div>
+            )}
+            <Radio name="ws" checked={wsMode === "folder"} onChange={() => setWsMode("folder")} hint="Any folder on this computer: its files are the data, and what the analyst makes goes in its outputs/ folder.">
+              A folder of yours
+            </Radio>
+            {wsMode === "folder" && (
+              <div className="ml-7 mt-1">
+                <FolderPicker choosing={opening} label="Work in this folder" onChoose={async (path) => {
+                  setOpening(true); setError(null);
+                  try {
+                    const w = await api.createWorkspace({ path });
+                    setSpaces((list) => (list?.some((x) => x.id === w.id) ? list : [...(list ?? []), w]));
+                    setWs(w.id); setWsMode("existing");
+                  } catch (e) { setError(errText(e)); } finally { setOpening(false); }
+                }} />
               </div>
             )}
             <Radio name="ws" checked={wsMode === "new"} onChange={() => setWsMode("new")} hint="An empty folder of its own. Nothing from other workspaces is visible to the analyst in this chat.">

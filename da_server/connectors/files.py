@@ -92,11 +92,13 @@ def excel_sheets(path: Path) -> list[tuple[str, str | None]]:
     return out
 
 
-def scan_folder(folder: Path, recursive: bool = True) -> tuple[list[FileObject], list[Path]]:
-    """Tabular objects under a file or folder, plus the documents found (PDF, Word, …) which are not tables."""
+def scan_folder(folder: Path, recursive: bool = True, paths: list[Path] | None = None) -> tuple[list[FileObject], list[Path]]:
+    """Tabular objects under a file or folder, plus the documents found (PDF, Word, …) which are not tables.
+    `paths`: the files to look at, when the caller has already chosen them (a user's folder, walked with limits)."""
     folder = Path(folder)
-    paths = [folder] if folder.is_file() else sorted(
-        p for p in (folder.rglob("*") if recursive else folder.glob("*")) if p.is_file())
+    if paths is None:
+        paths = [folder] if folder.is_file() else sorted(
+            p for p in (folder.rglob("*") if recursive else folder.glob("*")) if p.is_file())
     objects, docs, used = [], [], set()
 
     def unique(base: str) -> str:

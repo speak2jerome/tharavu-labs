@@ -62,6 +62,11 @@ class WorkspaceBody(BaseModel):
     name: str | None = None
     description: str | None = None
     copy_data_from: str | None = None
+    path: str | None = None                    # POST: open this folder of the user's as a workspace
+    parent: str | None = None                  # POST with name: make the new workspace in this folder
+    pinned: bool | None = None
+    read_only: bool | None = None              # a folder of the user's: the analyst may only add files
+    default: bool | None = None                # PUT true: new chats start in this workspace
 
 
 class DecisionBody(BaseModel):
@@ -249,7 +254,7 @@ def create_app() -> FastAPI:
             raise HTTPException(400, f"memory must be one of: {', '.join(memory.MODES)}")
         if b.continue_from:
             _session(b.continue_from)
-        wid = b.workspace or workspaces.MAIN
+        wid = b.workspace or workspaces.default_id()
         try:
             if b.new_workspace:
                 wid = workspaces.create(b.new_workspace, b.workspace_description or "", b.copy_data_from)["id"]
@@ -335,9 +340,10 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------ workspaces
     def _workspace_public(w: dict) -> dict:
         chats = [s for s in store().list() if (s.get("workspace") or workspaces.MAIN) == w["id"]]
-        return {**{k: w.get(k) for k in ("id", "name", "description", "created_at", "main", "exists")},
+        return {**{k: w.get(k) for k in ("id", "name", "description", "created_at", "main", "exists", "layout", "pinned",
+                                         "read_only", "default")},
                 "path": str(w["path"]), "chats": len(chats),
-                "last_used": max((s["updated_at"] for s in chats), default=None),
+                "last_used": max([s["updated_at"] for s in chats] + [w.get("last_used") or 0]) or None,
                 "mounted": runtime().mounted is not None and Path(runtime().mounted) == Path(w["path"])}
 
     @app.get("/api/workspaces")
@@ -350,8 +356,12 @@ def create_app() -> FastAPI:
 
     @app.post("/api/workspaces")
     def workspace_create(body: WorkspaceBody) -> dict:
+        """`path`: open a folder of the user's as a workspace (its files stay where they are). Otherwise `name`: make a
+        new, empty workspace, in Tharavu's workspaces folder or in `parent`."""
         try:
-            return _workspace_public(workspaces.create(body.name or "", body.description or "", body.copy_data_from))
+            if body.path:
+                return _workspace_public(workspaces.add_folder(body.path, body.name, bool(body.read_only)))
+            return _workspace_public(workspaces.create(body.name or "", body.description or "", body.copy_data_from, body.parent))
         except workspaces.WorkspaceError as e:
             raise HTTPException(400, str(e)) from None
         except KeyError:
@@ -360,16 +370,28 @@ def create_app() -> FastAPI:
     @app.put("/api/workspaces/{wid}")
     def workspace_update(wid: str, body: WorkspaceBody) -> dict:
         try:
-            return _workspace_public(workspaces.update(wid, body.name, body.description))
+            w = workspaces.update(wid, body.name, body.description, body.pinned, body.read_only)
+            if body.default:
+                w = workspaces.set_default(wid)
+            return _workspace_public(w)
         except KeyError:
             raise HTTPException(404, "no such workspace") from None
         except workspaces.WorkspaceError as e:
             raise HTTPException(400, str(e)) from None
 
+    @app.get("/api/fs/dirs")
+    def fs_dirs(path: str | None = None) -> dict:
+        """The folders in a folder, for picking a workspace: names only, never a file's contents."""
+        try:
+            return workspaces.list_dirs(path)
+        except workspaces.WorkspaceError as e:
+            raise HTTPException(400, str(e)) from None
+
     @app.delete("/api/workspaces/{wid}")
     def workspace_delete(wid: str, chats: str = "keep") -> dict:
-        """Delete a workspace and every file in it. `chats=delete` removes its conversations too; `keep` leaves
-        them readable (their files are gone) until they are moved to another workspace."""
+        """Take a workspace off the list. One Tharavu made is deleted with its files; a folder of the user's is only
+        forgotten, its files stay. `chats=delete` removes its conversations too; `keep` leaves them readable until
+        they are moved to another workspace."""
         from . import memory
         if not workspaces.exists(wid):
             raise HTTPException(404, "no such workspace")
@@ -380,7 +402,7 @@ def create_app() -> FastAPI:
         try:
             if rt.mounted is not None and Path(rt.mounted).resolve() == workspaces.path(wid).resolve() and rt.image:
                 rt._mount(config.DEFAULT_WORKSPACE)           # the sandbox lets go of the folder first
-            workspaces.delete(wid)
+            gone = workspaces.delete(wid)
         except workspaces.WorkspaceError as e:
             raise HTTPException(400, str(e)) from None
         for sid in mine:
@@ -388,7 +410,7 @@ def create_app() -> FastAPI:
             if chats == "delete":
                 store().delete(sid)
                 memory.forget_chat(sid)
-        return {"ok": True, "chats": len(mine), "chats_deleted": chats == "delete"}
+        return {"ok": True, "chats": len(mine), "chats_deleted": chats == "delete", "files_deleted": gone["files_deleted"]}
 
     @app.delete("/api/sessions/{sid}")
     def session_delete(sid: str) -> dict:
@@ -732,7 +754,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/files/upload")
     async def files_upload(file: list[UploadFile] = File(...), dir: str = Form("data")) -> dict:
-        target = _path(dir, must_exist=False)
+        # "data" is the data folder of the workspace: data/ in one Tharavu made, the folder itself in one of the user's
+        target = workspaces.ensure("data") if dir in ("data", "data/") else _path(dir, must_exist=False)
         target.mkdir(parents=True, exist_ok=True)
         saved = []
         for f in file:
@@ -748,7 +771,7 @@ def create_app() -> FastAPI:
     @app.delete("/api/files")
     def files_delete(path: str) -> dict:
         p = _path(path)
-        if p == config.WORKSPACE or p.parent == config.WORKSPACE and p.name in config.WORKSPACE_DIRS:
+        if p == config.WORKSPACE or p.parent == config.WORKSPACE and p.name in (*config.WORKSPACE_DIRS, workspaces.HIDDEN):
             raise HTTPException(400, "this folder is part of the workspace layout")
         shutil.rmtree(p) if p.is_dir() else p.unlink()
         return {"ok": True}

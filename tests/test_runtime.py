@@ -90,7 +90,8 @@ def test_status_while_running(rt):
     assert s["ready"] and s["runtime"] == "running"
     assert s["harness"]["id"] == HARNESS and s["model"]["ctx"] == 65536
     assert {x["id"]: x["state"] for x in s["services"]}["sandbox"] == "up"
-    assert (config.WORKSPACE / "AGENTS.md").read_text(encoding="utf-8").count("Pick the right tool for the job") == 1
+    # the analyst's instructions are written for each chat into its home, never into the workspace (R-023)
+    assert not (config.WORKSPACE / "AGENTS.md").exists()
 
 
 def test_a_turn_produces_the_event_stream_the_ui_needs(rt):
@@ -201,6 +202,51 @@ def test_a_chat_can_change_harness(rt, other):
     assert "First question about the plan" in users[0] and "Earlier in this conversation" not in users[0]   # its own history
     assert "And a follow-up" in users[-1] and "A third one" in users[-1]                                 # turn 2, handed over
     assert Runtime.harness_turns(sid, 4) == {1: HARNESS, 2: other, 3: HARNESS}
+
+
+@pytest.mark.parametrize("harness", list(config.CHAT_HARNESSES))
+def test_a_turn_in_a_folder_of_the_users(rt, harness, tmp_path):
+    """R-023 Phase A: a folder of the user's as the workspace, on each harness. Its files are the data (found where
+    they are), the analyst's instructions reach the model from the harness's home (not a file in the folder), the
+    user's own AGENTS.md is left alone, and the folder gains only .tharavu/ and outputs/."""
+    import json
+    import shutil
+
+    from da_server import workspaces
+    root = tmp_path / "Plans 2026"
+    (root / "inputs").mkdir(parents=True)
+    shutil.copy(config.DEFAULT_WORKSPACE / "data" / "regional_plan.csv", root / "inputs" / "regional_plan.csv")
+    (root / "AGENTS.md").write_text("# The user's own notes for their repository\n", encoding="utf-8")
+    before = sorted(p.name for p in root.iterdir())
+    w = workspaces.add_folder(root)
+    try:
+        sid = store().create(workspace=w["id"], harness=harness)["id"]
+        n0 = len(rt.mock.state.requests)
+        evs, n = run_turn(rt, sid, "Summarise the regional plan and chart it", timeout=1500)
+        end = next(e for e in evs if e["type"] == "turn_end" and e["turn"] == 1)
+        assert end["status"] == "done", end
+        assert (root / "outputs" / "plan.csv").read_text().startswith("region,headcount_plan")     # found in inputs/
+        assert (root / "outputs" / "mock_chart.png").stat().st_size > 1500
+        assert (root / "AGENTS.md").read_text(encoding="utf-8") == "# The user's own notes for their repository\n"
+        assert sorted(p.name for p in root.iterdir()) == sorted(before + [".tharavu", "outputs"])
+        first = next(r for r in rt.mock.state.requests[n0:] if r.get("tools"))
+        sent = json.dumps(first["messages"])
+        assert "A folder of the user's (Plans 2026)" in sent and "Pick the right tool for the job" in sent, \
+            f"{harness} did not read the analyst's instructions from its home"
+        arts = {e["path"] for e in evs if e["type"] == "artifact"}
+        assert "outputs/plan.csv" in arts and not any(a.startswith(".tharavu/") for a in arts)
+
+        # read-only: the user's files cannot be changed, outputs/ can
+        workspaces.update(w["id"], read_only=True)
+        evs, n = run_turn(rt, sid, "And again, briefly", timeout=600)
+        assert next(e for e in evs if e["type"] == "turn_end" and e["turn"] == 2)["status"] == "done"
+        r = sandbox.exec_in_agent(["sh", "-c", "touch /workspace/inputs/x 2>/dev/null; echo $?; touch /workspace/outputs/y; echo $?; "
+                                               "touch /workspace/.tharavu/notes/z; echo $?"])
+        assert r.stdout.split() == ["1", "0", "0"], r.stdout
+    finally:
+        rt._mount(config.DEFAULT_WORKSPACE)
+        workspaces.delete(w["id"])
+    assert (root / "inputs" / "regional_plan.csv").is_file()                                      # forgotten, not deleted
 
 
 def test_sessions_do_not_share_history(rt):

@@ -245,6 +245,15 @@ def cmd_guide(topic: str = "start") -> dict:
     return ok(f"guide: {topic}", text=text)
 
 
+def _layout_line() -> str:
+    from . import workspaces
+    if workspaces.layout_of(workspaces.current()) == workspaces.FOLDER:
+        return ("a folder of the user's: its files are the data · .tharavu/uploads/ attached files · .tharavu/cache/ pulled data · "
+                "outputs/ deliverables · documents/ long documents · pbi/ Power BI projects · .tharavu/notes/ scratch")
+    return ("data/ inputs · uploads/ attached files · cache/ pulled data · outputs/ deliverables · "
+            "documents/ long documents in the making · pbi/ Power BI projects · notes/ scratch")
+
+
 @command("status", "What is available right now: connections, cached tables, files, Power BI.", group="Start here")
 def cmd_status() -> dict:
     eng = engine()
@@ -254,8 +263,7 @@ def cmd_status() -> dict:
                                              " (none yet: the user adds them in the Studio's Connections tab)"),
              f"cached tables: {len(cat)}" + (" (" + ", ".join(c["name"] for c in cat[:12]) + ("…" if len(cat) > 12 else "") + ")" if cat else ""),
              f"data files: {len(eng.file_objects())} tabular, {len(eng.documents())} documents (da files)",
-             "workspace: /workspace  (data/ inputs · uploads/ attached files · cache/ pulled data · outputs/ deliverables · "
-             "documents/ long documents in the making · pbi/ Power BI projects · notes/ scratch)"]
+             "workspace: /workspace  (" + _layout_line() + ")"]
     try:
         from . import library, semantic, workspaces
         w = workspaces.get(workspaces.current_id())

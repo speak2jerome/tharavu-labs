@@ -54,7 +54,11 @@ export type NewChat = SessionPatch & { new_workspace?: string; workspace_descrip
 export type Workspace = {
   id: string; name: string; description: string; created_at: number | null; main: boolean; exists: boolean; path: string;
   chats: number; last_used: number | null; mounted: boolean; usage?: { files: number; bytes: number; more: boolean };
+  layout?: "standard" | "folder";   // made by Tharavu, or a folder of yours opened as a workspace
+  pinned?: boolean; read_only?: boolean; default?: boolean;
 };
+/** The folders in a folder, for picking a workspace (names only). */
+export type FolderListing = { path: string | null; parent: string | null; dirs: { name: string; path: string }[]; refused: string | null; workspace: string | null };
 
 // ---------------------------------------------------------------------------------------------- attachments
 export type Attachment = {
@@ -283,9 +287,10 @@ export interface Backend {
   setWorkspace(id: string | null): void;
   workspace(): string;
   workspaces(usage?: boolean): Promise<Workspace[]>;
-  createWorkspace(body: { name: string; description?: string; copy_data_from?: string }): Promise<Workspace>;
-  updateWorkspace(id: string, body: { name?: string; description?: string }): Promise<Workspace>;
-  deleteWorkspace(id: string, chats: "keep" | "delete"): Promise<void>;
+  createWorkspace(body: { name?: string; description?: string; copy_data_from?: string; path?: string; parent?: string; read_only?: boolean }): Promise<Workspace>;
+  updateWorkspace(id: string, body: { name?: string; description?: string; pinned?: boolean; read_only?: boolean; default?: boolean }): Promise<Workspace>;
+  deleteWorkspace(id: string, chats: "keep" | "delete"): Promise<{ files_deleted: boolean }>;
+  folders(path?: string | null): Promise<FolderListing>;
   // --- attachments
   attach(session: string | null, files: File[]): Promise<AttachResult>;
   attachments(): Promise<Attachment[]>;
@@ -464,7 +469,8 @@ const httpBackend: Backend = {
   workspaces: (usage) => http("GET", `/api/workspaces?${q({ usage })}`),
   createWorkspace: (body) => http("POST", "/api/workspaces", body),
   updateWorkspace: (id, body) => http("PUT", `/api/workspaces/${id}`, body),
-  deleteWorkspace: async (id, chats) => { await http("DELETE", `/api/workspaces/${id}?${q({ chats })}`); },
+  deleteWorkspace: (id, chats) => http("DELETE", `/api/workspaces/${id}?${q({ chats })}`),
+  folders: (path) => http("GET", `/api/fs/dirs?${q({ path: path ?? undefined })}`),
   attach: (session, files) => http("POST", "/api/uploads", form(files, { session })),
   attachments: () => http("GET", "/api/uploads"),
   removeAttachment: async (path, session) => { await http("DELETE", `/api/uploads?${q({ path, session })}`); },

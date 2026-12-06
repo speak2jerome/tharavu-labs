@@ -523,6 +523,13 @@ def _round_rows(n) -> str:
     return f"~{n / 1e6:.1f}M rows"
 
 
+def _files_head() -> str:
+    from . import workspaces
+    if workspaces.layout_of(workspaces.current()) == workspaces.FOLDER:
+        return "files in this folder and .tharavu/uploads/ (query as files.<name>)"
+    return "files in data/ and uploads/ (query as files.<name>)"
+
+
 def data_map(max_lines: int | None = None) -> str | None:
     """A few lines per source: its tables, their size class and columns. Stable text: no ages, no exact counts."""
     max_lines = int(max_lines or config.settings().get("data_map_max_lines") or 60)
@@ -538,7 +545,7 @@ def data_map(max_lines: int | None = None) -> str | None:
     budget = max(1, (max_lines - 4 - min(len(all_notes), 12)) // max(1, len(by_conn)))
     for conn in sorted(by_conn, key=lambda c: (c == "files", c)):
         items = by_conn[conn]
-        head = "files in data/ and uploads/ (query as files.<name>)" if conn == "files" else f"{conn} ({types.get(conn, '?')})"
+        head = _files_head() if conn == "files" else f"{conn} ({types.get(conn, '?')})"
         lines.append(f"- **{head}**")
         for o in items[:budget]:
             cols = [c["name"] for c in o["columns"] or []]

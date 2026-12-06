@@ -133,12 +133,18 @@ MACROS = [
 
 class Engine:
     def __init__(self, workspace: Path | None = None):
+        from . import workspaces
         self.ws = Path(workspace or config.WORKSPACE).resolve()
         self.last_used = time.time()
-        (self.ws / "cache" / "results").mkdir(parents=True, exist_ok=True)
-        for d in FILE_DIRS:
-            (self.ws / d).mkdir(parents=True, exist_ok=True)
-        self.store_path = self.ws / "cache" / "cache.sqlite"
+        self.cache_dir = workspaces.sub("cache", self.ws)
+        (self.cache_dir / "results").mkdir(parents=True, exist_ok=True)
+        # where the `files` schema comes from: data/ and uploads/, or in a user's folder the folder itself (less what
+        # the analyst made) and .tharavu/uploads/
+        self.file_dirs = [workspaces.sub(d, self.ws) for d in FILE_DIRS]
+        self.folder = workspaces.layout_of(self.ws) == workspaces.FOLDER
+        for d in self.file_dirs:
+            d.mkdir(parents=True, exist_ok=True)
+        self.store_path = self.cache_dir / "cache.sqlite"
         self._lock = threading.RLock()
         self._files_sig: tuple | None = None
         self._files: dict[str, FileObject] = {}
@@ -285,17 +291,16 @@ class Engine:
     def refresh_files(self, force: bool = False) -> None:
         """Keep the `files` schema in step with the workspace's data/ and uploads/. Cheap when nothing changed.
         A name used in both folders keeps its plain name for data/; the upload gets `_2`."""
+        lists = self._file_lists()
         try:
-            sig = tuple(sorted((p.as_posix(), p.stat().st_mtime_ns, p.stat().st_size)
-                               for d in FILE_DIRS for p in (self.ws / d).rglob("*")
-                               if p.is_file() and ".index" not in p.parts))
+            sig = tuple(sorted((p.as_posix(), p.stat().st_mtime_ns, p.stat().st_size) for ps in lists for p in ps))
         except OSError:
             sig = ()
         if sig == self._files_sig and not force:
             return
         objects, docs, used = [], [], set()
-        for d in FILE_DIRS:
-            objs, dd = scan_folder(self.ws / d, recursive=True)
+        for d, ps in zip(self.file_dirs, lists):
+            objs, dd = scan_folder(d, recursive=True, paths=ps)
             for o in objs:
                 base, i = o.name, 2
                 while o.name in used:
@@ -314,6 +319,21 @@ class Engine:
                 except duckdb.Error:
                     continue             # an unreadable file must not take the whole schema down
             self._files, self._docs, self._files_sig = new, docs, sig
+
+    FOLDER_LIMIT = 5000           # files looked at in a user's folder: a big folder must not stall every query
+
+    def _file_lists(self) -> list[list[Path]]:
+        """The files of each place the `files` schema comes from."""
+        from . import workspaces
+        out = []
+        for d in self.file_dirs:
+            if self.folder and d == self.ws:
+                made = {"outputs", "documents", "pbi"}                   # what the analyst made is not input data
+                ps = [p for p in workspaces.walk(d, limit=self.FOLDER_LIMIT, skip=made) if ".index" not in p.parts]
+            else:
+                ps = [p for p in d.rglob("*") if p.is_file() and ".index" not in p.parts] if d.is_dir() else []
+            out.append(sorted(ps))
+        return out
 
     def file_objects(self) -> list[dict]:
         self.refresh_files()
@@ -483,7 +503,7 @@ class Engine:
         import pyarrow.parquet as pq
         if rel_path is None:
             digest = hashlib.sha1(f"{time.time_ns()}".encode()).hexdigest()[:10]
-            path = self.ws / "cache" / "results" / f"r_{digest}.parquet"
+            path = self.cache_dir / "results" / f"r_{digest}.parquet"
             self._prune_results()
         else:
             path = config.in_workspace(rel_path, base=self.ws)
@@ -511,7 +531,7 @@ class Engine:
         return config.rel(path, self.ws)
 
     def _prune_results(self, keep: int = 60) -> None:
-        folder = self.ws / "cache" / "results"
+        folder = self.cache_dir / "results"
         files = sorted(folder.glob("r_*.parquet"), key=lambda p: p.stat().st_mtime, reverse=True)
         for p in files[keep:]:
             try:
