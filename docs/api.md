@@ -506,3 +506,37 @@ or `{"kind": "local", "model_id" | ("repo", "quant") | "path", "name"?, "params"
 The answer has the shape of `profiles/check` (`verdict`, `memory`, `gpu`, `headroom_mib`, `warnings`), with `contexts` (the need at several context sizes), `meta` (the file's own facts: `arch`, `size_label`, `n_layer`, `ctx_train`, `total_bytes`) and `params` (the settings assumed) beside it.
 ### `POST /api/models/hub/download` — body `{"repo", "quant"}` → `{"ok", "key"}` — in the background; resumes when interrupted.
 ### `GET /api/models/files` → `{"models": […], "downloads": […]}` (poll it for progress) · `DELETE /api/models/files/{id}[?files=true]`
+
+
+## 19. Since 0.7 (R-023)
+
+**Workspaces are folders.** GET /api/workspaces items carry layout (`"standard"`: made by Tharavu; `"folder"`:
+a folder of the user's), pinned, ead_only, default. POST /api/workspaces with {"path"} opens a folder of the
+user's as a workspace (400 for a drive root, the home folder itself, a system folder or Tharavu's own state); with
+{"name", "parent"?} makes a new one. PUT /api/workspaces/{id} also takes pinned, ead_only (a folder of the
+user's: the analyst may only add files, in outputs/ and .tharavu/) and default: true (new chats start there).
+DELETE answers iles_deleted: a folder of the user's is only forgotten. GET /api/fs/dirs?path= lists the
+folders in a folder (names only; with no path: the usual places and the drives), with efused and workspace.
+
+**Ollama.** GET /api/ollama → {running, version, models: [{name, size, params, quant, profiles}], loaded, pulls};
+GET /api/ollama/search?q=, GET /api/ollama/tags?model= (Ollama's library), GET /api/ollama/fit?name=&ctx=,
+POST /api/ollama/pull {name} and DELETE /api/ollama/pull?name= (progress in pulls), POST /api/ollama/add
+{name, ctx} (a copy with that context is made in Ollama, and the profile; 400 for a model that cannot call tools),
+DELETE /api/ollama/models?name= (409 while a profile runs on it).
+
+**Models in and out.** DELETE /api/models/profiles/{id}?files=true also deletes what it runs on (a local model's
+file, unless another model uses it; the model in Ollama); 409 while a turn runs on it.
+
+**Benchmarks.** GET /api/bench → {job: {state, plan_id, request, plan: {status, counts, runs, leaderboard}}};
+POST /api/bench/quick-fit {ctx?, limit?} (model headers only); POST /api/bench {profiles, harnesses, benchmarks?,
+iterations?} (the runtime is stopped while it runs and started again after); POST /api/bench/cancel.
+
+**The knowledge base.** Collections carry settings: {chunking: {strategy, size, overlap}, retrieval: {mode, k,
+neighbors, min_similarity}}, set with PUT /api/kb/{id} {settings}; GET /api/kb-options lists the strategies and
+modes; POST /api/kb/{id}/documents takes a chunking form field (JSON) for the documents added;
+POST /api/kb/{id}/preview (a ile, or document = an id, and chunking) shows the parts without keeping them.
+Search hits carry span when the collection returns the parts around a hit.
+
+**The first run.** GET /api/onboarding → {done, existing, user_name, onboarding}; PUT /api/onboarding {user_name?,
+done?, skipped?, choice?}; GET /api/onboarding/checks → {machine, items: [{id, label, ok, detail, fix, optional?}],
+ready}; POST /api/onboarding/recommend → {fit, model, harness, reasons}.

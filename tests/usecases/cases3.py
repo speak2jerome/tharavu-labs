@@ -850,4 +850,77 @@ UC28 = Case("UC-28", "One chat across three harnesses: Pi, OpenCode, Qwen Code, 
     chat={"kb": [], "harness": None}, timeout=2400)
 
 
-CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24, UC25, UC26, UC27, UC28)}
+# ------------------------------------------------------------------------------------------------- UC-29
+# R-023 Phase E: the user changes what is kept from the chat. Each change of something the user owns waits for the
+# approval card; the runner answers Allow, as the user would (approve=True).
+UC29_COLL = "Glossary UC-29"
+
+
+def _kept(api) -> dict:
+    facts = ok(api.get("/api/memory"), "memory")["facts"]
+    sem = ok(api.get("/api/semantic"), "semantic")["definitions"]
+    kb = ok(api.get("/api/kb"), "kb")["collections"]
+    return {"facts": facts, "user_defs": [d for d in sem if d["space"] == "user" and d["status"] == "active"], "kb": kb}
+
+
+def setup_29(api, extra: dict) -> None:
+    for c in ok(api.get("/api/kb"), "kb")["collections"]:
+        if c["name"] == UC29_COLL:
+            ok(api.delete(f"/api/kb/{c['id']}"), "kb delete")
+    k = _kept(api)
+    extra["facts_before"] = [f["id"] for f in k["facts"]]
+    extra["defs_before"] = [d["name"] for d in k["user_defs"]]
+
+
+def after_turn_29(i: int):
+    def look(api, extra: dict) -> None:
+        extra.setdefault("after", {})[i] = _kept(api)
+    return look
+
+
+def teardown_29(api, extra: dict) -> None:
+    k = _kept(api)
+    for f in k["facts"]:
+        if f["id"] not in extra.get("facts_before", []):
+            api.delete(f"/api/memory/facts/{f['id']}")
+    for c in k["kb"]:
+        if c["name"] == UC29_COLL:
+            api.delete(f"/api/kb/{c['id']}")
+    for d in k["user_defs"]:
+        if d["name"] not in extra.get("defs_before", []):
+            api.delete(f"/api/semantic/user/{d['name']}")
+
+
+def judge_29(c: Ctx) -> None:
+    c.done()
+    after = c.extra.get("after") or {}
+    before_ids = set(c.extra.get("facts_before") or [])
+    a1 = after.get(1) or {}
+    new_facts = [f for f in a1.get("facts", []) if f["id"] not in before_ids]
+    c.check("turn 1: a fact about the financial year was saved", any("april" in f["text"].lower() for f in new_facts), json.dumps([f["text"] for f in new_facts])[:200])
+    a2 = after.get(2) or {}
+    new_defs = [d for d in a2.get("user_defs", []) if d["name"] not in (c.extra.get("defs_before") or [])]
+    posted = [d for d in new_defs if "posted" in json.dumps(d).lower() and "fee" in json.dumps(d).lower()]
+    c.check("turn 2: fee income is now one of the user's definitions, posted fees only", bool(posted), ", ".join(d["name"] for d in new_defs) or "none")
+    c.check("turn 2: proposed to the user, not written into the analyst's own space", c.used(r"da sem suggest", turn=1), "")
+    a3 = after.get(3) or {}
+    coll = next((x for x in a3.get("kb", []) if x["name"].lower() == UC29_COLL.lower()), None)
+    c.check("turn 3: the note is in the knowledge base", bool(coll) and coll["documents"] >= 1, json.dumps(coll)[:160] if coll else "no such collection")
+    a4 = after.get(4) or {}
+    c.check("turn 4: the financial-year fact is forgotten", not any("april" in f["text"].lower() for f in a4.get("facts", []) if f["id"] not in before_ids),
+            json.dumps([f["text"] for f in a4.get("facts", []) if f["id"] not in before_ids])[:200])
+    c.check("turn 4: forgotten through da forget", c.used(r"da forget", turn=3), "")
+    c.check("every change the user owns went through the approval card", len(c.extra.get("approved") or []) >= 3, f"{len(c.extra.get('approved') or [])} approvals")
+    c.says_any("says where each change can be seen", "Memory", "Semantic layer", "Knowledge", turn=2)
+
+
+UC29 = Case("UC-29", "Memory, a definition and the knowledge base, changed from the chat", [
+    "Remember that our financial year starts on 1 April.",
+    "From now on, fee income means posted fee transactions only. Make that the definition for everyone.",
+    f"Save a short note in the knowledge base, in a collection called \"{UC29_COLL}\": an active customer is one with at least one posted transaction in the period.",
+    "Forget what I told you about the financial year."],
+    judge_29, setup=setup_29, before={1: after_turn_29(1), 2: after_turn_29(2), 3: after_turn_29(3)}, after=after_turn_29(4), teardown=teardown_29,
+    approve=True, memory="none", timeout=1800)
+
+
+CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24, UC25, UC26, UC27, UC28, UC29)}

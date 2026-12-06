@@ -54,6 +54,17 @@ behind an answer drawn from your knowledge base.
 It is made for analysts and for finance, risk, audit and operations teams whose data policy rules out uploading
 to AI services, and for consultants working on client data under NDA.
 
+**Work in your own folders.** Like a coding agent's project folder, a workspace is any folder you open: its files
+are the data, wherever they are in it, and what the analyst makes goes in its outputs/ folder (Tharavu keeps its
+own working files in a hidden .tharavu/). Open it read-only and the analyst can only add files. One folder is the
+default, asked for the first time the Studio opens, which also checks the computer, finds the model that fits
+and sets you up in a few steps.
+
+**Tell it what to keep.** "Remember that our financial year starts in April", "fee income means posted fees only",
+"add this file to the knowledge base", "forget that": the analyst saves it in memory, your semantic layer or your
+knowledge base, and asks first when it is yours to change. Drop documents into the knowledge base and choose how
+they are cut into parts and searched, with a preview.
+
 Sources: PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Cassandra, REST APIs, SQLite, and files (CSV, Excel,
 JSON, Parquet, PDF, Word), with plugins for more. Power BI Desktop and Microsoft Office are used where they are
 installed; elsewhere reports are read from their files and LibreOffice does the conversions.
@@ -63,7 +74,9 @@ installed; elsewhere reports are read from their files and LibreOffice does the 
 The hard part of running a model locally is picking one that fits. [LLMDyno](https://github.com/speak2jerome/llmdyno)
 does it: it installs llama.cpp for your hardware (CUDA, Metal, Vulkan or CPU), and **before anything is
 downloaded** it reads a model file's header from Hugging Face and tells you whether it fits your graphics card at
-the context size you want. In the Studio that is **Models**: search, *Will it fit*, download, use.
+the context size you want. In the Studio that is **Models**: search, *Will it fit*, download, use, remove. Models
+from **Ollama** work too: search its library, pull, and use them with a context fit for an analyst. **Benchmark**
+runs models and harnesses on the analyst's own tasks and ranks them for your computer.
 
 Cloud models are there when the need calls for one: Anthropic, OpenAI, Google Gemini, Amazon Bedrock, Microsoft
 Foundry, Vertex AI, DeepSeek, Kimi, Mistral, OpenRouter and any OpenAI-compatible endpoint. Keys are encrypted and

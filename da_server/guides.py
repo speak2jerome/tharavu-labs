@@ -63,8 +63,7 @@ is in progress at a time. Steps are outcomes ("Fee income by region, checked aga
 | A workbook with formulas and charts | `da workbook guide`: built from a JSON spec | numbers that cannot recalculate |
 | See an image, a PDF page or a Power BI capture | `da look <file> "<what you want to know>"` | guessing what a picture shows |
 | Documentation, a definition, a method you are unsure of | `da web search`, then `da web read` | answering from a hazy memory |
-| Something from an earlier chat; a definition the user gave | `da recall "<words>"`; save new ones with `da remember` | asking the user again |
-| The user asks you to remember, forget, define, or add to or take out of their documents | `da guide keeping`: memory, definitions and the knowledge base, changed from the chat | saying it is done when nothing was saved |
+| An earlier chat; remembering, forgetting or filing what the user says | `da recall "<words>"`; `da guide keeping` | claiming it was saved |
 | A report that should run by itself | `da schedule propose` (the user approves it) | promising to do it later |
 
 Rule of thumb: source SQL cuts the data down, DuckDB combines it, Python analyses it, Power BI and decks deliver it.
@@ -366,4 +365,5 @@ def standing(sid: str | None = None) -> str:
             continue
         if text and text.strip():
             parts.append(text.strip())
-    return "\n\n".join(parts) + "\n"
+    # every section names the working folders where they are in this workspace (the guides already do: for_workspace)
+    return for_workspace("\n\n".join(parts)) + "\n"
