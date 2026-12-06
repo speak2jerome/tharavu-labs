@@ -103,7 +103,7 @@ _optional_loaded = False
 OPTIONAL_MODULES = ["da_server.plans", "da_server.knowledge", "da_server.memory", "da_server.library", "da_server.semantic",
                     "da_server.web", "da_server.look", "da_server.decisions", "da_server.schedules", "da_server.skills",
                     "da_server.powerbi", "da_server.reports.commands", "da_server.reports.document_commands",
-                    "da_server.reports.workbook_commands", "da_server.plugins"]
+                    "da_server.reports.workbook_commands", "da_server.plugins", "da_server.keeping"]
 
 
 def load_optional() -> None:
