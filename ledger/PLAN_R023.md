@@ -19,7 +19,7 @@ because it uses all of them. Every phase ends with tests, and the whole ends wit
 | Through chat | Memory: `da remember`, `da recall`. Definitions: `da sem define/suggest/revert` (the analyst's own space). Knowledge base: read-only (`da kb list/search/read`). Forgetting: not from chat. | `memory.py`, `semantic.py`, `library.py` |
 | Look | Warm flat theme (cream / charcoal, orange accent), square-ish 6–8 px corners, dense 11–13 px text, a ten-icon rail on the right, panels that expose every setting at once. | `ui/src/index.css`, `ui.tsx` |
 
-## Phase A — Folders as workspaces (item 4) ☐
+## Phase A — Folders as workspaces (item 4) ☑
 
 Like Claude Code: a workspace is a folder on the computer, any folder, picked by the user. Tharavu remembers the
 folders used (recent, pinned) and one default, asked for during onboarding.
@@ -52,7 +52,7 @@ folders used (recent, pinned) and one default, asked for during onboarding.
 sandbox (a turn in a folder outside `<home>`, on another drive; AGENTS.md of the user untouched; read-only mode),
 API, UI (folder picker in the browser pane).
 
-## Phase B — Ollama: pull, search, use, benchmark (item 3) ☐
+## Phase B — Ollama: pull, search, use, benchmark (item 3) ☑
 
 - **Detect** Ollama (`/api/version` on 11434); if missing, say how to install it (a link; nothing installed
   without the user's go-ahead).
@@ -75,7 +75,7 @@ API, UI (folder picker in the browser pane).
 user's Ollama: **pulling needs a download; I will ask before pulling anything** (a small model, ~0.5–2 GB), then a
 real turn on it and a quick benchmark.
 
-## Phase C — Models in and out (item 6) ☐
+## Phase C — Models in and out (item 6) ☑
 
 One "Add a model" flow with three doors, and one "Remove" that says what it removes:
 - **On this computer (Hugging Face GGUF)**: search, pick a quantisation with its fit, download, profile made with
@@ -88,7 +88,7 @@ One "Add a model" flow with three doors, and one "Remove" that says what it remo
 
 **Tests:** API and UI for each door and for removal; the existing model tests stay green.
 
-## Phase D — The knowledge base: drag and drop, chunking and retrieval you can choose (item 5) ☐
+## Phase D — The knowledge base: drag and drop, chunking and retrieval you can choose (item 5) ☑
 
 - **Drag and drop** files (and folders) onto the Knowledge panel or onto a collection; a drop anywhere on the
   window while Knowledge is open targets the open collection. Progress per file; failures say why.
@@ -106,7 +106,7 @@ One "Add a model" flow with three doors, and one "Remove" that says what it remo
 **Tests:** unit for each strategy on the real test documents (`testdata`), a retrieval comparison on the UC-19
 questions (hit rate per strategy, recorded), UI drag and drop in the browser pane.
 
-## Phase E — Updating the semantic layer, knowledge base and memory through chat (item "4", second) ☐
+## Phase E — Updating the semantic layer, knowledge base and memory through chat (item "4", second) ☑
 
 What the user can say, and what the analyst then does:
 
@@ -127,7 +127,7 @@ What the user can say, and what the analyst then does:
 **Tests:** unit per command, sandbox turns with the scripted model, and a new use case (UC-29) on the real model
 covering all six rows.
 
-## Phase F — The new look (item 2) ☐
+## Phase F — The new look (item 2) ☑
 
 Principles: calm glass, not decoration. Readable first.
 
@@ -154,7 +154,7 @@ Principles: calm glass, not decoration. Readable first.
 **Tests:** the UI unit tests, a contrast check script, keyboard walk-throughs in the browser pane, screenshots of
 every panel in light and dark and on a phone width, before and after.
 
-## Phase G — Onboarding (item 1) ☐
+## Phase G — Onboarding (item 1) ☑
 
 Shown the first time the Studio opens (and from Settings, "Run setup again"). One step per screen, each
 skippable, with Back; nothing irreversible without saying so. An installation that is already set up (this PC)
@@ -182,7 +182,7 @@ Stored in `settings.onboarding` (`done_at`, the steps' answers); `user_name` in 
 **Tests:** API for each step; the whole flow in the browser pane on a fresh test home (`THARAVU_HOME` in a temp
 folder) with screenshots; on this PC, prefilled; skipping every step leaves a working Studio.
 
-## Phase H — Everything together ☐
+## Phase H — Everything together ☑
 
 - Full unit and UI suites, the sandbox suites, and the use cases on the real model: the earlier set on the
   27B + Pi (UC-1 … UC-23, no Power BI cases unless the user is away from the screen), UC-28, UC-29, and a run in

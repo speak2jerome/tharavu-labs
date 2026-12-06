@@ -462,7 +462,7 @@ Asked whether to run the Studio's own end-to-end cases on Qwen 4 IQ4_XS and swit
 |---|---|---|---|---|---|
 | R-022.1 | "choose the harness per chat as well" | Like a chat's model: Pi, OpenCode or Qwen Code, in New conversation and in the chat's menu, changeable mid-chat | `sessions.harness`, `runtime.ensure_model(harness=)`, `/api/harnesses/choices`, Composer and NewChat | D-071, D-072 | T-067 |
 
-## R-023 · 2026-12-06 · Onboarding, a new look, Ollama, folders as workspaces, chat-managed knowledge, the knowledge base, models in and out — in progress
+## R-023 · 2026-12-06 · Onboarding, a new look, Ollama, folders as workspaces, chat-managed knowledge, the knowledge base, models in and out — done
 
 Sent while R-022 was being tested, to be done after it:
 
@@ -478,4 +478,14 @@ Sent while R-022 was being tested, to be done after it:
 >
 > Plan and execute each of these proper. First a proper detailed plan .md then working through it.
 
-The plan: [PLAN_R023.md](PLAN_R023.md). Phases A–E done on branch `r023`; F (the look) and G (onboarding) in progress.
+The plan: [PLAN_R023.md](PLAN_R023.md).
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-023.1 | "Onboarding … get their name, get their PC specs, run quick checks and benchmarks, determine what models … and which harness … allow users to choose … add knowledge through files … full benchmark … then off to chat" | Eight skippable steps; the quick fit reads model headers, the full benchmark is offered, not run unasked | `onboarding.py`, `Onboarding.tsx` | D-078 | T-068 |
+| R-023.2 | "UI/UX Rework … modern glass UI … rounded edges, sleek but not interruptive animations, improve accessibility … advance users should not miss out any knobs" | Glass design system with AA contrast checked by a test; simple mode and a command palette; every setting kept (Advanced, search) | `index.css`, `prefs.ts`, `CommandPalette.tsx`, App, Settings | D-077 | T-068 |
+| R-023.3 | "Ollama support … pulling models and using them … search and lookup from both hugging face and ollama and benchmarking them" | Library search, pull, a context copy to use, fit, the card shared; Models › Benchmark for any model | `ollama.py`, `bench.py`, `ModelsExtra.tsx` | D-074 | T-068 |
+| R-023.4 | "use folders as workspace instead - just like claude code … a default workspace … asked … on onboarding" | Any folder; .tharavu/ for Tharavu's files; instructions in the harness's home; default, pins, read-only | `workspaces.py` v2, the folder picker | D-073 | T-068 |
+| R-023.5 | "Instructions to update semantic layer, knowledge base and memory through chat" | `da forget`, `da kb add/note/remove`, `da sem suggest-retire`, `da guide keeping`; the user's things through approval | `keeping.py` | D-076 | T-068 |
+| R-023.6 | "Drag and drop files into KB - With optimal and manual chunking and retrieval strategy" | Drop zones; six ways of cutting, retrieval modes, a preview | `ingest.cut_with`, `library.py`, `LibraryPanel.tsx` | D-075 | T-068 |
+| R-023.7 | "Option to add/remove models" | Add from Hugging Face, Ollama or a provider; remove with or without the files | `/api/models/profiles/{id}?files=`, Models | D-074 | T-068 |

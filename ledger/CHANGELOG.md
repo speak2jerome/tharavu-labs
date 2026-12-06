@@ -2,6 +2,20 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-023: onboarding, a new look, Ollama, folders as workspaces, keeping things from the chat, the knowledge base
+
+### Project
+- Phase A: folders as workspaces (`workspaces.py` v2, `/api/fs/dirs`, the folder picker; the analyst's instructions in
+  the chat's home). Phase B: Ollama (`ollama.py`) and benchmarks (`bench.py`). Phase C: removing a model with its
+  files. Phase D: the knowledge base's ways of cutting and searching, drag and drop. Phase E: `keeping.py`
+  (`da forget`, `da kb add/note/remove`, `da sem suggest-retire`, `da guide keeping`). Phase F: the new look
+  (`index.css`, `prefs.ts`, `CommandPalette.tsx`). Phase G: onboarding (`onboarding.py`, `Onboarding.tsx`).
+- Quick fit: impossible speed projections dropped. UC-29. `docs/api.md` §19, README. D-073 … D-078, T-068.
+
+### Machine
+- The Studio restarted on the new code while idle. A test folder `H:\Python\uc_folder_test` made and removed; a
+  32k copy of the user's gpt-oss made in Ollama for the live check and removed.
+
 ## 2026-12-06 — R-022: a harness per chat
 
 ### Project

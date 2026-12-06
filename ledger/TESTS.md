@@ -34,6 +34,22 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-068 · 2026-12-06 · R-023 (onboarding, the look, Ollama, folders, keeping, the knowledge base, models) — PASS, with one finding about gpt-oss
+
+| Check | Result |
+|---|---|
+| New unit tests: `test_workspace_folders` (13), `test_ollama_bench` (9), `test_kb_chunking` (6), `test_keeping` (4), `test_onboarding` (5) | pass |
+| A turn in a folder of the user's in the real sandbox on Pi, OpenCode and Qwen Code (scripted model): instructions read from each harness's home, the user's AGENTS.md untouched, only .tharavu/ and outputs/ added, read-only enforced | pass |
+| The whole suite of the branch, no Power BI, Office, model or web tests | 2 failures, both the start guide over its size budget after the new routing row; merged into the memory row; pass |
+| UI: tests and type check (122, incl. the contrast check of 82 text-on-surface pairs in both themes) | pass |
+| Browser, mock backend: the folder picker and Workspaces, New conversation in a folder, Ollama view (search, fit badges), Benchmark view (start, progress, leaderboard), the Knowledge panel (settings, preview), light, dark, phone width, Ctrl+K, onboarding from welcome to ready | pass; one slip fixed (a model already on disk was offered for download) |
+| Live, real model: a turn in a folder of the user's (data two folders down, a CSV saved to outputs/) | pass: right figures (5 regions, headcount 1,455); the folder gained .tharavu/ and outputs/ only; its AGENTS.md untouched |
+| Live: gpt-oss (Ollama) used through a 32k copy, then the default again, then removed | the hand-over worked both ways; removing took only the copy, the user's gpt-oss stayed. gpt-oss itself ran `grep -R … ..` over the whole sandbox and hung; stopped by hand at 9 minutes (the tool limit is 10). Not recommended as the analyst |
+| Live: the quick fit | recommends the 27B on disk with Pi; LLMDyno's speed projections of 231–3,626 tok/s for other models were impossible on this card: dropped above the bandwidth bound (fixed) |
+| Live: a benchmark from the Studio (27B × Pi × da_branch_analytics) | 15/15 tests, score 87, 57.6 tok/s; the runtime stopped for it and came back |
+| Live: UC-29 (new) on the 27B + Pi: remember, a definition for the user, a note in the knowledge base, forget | 12/12; the definition proposed with `da sem suggest` and approved, its check figure equal to the source (18,861,716.74, all time); the forget needed no approval (saved in the same chat). It also wrote the definitions into its own space first; those two were removed after the case |
+| Live regression on the 27B + Pi: UC-1, UC-13 (memory), UC-19 (knowledge base), UC-23 (workspaces) | 8/8, 11/11, 14/14, 11/11 |
+
 ### T-067 · 2026-12-06 · A harness per chat (R-022) — PASS: unit, sandbox, and the real model on three harnesses
 
 | Check | Result |

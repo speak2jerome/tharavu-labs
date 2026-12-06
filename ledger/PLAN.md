@@ -220,7 +220,7 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 21.2 | Unit and sandbox tests; Qwen Code's differences fixed | ☑ D-072, T-067 |
 | 21.3 | UC-28 and six cases each on OpenCode and Qwen Code on the real model | ☑ T-067 |
 
-## Phase 22 — Onboarding, a new look, Ollama, folders, the knowledge base (R-023) ◐
+## Phase 22 — Onboarding, a new look, Ollama, folders, the knowledge base (R-023) ☑
 
 The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 

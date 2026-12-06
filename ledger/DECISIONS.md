@@ -122,6 +122,64 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-078 · The first run: a few skippable steps; an installation from before counts as done — accepted
+2026-12-06 · R-023 (Phase G)
+
+Onboarding asks for the user's name, checks the computer, runs the quick fit, recommends a model and harness with the
+reasons, lets any other be chosen, makes or picks the default folder, takes documents for the knowledge base, and
+offers the full benchmark; every step can be skipped, and setup as a whole too. An installation that already has a
+model and chats (this PC) is not sent through it; Settings › Interface › "Run setup again" brings it back. The
+recommendation prefers a model already on the computer that fits, then the largest quantisation of LLMDyno's
+recommended models that fits the card wholly at 64k; the harness is Pi (fastest in the benchmarks, the one the
+Studio is tuned on).
+
+## D-077 · Simple by default for a new user, everything for an existing one; Ctrl+K reaches anything — accepted
+2026-12-06 · R-023 (Phase F)
+
+The new look is glass over a soft backdrop, with WCAG AA contrast checked by a test over every text colour and
+surface, short motion that reduced-motion switches off, and a choice of solid panels. "Anyone should be able to just
+use it, advanced users should not miss any knob": simple mode shows Files, Knowledge, Models and Settings with the
+rest one click away (More), Settings folds the specialist groups under Advanced with a search over all, and a command
+palette reaches every panel, action and conversation. A first visit starts simple; a browser that has used the
+Studio before keeps every panel.
+
+## D-076 · The analyst changes what the user owns only with their approval — accepted
+2026-12-06 · R-023 (Phase E)
+
+From the chat the analyst can remember (as before), forget, propose definitions for the user's semantic layer and
+their retirement, and add to or take out of the user's knowledge base. Forgetting a fact saved in another chat, adding
+to or removing from the knowledge base, and changing the user's definitions each wait for the approval card; what the
+analyst saved in the same chat it may take back. A guide (`da guide keeping`) says which goes where, and never to say
+something is saved when no command saved it.
+
+## D-075 · The knowledge base cuts by structure by default; other ways per collection and per document — accepted
+2026-12-06 · R-023 (Phase D)
+
+"Optimal" is the existing structure-aware cut sized for the embedder (about 900 characters for MiniLM, 1,800 for an
+embedding endpoint); fixed windows, paragraphs, sections, pages and sentences are there for documents it does not
+suit, with a preview before anything is kept and "cut again" for the documents already there. Search per collection:
+meaning and words (as before), either alone, the number of results, the parts around a hit, a least similarity.
+
+## D-074 · Ollama's models through a context copy; one model on the card — accepted
+2026-12-06 · R-023 (Phase B)
+
+Ollama serves 4,096 tokens unless told, and its OpenAI endpoint cannot be told per request, so a model is used through
+a copy made with `/api/create` (`tharavu/<model>-<n>k`, `num_ctx` set, sharing the original's files); a model that
+cannot call tools is refused. llama-server and Ollama do not share the 16 GB card: an Ollama chat puts llama-server's
+model away first, and llama-server loading unloads the Studio's Ollama copies, never models the user loaded in Ollama
+themselves. The library search reads ollama.com's pages from what is stable on them and says so when it cannot.
+
+## D-073 · Folders as workspaces: the user's files stay the user's — accepted
+2026-12-06 · R-023 (Phase A)
+
+A workspace can be any folder; its files are the data wherever they are in it. In such a folder Tharavu writes only
+`.tharavu/` (cache, uploads, notes) and `outputs/` (documents/ and pbi/ when used); forgetting it never deletes a file;
+it can be opened read-only (only outputs/ and .tharavu/ writable). The analyst's instructions no longer go into the
+workspace as AGENTS.md: they are written into the chat's home where each harness reads instructions for every folder
+(Pi `~/.pi/agent/AGENTS.md`, OpenCode `~/.config/opencode/AGENTS.md`, Qwen Code `~/.qwen/QWEN.md`), so a user's own
+AGENTS.md is left alone. Drive roots, the home folder itself, system folders and Tharavu's state are refused; a large
+folder is read with limits and the usual ignores.
+
 ## D-072 · Qwen Code's own memory is off in the sandbox; the brakes read its result lines — accepted
 2026-12-06 · R-022, T-067
 
