@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-02 (Phase 20: R-018, the PyPI badge names its version).
+Last update: 2026-12-06 (Phase 23: R-024, 0.6.1 on PyPI and GitHub; npm waits for the user's sign-in).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -223,6 +223,17 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 ## Phase 22 — Onboarding, a new look, Ollama, folders, the knowledge base (R-023) ☑
 
 The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
+
+## Phase 23 — Release 0.6.1 (R-024)
+
+| # | Step | Status |
+|---|---|---|
+| 23.1 | Screenshots of the whole onboarding, sent to the user | ☑ T-069 |
+| 23.2 | 0.6.0 tagged; its release run stopped at macOS (nothing published) | ☒ T-069 |
+| 23.3 | CI on `main` green on every system (three fixes) | ☑ T-069 |
+| 23.4 | 0.6.1 on PyPI and GitHub; installed from PyPI into an empty environment | ☑ T-069 |
+| 23.5 | npm: the user signs in; the verified tarball published from this PC | ☐ the user's sign-in |
+| 23.6 | npm's trusted publisher and `NPM_PUBLISH=true`, so later versions come from CI | ☐ after 23.5 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

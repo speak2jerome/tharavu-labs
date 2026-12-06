@@ -122,6 +122,24 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-079 · R-023 is released as 0.6.1; npm's first version is published from this PC — accepted
+2026-12-06 · R-024
+
+The user said yes to "bump to 0.7.0 and publish". 0.7.0 was my mistake: `main` was at 0.6.0, unreleased, so the
+release was 0.6.0. Its run (tag `v0.6.0`, commit `f65c8fd`) stopped at the macOS check, before anything was
+published: CI on `main` had been failing since R-023 (a macOS temporary folder refused as a system folder, a Windows
+8.3 path in a test, the benchmark marking itself done before restarting the runtime), and I had tagged without
+looking. **Choice:** fix the three, wait for CI green on every system, release **0.6.1** (a tag is never reused,
+`docs/releasing.md`); the changelog marks 0.6.0 "tagged, not published". Rejected: deleting and re-pushing
+`v0.6.0` (it changes a published tag). **From now on a tag is pushed only after CI on `main` is green for that
+commit.**
+
+npm: the package does not exist (removed 2026-12-01, L-11), and a trusted publisher can be added only to a package
+that exists. **Choice:** publish the tarball the release workflow built and verified (`tharavu-labs-0.6.1.tgz`, from
+the GitHub release) from this PC with `npm publish --access public`, after the user signs in to npm. That needs no
+staged bootstrap copy (the cause of the lost day in R-015). The trusted publisher and `NPM_PUBLISH=true` can then be
+set up for the next release, so later versions come from CI with provenance.
+
 ## D-078 · The first run: a few skippable steps; an installation from before counts as done — accepted
 2026-12-06 · R-023 (Phase G)
 

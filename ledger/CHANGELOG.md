@@ -2,6 +2,24 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-024: 0.6.1 on PyPI and GitHub
+
+### Project
+- `CHANGELOG.md`: the 0.6.0 section filled in (R-020 … R-023); 0.6.0 marked "tagged, not published"; 0.6.1.
+- `da_server/workspaces.py`: a folder in the user's own temporary folder may be a workspace (macOS keeps it under
+  `/private/var`); `da_server/bench.py`: the runtime is restarted before the job says it ended;
+  `tests/test_workspace_folders.py`: a resolved temporary folder, and a test of the temporary-folder rule.
+- Version 0.6.1 in the five places (`scripts/release.py bump patch`); commits `5b1b74b`, `f65c8fd` (Release 0.6.0,
+  tag `v0.6.0`, not published), `cfc7715`, `fb47e7b`, `79fac71` (Release 0.6.1, tag `v0.6.1`).
+
+### Published
+- **PyPI:** `tharavu-labs` 0.6.1, by the release workflow. **GitHub:** the release *Tharavu Labs 0.6.1* with the
+  wheel, the source archive and the npm tarball. **npm:** not yet (D-079).
+
+### Machine
+- `npm login --auth-type=web` started twice in the Terminal panel; both timed out and crashed. A scratch
+  environment with 0.6.1 from PyPI in the session's scratchpad.
+
 ## 2026-12-06 — R-023: onboarding, a new look, Ollama, folders as workspaces, keeping things from the chat, the knowledge base
 
 ### Project

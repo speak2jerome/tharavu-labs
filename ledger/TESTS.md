@@ -34,6 +34,19 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-069 · 2026-12-06 · Release 0.6.1 (R-024) — PASS on PyPI and GitHub; npm waits for the user's sign-in
+
+| Check | Result |
+|---|---|
+| Onboarding, screen by screen, in the browser (mock backend with this PC's specs and the live quick fit's six candidates), 960×720, light | pass: Welcome, This computer, What fits, Model and harness, Default folder (and the picker), Documents (two files dropped in), Benchmark, Ready, the first conversation; `docs/screenshots/onboarding/` |
+| This PC before tagging 0.6.0: the whole suite; the Studio's tests, types and build | pass (122 UI tests) |
+| Release run of `v0.6.0` | **FAIL** at "Verify the wheel" on macOS (7 tests: the user's temporary folder under `/private/var` refused); Windows cancelled; nothing published |
+| CI on `main` since R-023 (looked at only then) | **FAIL** on three systems: macOS as above; Windows, a test compared `RUNNER~1` with the full path; Linux with Docker, the benchmark said done before restarting the runtime |
+| After the fixes (`cfc7715`): CI on `main` | pass, every job on Linux, Windows and macOS, the sandbox suite and the installs included |
+| Release run of `v0.6.1` | pass: check, build, verify on three systems, PyPI, GitHub release (wheel, source archive, npm tarball); npm skipped (`NPM_PUBLISH` not set) |
+| `uv pip install tharavu-labs==0.6.1` into an empty environment, `tharavu version` | 0.6.1 |
+| npm | `npm login --auth-type=web` timed out twice waiting for the browser approval, then npm crashed on its username prompt ("Exit handler never called"); the user signs in by hand |
+
 ### T-068 · 2026-12-06 · R-023 (onboarding, the look, Ollama, folders, keeping, the knowledge base, models) — PASS, with one finding about gpt-oss
 
 | Check | Result |

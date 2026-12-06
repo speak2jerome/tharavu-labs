@@ -489,3 +489,16 @@ The plan: [PLAN_R023.md](PLAN_R023.md).
 | R-023.5 | "Instructions to update semantic layer, knowledge base and memory through chat" | `da forget`, `da kb add/note/remove`, `da sem suggest-retire`, `da guide keeping`; the user's things through approval | `keeping.py` | D-076 | T-068 |
 | R-023.6 | "Drag and drop files into KB - With optimal and manual chunking and retrieval strategy" | Drop zones; six ways of cutting, retrieval modes, a preview | `ingest.cut_with`, `library.py`, `LibraryPanel.tsx` | D-075 | T-068 |
 | R-023.7 | "Option to add/remove models" | Add from Hugging Face, Ollama or a provider; remove with or without the files | `/api/models/profiles/{id}?files=`, Models | D-074 | T-068 |
+
+## R-024 · 2026-12-06 · Screenshots of the onboarding, then release to PyPI and npm — PyPI and GitHub done (0.6.1); npm waits for the user's sign-in
+
+> Can you show me screenshots of the full onboarding journey before we push to pypi and npm?
+
+> Yes. Proceed now
+
+(The yes answered "Shall I commit this, bump to 0.7.0 and publish to PyPI (and npm too)?")
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-024.1 | "screenshots of the full onboarding journey" | Every step, from the mock backend with this PC's real specs and quick fit, sent to the user | `docs/screenshots/onboarding/` | — | T-069 |
+| R-024.2 | "push to pypi and npm" … "Proceed now" | Release what is on `main`: 0.6.1 (0.6.0 was tagged and stopped at the macOS check; nothing went out); npm from this PC once the user is signed in | PyPI, GitHub release v0.6.1, npm (pending) | D-079 | T-069 |
