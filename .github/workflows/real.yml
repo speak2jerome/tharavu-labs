@@ -15,6 +15,7 @@ name: Real model and Mac sandbox
 on:
   push:
     branches: [main, "try/**"]
+    paths-ignore: ["ledger/**"]
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"

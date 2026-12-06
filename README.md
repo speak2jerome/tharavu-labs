@@ -36,7 +36,7 @@ the Studio says plainly what is then sent to the provider.
 **Secure by design.** The agent works in an offline Docker sandbox with no internet, no route to your databases and
 no credentials. It knows each source by name only; the gateway on the host runs the queries, read-only, and scrubs
 secrets from whatever comes back. Credentials and API keys are encrypted (AES-256-GCM) with a key your operating
-system keeps. What this protects and what it does not: [SECURITY.md](SECURITY.md).
+system keeps. What this protects and what it does not: [Security](SECURITY.md).
 
 **Your numbers, your definitions.** A semantic layer holds what your business means by *fee income* or *active
 customer*: datasets, dimensions, metrics and rules, versioned, with measures imported from Power BI. The analyst
@@ -84,7 +84,7 @@ runs models and harnesses on the analyst's own tasks and ranks them for your com
 Cloud models are there when the need calls for one: Anthropic, OpenAI, Google Gemini, Amazon Bedrock, Microsoft
 Foundry, Vertex AI, DeepSeek, Kimi, Mistral, OpenRouter and any OpenAI-compatible endpoint. Keys are encrypted and
 added to requests by a proxy outside the sandbox, so the agent never sees one; spending limits apply per provider,
-per day and per request. More: [docs/models.md](docs/models.md).
+per day and per request. More: [Models](docs/models.md).
 
 The analyst's steps are run by an agent harness: **Pi** by default, or **OpenCode** or **Qwen Code**. Like the model,
 the harness can be chosen per chat, and changed in the middle of one: the new harness is handed what was said
@@ -101,8 +101,12 @@ tharavu doctor                                # what this computer still needs, 
 tharavu start                                 # starts the Studio at http://127.0.0.1:8790 and opens it
 ```
 
-Then choose a model under **Models**, add a database under **Sources** (or drop files into the workspace) and
-ask. The [user guide](docs/guide.md) covers the rest.
+The first time the Studio opens it checks the computer, finds the model that fits and sets you up in a few steps
+([what that looks like](https://speak2jerome.github.io/tharavu-labs/#start)). Then add a database under **Sources** (or work in any
+folder of files) and ask. The [user guide](docs/guide.md) covers the rest.
+
+From Node, `npx tharavu-labs start` does the same, and `npm install tharavu-labs` gives you a typed client for the
+Studio's API ([js/](js/)).
 
 ## How it compares
 
@@ -129,14 +133,15 @@ Something else is the better choice when:
 
 Alpha. It is built and used daily on Windows with a local GPU model. macOS and Linux are tested by CI on every
 push, including a real model answering a checked question end to end on Linux and the whole suite in the sandbox
-on a Mac, but not yet by hand ([docs/platforms.md](docs/platforms.md)). Two cloud providers are tested with real
+on a Mac, but not yet by hand ([Windows, macOS and Linux](docs/platforms.md)). Two cloud providers are tested with real
 accounts (OpenAI and Anthropic). A loosely worded question can still get a confident wrong number, so write the
-definitions that matter down once. All known gaps: [docs/limitations.md](docs/limitations.md).
+definitions that matter down once. All known gaps: [Known gaps](docs/limitations.md).
 
 ## Documentation
 
 | | |
 |---|---|
+| [Website](https://speak2jerome.github.io/tharavu-labs/) | the overview, questions and answers, and all of the documentation below as web pages |
 | [User guide](docs/guide.md) | start and stop, sources, the semantic layer, knowledge, deliverables, schedules, use from a phone |
 | [Models](docs/models.md) | local models through LLMDyno, cloud providers, keys, spending limits |
 | [Security](SECURITY.md) | what is protected, how, and what is not |

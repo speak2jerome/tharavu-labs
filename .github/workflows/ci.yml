@@ -15,12 +15,15 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ["ledger/**"]      # the project's records only: nothing to test
   pull_request:
   workflow_dispatch:
 
+# On main every push is tested to the end: a run cancelled by the next push shows as "failing" on the badge.
+# Elsewhere (pull requests) a newer push replaces the run in progress.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read

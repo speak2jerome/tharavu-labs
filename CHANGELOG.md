@@ -3,6 +3,23 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
+## 0.6.2 — unreleased
+
+Documentation and packaging; the program itself is the same as 0.6.1.
+
+### New
+- **A website: <https://speak2jerome.github.io/tharavu-labs/>.** What Tharavu Labs is, questions and answers, and
+  every document (user guide, models, security, platforms, API, plugins, changelog) as a web page. For AI
+  assistants there is `llms.txt`, `llms-full.txt` and each page as Markdown.
+
+### Changed
+- **The package pages on npm and PyPI.** The npm page now introduces Tharavu Labs (what it is, what it needs, how
+  to start it, the client), with badges and a picture. On PyPI the documents link to their pages on the website.
+  The README mentions `npx tharavu-labs` and the npm client again, and links to the website.
+
+### Fixed
+- **The CI badge no longer shows "failing" for a run that was only cancelled** by a newer push.
+
 ## 0.6.1 — 2026-12-06
 
 The first published release with everything in 0.6.0 below: onboarding, a harness per chat, folders as workspaces,

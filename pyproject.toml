@@ -93,6 +93,24 @@ path = "README.md"
 pattern = '!\[([^\]]*)\]\((?!https?://)([^)]+)\)'
 replacement = '![\1](https://raw.githubusercontent.com/speak2jerome/tharavu-labs/main/\2)'
 
+# on PyPI the documents link to their pages on the website (scripts/build_site.py publishes the same files)
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(docs/(guide|models|platforms|troubleshooting|limitations|api|plugins|development)\.md(#[^)]*)?\)'
+replacement = '](https://speak2jerome.github.io/tharavu-labs/docs/\1/\2)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(SECURITY\.md(#[^)]*)?\)'
+replacement = '](https://speak2jerome.github.io/tharavu-labs/docs/security/\1)'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\(CHANGELOG\.md(#[^)]*)?\)'
+replacement = '](https://speak2jerome.github.io/tharavu-labs/docs/changelog/\1)'
+
+# a folder opens as a folder
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?<!!)\[([^\]]+)\]\((?!https?://|#|mailto:)([^)]+/)\)'
+replacement = '[\1](https://github.com/speak2jerome/tharavu-labs/tree/main/\2)'
+
 [[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
 pattern = '(?<!!)\[([^\]]+)\]\((?!https?://|#|mailto:)([^)]+)\)'
 replacement = '[\1](https://github.com/speak2jerome/tharavu-labs/blob/main/\2)'
