@@ -292,7 +292,9 @@ def test_a_chat_on_a_model_that_signs_its_reasoning_survives_a_change_of_its_ins
         assert end_of(evs)["status"] == "done" and "have changed" not in json.dumps([r["messages"][-1] for r in provider.state.requests[n1:] if r.get("tools")][0]), \
             "a change is told once"
 
-        # a chat from before this rule (or a history the harness rewrote): the provider refuses, the notes are set aside, the message goes again
+        # a chat from before this rule (or a history the harness rewrote): the provider refuses the old notes. Since
+        # LLMDyno 0.7 its proxy removes them and sends the request again by itself, so the turn goes on and the Studio's
+        # own recovery (thinking.forget, "sent again") is not needed.
         for f in (config.SANDBOX_HOME / sid / ".turn").glob("standing_*.md"):
             f.unlink()
         notes.write_text((before or "") + "\n\nThe fiscal year starts in January after all.\n", encoding="utf-8")
@@ -300,12 +302,15 @@ def test_a_chat_on_a_model_that_signs_its_reasoning_survives_a_change_of_its_ins
         evs, _ = run_turn(rt, sid, "Summarise it one last time", timeout=300)
         end = end_of(evs)
         assert end["status"] == "done", end
-        assert any(e["type"] == "notice" and "sent again" in e["text"] for e in evs), [e["text"] for e in evs if e["type"] == "notice"]
         after = [r for r in provider.state.requests[n2:] if r.get("model") == "claude-opus-5-5" and r.get("tools")]
         assert system_of(after[-1]) != first and "January after all" in system_of(after[-1])
-        old_sigs = {b.get("signature") for r in mine for m in r["messages"] if isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"}
-        sent_again = {b.get("signature") for m in after[-1]["messages"] if isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"}
-        assert old_sigs and not (old_sigs & sent_again), "the notes that were refused are not sent again"
+
+        def sigs(r: dict) -> set:
+            return {b.get("signature") for m in r["messages"] if isinstance(m.get("content"), list) for b in m["content"] if b.get("type") == "thinking"}
+        old_sigs = set().union(*(sigs(r) for r in mine))
+        assert old_sigs and any(sigs(r) & old_sigs for r in after), "the old notes went out once and were refused"
+        assert not (sigs(after[-1]) & old_sigs), "LLMDyno's proxy did not send them again"
+        assert not any(e["type"] == "notice" and "sent again" in e["text"] for e in evs), "repaired before the Studio saw a refusal"
         assert sum(1 for m in after[-1]["messages"] if m.get("role") == "user" and "one last time" in json.dumps(m)) == 1, "the message is in the history once"
     finally:
         if before is None:

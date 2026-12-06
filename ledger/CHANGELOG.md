@@ -2,6 +2,25 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-031: built on LLMDyno 0.7's public API
+
+### Project
+- `da_server/llmdyno_helper.py` rewritten on LLMDyno's public API (API 1.x required); `models.py` (keys by provider
+  id, no moving of LLMDyno's keys), `runtime.py` and `sandbox.py` (the proxy started with LLMDyno's settings),
+  `onboarding.py` (a too-old LLMDyno; models llama.cpp cannot load are not recommended), `tharavu_labs/cli.py`
+  (doctor: API version, llama.cpp behind). The Studio: "llama.cpp too old" in the list of models that fit; mock data
+  from the live 0.7 quick fit.
+- Tests: `tests/test_llmdyno_helper.py` (new, 16); `test_models.py`, `test_models_runtime.py`, `test_onboarding.py`
+  brought to 0.7; the speed-cap test removed.
+- CI and `real.yml`: `uv tool install "llmdyno>=0.7"`.
+- Documents: README, docs/guide, models, platforms, troubleshooting, limitations, api, SECURITY, js/README, the
+  website's FAQ and home page; CHANGELOG 0.7.0 (version bumped); ledgers.
+
+### Machine
+- LLMDyno 0.6.3 → 0.7.0 → 0.7.1 (`uv tool install`); its data folder `C:\LocalDA\llmdyno` migrated by LLMDyno
+  (database schema 2). Backup of the 0.6.3 database and settings in the session's scratchpad
+  (`llmdyno-backup-0.6.3`). The Studio and LLMDyno's dashboard were stopped for the upgrade and started again.
+
 ## 2026-12-07 — R-030: the badges; documents before every push
 
 ### Project

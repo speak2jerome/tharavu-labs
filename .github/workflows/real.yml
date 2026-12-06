@@ -56,7 +56,7 @@ jobs:
         run: uv pip install --system -e .
       - name: LLMDyno with llama.cpp for the CPU, the sandbox image and the Pi harness
         run: |
-          uv tool install llmdyno
+          uv tool install "llmdyno>=0.7"     # its public API 1.x (da_server/llmdyno_helper.py)
           llmdyno setup --harnesses pi --no-quality --llama-cpp cpu
       - name: The model files, kept between runs
         uses: actions/cache@v6
@@ -123,7 +123,7 @@ jobs:
         run: npm --prefix ui ci && npm --prefix ui run build
       - name: LLMDyno and its images (the sandbox and the Pi harness; no model, no llama.cpp)
         run: |
-          uv tool install llmdyno
+          uv tool install "llmdyno>=0.7"     # its public API 1.x (da_server/llmdyno_helper.py)
           llmdyno setup --harnesses pi --no-quality --no-llama-cpp
       - name: Install
         run: uv pip install --system -e ".[test]"

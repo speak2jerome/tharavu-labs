@@ -104,7 +104,7 @@ FAQ: list[tuple[str, str]] = [
      "model: Anthropic, OpenAI, Google Gemini, Amazon Bedrock, Microsoft Foundry, Vertex AI, DeepSeek, Kimi, Mistral, "
      "OpenRouter and any OpenAI-compatible endpoint, with spending limits per provider, per day and per request."),
     ("How do I install it?",
-     "You need Python 3.12 or newer, Docker and LLMDyno. Run: uv tool install llmdyno && llmdyno setup, then uv tool "
+     "You need Python 3.12 or newer, Docker and LLMDyno 0.7 or later. Run: uv tool install llmdyno && llmdyno setup, then uv tool "
      "install tharavu-labs (or pip install tharavu-labs), then tharavu doctor to see what the computer still needs, and "
      "tharavu start to open the Studio at http://127.0.0.1:8790."),
     ("Which operating systems does it run on?",

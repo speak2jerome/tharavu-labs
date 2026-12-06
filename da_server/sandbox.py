@@ -122,18 +122,21 @@ def run_as() -> list[str]:
 
 def start_proxy(name: str, upstream: str, logs_dir: Path, proxy_dir: str, transcript: bool, api_style: str = "openai-chat",
                 key: str | None = None, prices: dict | None = None, ledgers: list[dict] | None = None, ledger_dir: str | None = None,
-                extra_headers: dict | None = None, local: bool = True, publish: int | None = None) -> None:
+                extra_headers: dict | None = None, local: bool = True, publish: int | None = None, settings: dict | None = None) -> None:
     """Start LLMDyno's proxy script in a container reachable as `name:8081` on the internal network.
 
     For a cloud model the proxy is where the provider's key lives: it arrives in the container's environment through
     a file that is deleted at once, never on a command line, and it is the proxy that puts it on outgoing requests.
     `prices` (per 1M tokens) make it book each response's cost; `ledgers` ([{"name", "budget"}]) are the budgets it
-    refuses to exceed; `publish` makes it reachable from this computer on 127.0.0.1, for the gateway's own side calls."""
+    refuses to exceed; `publish` makes it reachable from this computer on 127.0.0.1, for the gateway's own side calls.
+    `settings` is LLMDyno's own environment for the proxy (Profile.launch_spec: Claude's adaptive thinking and its
+    effort, and whatever a later LLMDyno adds); what is set here goes over it."""
     import tempfile
     remove(name)
     logs_dir.mkdir(parents=True, exist_ok=True)
     tag = "llm" if transcript else "edge"
-    env = {"UPSTREAM": upstream, "API_STYLE": api_style, "PORT": str(PROXY_PORT),
+    env = {k: str(v) for k, v in (settings or {}).items() if k != "UPSTREAM_API_KEY" and not k.startswith("PRICE_")}
+    env |= {"UPSTREAM": upstream, "API_STYLE": api_style, "PORT": str(PROXY_PORT),
            "PROXY_LOG": f"/logs/{tag}_requests.jsonl", "TRANSCRIPT": f"/logs/{tag}_transcript.jsonl",
            "COMPAT_LOCAL": "1" if transcript and local else "0", "INJECT_STREAM_USAGE": "1" if transcript else "0",
            "PROXY_IDLE_TIMEOUT": "3600", "LEDGERS": json.dumps([{"name": g["name"], "budget": g.get("budget") or 0} for g in ledgers or []]),

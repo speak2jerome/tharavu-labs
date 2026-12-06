@@ -97,7 +97,8 @@ so far.
 
 ## Install
 
-You need Python 3.12 or newer, [Docker](https://www.docker.com/) and [LLMDyno](https://github.com/speak2jerome/llmdyno).
+You need Python 3.12 or newer, [Docker](https://www.docker.com/) and [LLMDyno](https://github.com/speak2jerome/llmdyno)
+0.7 or later (`uv tool upgrade llmdyno` updates an older one).
 
 ```sh
 uv tool install llmdyno && llmdyno setup      # llama.cpp for this machine, the sandbox images

@@ -7,7 +7,8 @@ How to run Tharavu Labs and use each part of it. Back to the [README](../README.
 ## Install
 
 It needs Python 3.12 or newer, [Docker](https://www.docker.com/) (Docker Desktop, or Docker Engine on Linux) and
-[LLMDyno](https://github.com/speak2jerome/llmdyno), which runs the models and provides the sandbox images.
+[LLMDyno](https://github.com/speak2jerome/llmdyno) 0.7 or later, which runs the models and provides the sandbox images
+(`uv tool upgrade llmdyno` updates an older one; `tharavu doctor` says when it is too old).
 
 ```sh
 uv tool install llmdyno && llmdyno setup      # llama.cpp for this machine, the sandbox and harness images

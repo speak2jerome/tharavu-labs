@@ -58,8 +58,16 @@ def checks() -> dict:
     items.append({"id": "docker", "label": "Docker", "ok": bool(docker), "detail": docker or "not running",
                   "fix": None if docker else "Start Docker Desktop (or install it from docker.com); the analyst's sandbox runs in it."})
     ok, why = models.available()
-    items.append({"id": "llmdyno", "label": "LLMDyno", "ok": ok, "detail": why if not ok else "installed",
-                  "fix": None if ok else "uv tool install llmdyno && llmdyno setup"})
+    fix = "uv tool install llmdyno && llmdyno setup"
+    if ok:                                   # installed: is it one whose public API this application speaks (0.7 and later)?
+        from . import llmdyno_bridge
+        try:
+            p = llmdyno_bridge.paths()
+            why = f"version {p.get('version')}"
+        except llmdyno_bridge.LLMDynoError as e:
+            ok, why, fix = False, str(e)[:240], "uv tool upgrade llmdyno"
+    items.append({"id": "llmdyno", "label": "LLMDyno", "ok": ok, "detail": why,
+                  "fix": None if ok else fix})
     gpu = runtime().gpu()
     items.append({"id": "gpu", "label": "Graphics card", "ok": bool(gpu),
                   "detail": f"{gpu['name']}, {gpu['vram_total_mib'] / 1024:.0f} GB" if gpu else "none found: models run on the processor, slowly",
@@ -103,7 +111,9 @@ def recommend(fit: dict) -> dict:
     except Exception:  # noqa: BLE001
         pass
     pick = None
-    fitting = [c for c in fit.get("candidates") or [] if (c.get("best") or {}).get("verdict") == "fits"]
+    # fits the card, and the llama.cpp here can load it (LLMDyno 0.7 says when it cannot: a model newer than the build)
+    fitting = [c for c in fit.get("candidates") or [] if (c.get("best") or {}).get("verdict") == "fits"
+               and (c.get("best") or {}).get("llama_cpp_ok") is not False]
     for c in fitting:
         mine = next((p for p in on_disk if (p.get("repo") or "") == c["repo"]), None)
         if mine:

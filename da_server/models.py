@@ -92,11 +92,12 @@ def generation() -> int:
 
 
 # ---------------------------------------------------------------------------------------------- where a provider's key is kept
-# LLMDyno encrypts a provider's key on Windows (DPAPI, bound to the Windows user) and writes it to a file as it is on
-# every other system (readable by its owner only, not encrypted). So on macOS and Linux the key is kept here, in the
-# vault (AES-GCM; the vault's own key in the Keychain or the keyring, see vault.py), LLMDyno is told nothing, and the
-# helper that asks LLMDyno how to run a model is handed the key in memory for that one call (`_keys`, on its standard
-# input: never on a command line, in the environment or on disk).
+# On Windows LLMDyno keeps a provider's key (DPAPI, bound to the Windows user). On macOS and Linux the key is kept here,
+# in the vault (AES-GCM; the vault's own key in the Keychain or the keyring, see vault.py), and the helper that asks
+# LLMDyno how to run a model is handed the key in memory for that one call (`_keys`, on its standard input: never on a
+# command line, in the environment or on disk), which gives it to LLMDyno with `llmdyno.session_keys()` (D-058, D-083).
+# Since 0.7 LLMDyno keeps keys in the Keychain or the Secret Service itself, so a key added in LLMDyno's own dashboard
+# stays there and is used from there; before 0.7 it wrote them to a file as they were, and they were moved here.
 KEYED = ("describe", "provider_test")
 
 
@@ -109,14 +110,14 @@ def _key_name(pid: str) -> str:
 
 
 def provider_keys() -> dict:
-    """{LLMDyno's name for a provider's secret: the key}, for the helper. Empty where LLMDyno keeps the keys itself."""
+    """{provider id: the key} for the helper (llmdyno.session_keys). Empty where LLMDyno keeps the keys itself."""
     if not keys_here():
         return {}
     from .vault import VaultError, vault
     out = {}
     for name in vault().kept_names("provider:"):
         try:
-            out[name] = vault().kept(name)
+            out[name.split(":", 1)[1]] = vault().kept(name)
         except VaultError:
             continue
     return out
@@ -173,17 +174,8 @@ def overview(fresh: bool = False) -> dict:
     tags = _tags()
     if keys_here():
         from .vault import vault
-        for p in data["providers"]:
-            name = _key_name(p["id"])
-            if p.get("has_key") and not vault().keeps(name):       # a key LLMDyno holds in the clear (added there, or before this rule): moved here
-                try:
-                    taken = _ask("provider_secret_take", {"id": p["id"]}).get("key")
-                    if taken:
-                        redact.add_secret(taken)
-                        vault().keep(name, taken)
-                except LLMDynoError:
-                    pass
-            p["has_key"] = vault().keeps(name)
+        for p in data["providers"]:                 # a key here, or one LLMDyno keeps in the system's key store
+            p["has_key"] = vault().keeps(_key_name(p["id"])) or bool(p.get("has_key"))
     for p in data["providers"]:
         p["on_this_computer"] = is_local_url(p.get("base_url") or "")
         p["preset"] = (tags.get(p["id"]) or {}).get("preset")

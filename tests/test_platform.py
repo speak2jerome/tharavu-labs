@@ -288,6 +288,32 @@ def test_doctor_names_what_is_missing_and_how_to_get_it(capsys, monkeypatch):
     assert code == (1 if any(not r["ok"] and r["needed"] for r in rows) else 0)
 
 
+def test_doctor_and_the_first_run_say_how_to_update_llmdyno_and_llama_cpp(monkeypatch):
+    """R-031: this application speaks LLMDyno's public API 1.x (LLMDyno 0.7). An older LLMDyno is refused by the
+    bridge, and both checks give the command that updates it; a llama.cpp far behind is named with its own command."""
+    from tharavu_labs import cli
+    from da_server import llmdyno_bridge, models, onboarding
+    old = "Tharavu Labs needs LLMDyno 0.7 or later (its public API 1.x); this is LLMDyno 0.6.3. Update it: uv tool upgrade llmdyno"
+
+    def too_old():
+        raise llmdyno_bridge.LLMDynoError(old)
+    monkeypatch.setattr(llmdyno_bridge, "paths", too_old)
+    row = next(r for r in cli.checks() if r["what"] == "LLMDyno (runs the models)")
+    assert not row["ok"] and row["needed"] and "0.6.3" in row["detail"] and row["fix"].startswith("uv tool upgrade llmdyno")
+    monkeypatch.setattr(models, "available", lambda: (True, ""))
+    item = next(i for i in onboarding.checks()["items"] if i["id"] == "llmdyno")
+    assert not item["ok"] and item["fix"] == "uv tool upgrade llmdyno"
+
+    monkeypatch.setattr(llmdyno_bridge, "paths", lambda: {"version": "0.7.1", "api_version": "1.0", "data": "x", "harnesses": [],
+                                                          "llama": {"installed": True, "dir": "x", "version": "b12800"},
+                                                          "llama_status": {"version": "b12800", "latest": "b13034", "behind": 234, "outdated": True}})
+    rows = {r["what"]: r for r in cli.checks()}
+    assert rows["LLMDyno (runs the models)"]["ok"] and "API 1.0" in rows["LLMDyno (runs the models)"]["detail"]
+    behind = rows["llama.cpp is current"]
+    assert not behind["ok"] and not behind["needed"] and "234 builds behind" in behind["detail"] and behind["fix"].startswith("llmdyno update-llama-cpp")
+    assert next(i for i in onboarding.checks()["items"] if i["id"] == "llmdyno")["detail"] == "version 0.7.1"
+
+
 # ---------------------------------------------------------------------------------------------- what CI on three systems found
 def test_the_sandbox_runs_as_the_person_who_runs_the_studio_where_docker_mounts_folders_as_they_are(monkeypatch):
     """Docker Engine on Linux (CI, 2026-12-01): the container's root, with every capability dropped, could not write

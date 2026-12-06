@@ -354,7 +354,7 @@ export const mockMore: More = {
   async onboardingChecks() {
     await wait(500);
     return { ready: true, machine: { cpu: "AMD Ryzen 9 9900X3D 12-Core Processor", threads: 24, ram_gb: 61.6, gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_gb: 15.9 }] }, items: [
-      { id: "docker", label: "Docker", ok: true, detail: "29.1.3", fix: null }, { id: "llmdyno", label: "LLMDyno", ok: true, detail: "installed", fix: null },
+      { id: "docker", label: "Docker", ok: true, detail: "29.1.3", fix: null }, { id: "llmdyno", label: "LLMDyno", ok: true, detail: "version 0.7.0", fix: null },
       { id: "gpu", label: "Graphics card", ok: true, detail: "NVIDIA GeForce RTX 5080, 16 GB", fix: null }, { id: "disk", label: "Free disk space", ok: true, detail: "412 GB free", fix: null },
       { id: "sandbox", label: "The analyst's sandbox", ok: true, detail: "ready", fix: null }, { id: "ollama", label: "Ollama", ok: true, optional: true, detail: "version 0.40.21", fix: null }] };
   },
@@ -376,13 +376,15 @@ export const mockMore: More = {
   async benchQuickFit() {
     await wait(900);
     return { ctx: 65536, note: null, specs: { gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_mib: 16303 }], ram_gb: 61.6, cpu: "AMD Ryzen 9 9900X3D" }, candidates: [
-      // what the live quick fit found on the RTX 5080 (2026-12-06), so that the screens show what a user sees
-      { repo: "unsloth/Qwen3.8-27B-GGUF", family: "Qwen3.8 27B", kind: "dense", why: "Best local analyst in the benchmarks here.", downloaded: true, best: { quant: "UD-IQ3_XXS", size_bytes: 10_934_860_704, verdict: "fits", decode_tps: 56.6, headroom_mib: 1400, warnings: [] } },
-      { repo: "unsloth/Qwen3.6-35B-A3B-GGUF", family: "Qwen3.6 35B-A3B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-Q2_K_XL", size_bytes: 12_290_628_576, verdict: "fits", decode_tps: null, headroom_mib: 2600, warnings: [], speed_note: "LLMDyno projected 344 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
-      { repo: "unsloth/gemma-4-26B-A4B-it-GGUF", family: "Gemma 4 26B-A4B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-Q3_K_M", size_bytes: 12_728_497_888, verdict: "tight", decode_tps: null, headroom_mib: 600, warnings: [], speed_note: "LLMDyno projected 244 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
-      { repo: "unsloth/gemma-4-12b-it-GGUF", family: "Gemma 4 12B", kind: "dense", why: null, downloaded: false, best: { quant: "Q8_0", size_bytes: 12_669_647_680, verdict: "fits", decode_tps: null, headroom_mib: 2100, warnings: [], speed_note: "LLMDyno projected 3626 tokens a second, more than this card can do (at most about 83); the full benchmark measures it" } },
-      { repo: "unsloth/Qwen3.5-9B-GGUF", family: "Qwen3.5 9B", kind: "dense", why: null, downloaded: false, best: { quant: "UD-Q8_K_XL", size_bytes: 12_974_040_288, verdict: "fits", decode_tps: 54.5, headroom_mib: 1800, warnings: [] } },
-      { repo: "ggml-org/gpt-oss-20b-GGUF", family: "gpt-oss 20B", kind: "MoE", why: null, downloaded: false, best: { quant: "MXFP4", size_bytes: 12_109_566_624, verdict: "fits", decode_tps: null, headroom_mib: 2400, warnings: [], speed_note: "LLMDyno projected 231 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
+      // what the live quick fit found on the RTX 5080 with LLMDyno 0.7.0 (2026-12-07), so that the screens show what a user sees
+      { repo: "unsloth/Qwen3.8-27B-GGUF", family: "Qwen3.8 27B", kind: "dense", why: "Best local analyst in the benchmarks here.", downloaded: true, best: { quant: "UD-IQ3_XXS", size_bytes: 10_934_860_704, verdict: "fits", decode_tps: 52.8, headroom_mib: 1470, warnings: [], llama_cpp_ok: true } },
+      { repo: "unsloth/Qwen3.6-35B-A3B-GGUF", family: "Qwen3.6 35B-A3B", kind: "MoE", why: null, downloaded: true, best: { quant: "UD-Q2_K_XL", size_bytes: 12_290_628_576, verdict: "fits", decode_tps: 188.4, headroom_mib: 1364, warnings: [], llama_cpp_ok: true } },
+      { repo: "unsloth/gemma-4-26B-A4B-it-GGUF", family: "Gemma 4 26B-A4B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-Q3_K_M", size_bytes: 12_728_497_888, verdict: "tight", decode_tps: 169.5, headroom_mib: 509, warnings: [], llama_cpp_ok: true } },
+      { repo: "unsloth/gemma-4-12b-it-GGUF", family: "Gemma 4 12B", kind: "dense", why: null, downloaded: false, best: { quant: "Q8_0", size_bytes: 12_669_647_680, verdict: "fits", decode_tps: 49.0, headroom_mib: 605, warnings: [], llama_cpp_ok: true } },
+      { repo: "unsloth/Qwen3.5-9B-GGUF", family: "Qwen3.5 9B", kind: "dense", why: null, downloaded: false, best: { quant: "UD-Q8_K_XL", size_bytes: 12_974_040_288, verdict: "fits", decode_tps: 52.6, headroom_mib: 1938, warnings: [], llama_cpp_ok: true } },
+      { repo: "ggml-org/gpt-oss-20b-GGUF", family: "gpt-oss 20B", kind: "MoE", why: null, downloaded: false, best: { quant: "MXFP4", size_bytes: 12_109_566_624, verdict: "fits", decode_tps: 173.4, headroom_mib: 1816, warnings: [], llama_cpp_ok: true } },
+      // a model newer than the llama.cpp on this computer (what LLMDyno 0.7's check reports), to show the badge
+      { repo: "unsloth/Qwen4-35B-A3B-GGUF", family: "Qwen4 35B-A3B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-IQ3_XXS", size_bytes: 13_420_000_000, verdict: "fits", decode_tps: 161.0, headroom_mib: 900, warnings: [], llama_cpp_ok: false } },
     ] };
   },
   async benchStart(body) {

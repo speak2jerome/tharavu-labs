@@ -11,6 +11,8 @@ Back to the [README](../README.md); `tharavu doctor` is the place to start.
 | Power BI asks about "Auto recovery" files when closing | The gateway answers "keep the files" itself. If you see the prompt, choose what you want; nothing is decided for you. |
 | A deck or document is built but there is no PDF | PDF export needs Microsoft Office or LibreOffice (`tharavu doctor` shows what was found). |
 | "A spending limit for cloud models has been reached" | Raise the limit under **Models → Spend**, reset the provider's spend, or switch the chat to a local model. |
+| "Tharavu Labs needs LLMDyno 0.7 or later" | `uv tool upgrade llmdyno` (or `pipx upgrade llmdyno`), then `tharavu doctor`. LLMDyno upgrades its data folder by itself. |
+| "the installed llama.cpp cannot load this model" | The model is newer than your llama.cpp build: `llmdyno update-llama-cpp` (it waits while a model is loaded). `tharavu doctor` says how far behind it is. |
 | A cloud model answers "401" or "the provider rejected the API key" | Set the key again under **Models → Providers**, then **Test**. A Vertex AI token lasts an hour. |
 | A local model is slow after changing its settings | **Models → the model → Will it fit**: if it spills into system memory, use fewer layers on the card or a smaller context. |
 | "the driver for SQL Server is not installed" | `pip install "tharavu-labs[mssql]"` (or `[cassandra]`), then restart. |

@@ -221,14 +221,21 @@ def checks() -> list[dict]:
     dyno = None
     try:
         dyno = llmdyno_bridge.paths()
-        add("LLMDyno (runs the models)", True, f"version {dyno.get('version')}, data in {dyno.get('data')}")
+        add("LLMDyno (runs the models)", True, f"version {dyno.get('version')} (API {dyno.get('api_version')}), data in {dyno.get('data')}")
     except Exception as e:  # noqa: BLE001
-        add("LLMDyno (runs the models)", False, str(e)[:200], "uv tool install llmdyno   (or: pipx install llmdyno), then: llmdyno setup")
+        old = "needs LLMDyno 0.7" in str(e)
+        add("LLMDyno (runs the models)", False, str(e)[:240],
+            "uv tool upgrade llmdyno   (or: pipx upgrade llmdyno)" if old else "uv tool install llmdyno   (or: pipx install llmdyno), then: llmdyno setup")
     s = config.settings()
     if dyno:
         llama = dyno.get("llama") or {}
-        add("llama.cpp (for models on this computer)", bool(llama.get("dir") or llama.get("installed")), str(llama.get("dir") or "not installed"),
+        add("llama.cpp (for models on this computer)", bool(llama.get("dir") or llama.get("installed")),
+            f"{llama.get('version') or ''} {llama.get('dir') or 'not installed'}".strip(),
             "llmdyno setup   (only needed for local models; a cloud model works without)", needed=False)
+        st = dyno.get("llama_status") or {}
+        if st.get("outdated"):                       # LLMDyno 0.7 offers an update from about 200 builds behind
+            add("llama.cpp is current", False, f"{st.get('version')} is {st.get('behind')} builds behind {st.get('latest')}: newer models may not load",
+                "llmdyno update-llama-cpp   (waits while a model is loaded)", needed=False)
         if docker:
             add("Sandbox base image", sandbox.image_exists(sandbox.PROXY_IMAGE), sandbox.PROXY_IMAGE, "llmdyno setup   (builds the sandbox images)")
             hid = s.get("harness") or "pi"
@@ -249,7 +256,8 @@ def checks() -> list[dict]:
         p = vault().protection()
         add("Source credentials are encrypted", True, p["text"], needed=True)
         add("Model providers' keys are encrypted", True, "kept by LLMDyno with Windows DPAPI, for this Windows user" if hostos.IS_WIN
-            else "kept in the same vault (LLMDyno itself would write them to a file as they are)", needed=False)
+            else "kept in the same vault and handed to LLMDyno in memory; a key added in LLMDyno itself stays in the system's key store",
+            needed=False)
         if p["weak"]:
             add("A system keyring for the vault's key", False, "none found: the key is a file only you can read", "install and unlock a keyring "
                 "(GNOME Keyring or KWallet) and remove state/vault to start a new vault", needed=False)

@@ -61,12 +61,14 @@ catalogue does not know.
 - *A key that works across workspaces* is refused by Anthropic unless each request names the workspace. Use a key made
   inside a workspace, or give the provider the header `anthropic-workspace-id` (the provider's form in the Studio, or
   `tharavu provider header`). Extra headers are for what is not a secret; a key is refused there.
-- *These models decide how much to think by themselves* (adaptive thinking). The effort setting of a model is not sent
-  to them yet: the agent harness in use cannot write it. They run at their own default effort.
+- *These models decide how much to think by themselves* (adaptive thinking) and refuse a thinking budget. LLMDyno's
+  proxy (from LLMDyno 0.7) asks Anthropic's model list which models these are, turns the harness's budget into
+  adaptive thinking, and sends the model's **effort** setting (minimal to max) with each request.
 - *They sign their reasoning and want the conversation back unchanged.* The analyst's standing instructions therefore
   stay as they were when a conversation began, and what changes later (a definition you edit, something remembered, a
   new source) is passed on with your next message; the Studio says so when it happens. If Anthropic refuses a
-  conversation's history all the same, the Studio sets the model's private notes aside and sends your message again.
+  conversation's history all the same, LLMDyno's proxy sets the model's private notes aside and sends the request
+  again (and the Studio does too, if it ever reaches it).
 
 ## Model and harness
 
@@ -91,7 +93,9 @@ python scripts/select_runtime.py --dry
 ```
 
 Without `--dry` it saves the winner; `--profile <id> --harness <id>` sets one by hand. LLMDyno's own dashboard
-(`llmdyno serve`, <http://127.0.0.1:8777>) has the detailed results. LLMDyno's data, the models and llama.cpp are
+(`llmdyno serve`, <http://127.0.0.1:8777>) has the detailed results. To open it from another device on your home
+network: `llmdyno serve --host 0.0.0.0 --trust private` (LLMDyno 0.7) lets devices on private networks in without its
+token; without `--trust`, `llmdyno token --link` prints a sign-in link. LLMDyno's data, the models and llama.cpp are
 in LLMDyno's folder, which `tharavu where` shows: `%LOCALAPPDATA%\LLMDyno` on Windows,
 `~/Library/Application Support/LLMDyno` on macOS, `~/.local/share/llmdyno` on Linux, or the folder `LLMDYNO_DATA`
 names. (On the PC it was built on that is `C:\LocalDA\llmdyno`, from before it was a package; a folder there is

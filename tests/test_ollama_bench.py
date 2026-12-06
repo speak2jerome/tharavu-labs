@@ -208,14 +208,3 @@ def test_a_benchmark_stops_the_runtime_and_starts_it_again(monkeypatch):
         bench.start([])
     (config.STATE / "bench.json").unlink(missing_ok=True)
 
-
-def test_impossible_speed_projections_are_dropped():
-    from da_server.llmdyno_helper import _plausible_speed
-    specs = {"gpus": [{"bandwidth_gbs": 960}, {"bandwidth_gbs": None}]}
-    ok = _plausible_speed({"quant": "UD-IQ3_XXS", "size_bytes": 11.2e9, "decode_tps": 56.6}, "dense", specs)
-    assert ok["decode_tps"] == 56.6 and "speed_note" not in ok
-    gemma = _plausible_speed({"quant": "Q8_0", "size_bytes": 12.7e9, "decode_tps": 3626.4}, "dense", specs)
-    assert gemma["decode_tps"] is None and "at most about 83" in gemma["speed_note"]
-    moe = _plausible_speed({"quant": "Q2", "size_bytes": 13e9, "decode_tps": 343.8}, "moe", specs)
-    assert moe["decode_tps"] is None and "at most about 200" in moe["speed_note"]
-    assert _plausible_speed(None, "dense", specs) is None

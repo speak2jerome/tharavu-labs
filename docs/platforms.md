@@ -5,7 +5,7 @@ What differs between the three systems, and what has been run where. Back to the
 | | Windows | macOS | Linux |
 |---|---|---|---|
 | The vault's key | DPAPI | the login Keychain | the Secret Service keyring; without one, a file only you can read (weaker; `tharavu doctor` says which) |
-| A model provider's API key | LLMDyno's store, encrypted with DPAPI | the vault | the vault (LLMDyno has no encryption of its own outside Windows) |
+| A model provider's API key | LLMDyno's store, encrypted with DPAPI | the vault, handed to LLMDyno in memory (a key added in LLMDyno itself stays in the Keychain) | the vault, the same way (a key added in LLMDyno itself stays in the Secret Service, or a file only you can read where there is none) |
 | Who the analyst's sandbox runs as | Docker Desktop writes files as you | the same | Docker Engine: your own user (`--user`), so what the analyst writes is yours; Docker Desktop and rootless Docker as on the others |
 | Start at sign-in | a scheduled task | a launchd agent | a systemd user unit |
 | Power BI | Power BI Desktop is driven | reports are **read** from `.pbix` / `.pbip` files; measures come in through **Metrics** | the same |

@@ -240,6 +240,16 @@ The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 | 23.10 | 0.6.2 tagged, stopped at "Verify the wheel" (nothing published) | ☒ T-072 |
 | 23.11 | 0.6.3 on PyPI, npm and GitHub, after CI and a rehearsal | ☑ T-072 |
 
+## Phase 24 — Built on LLMDyno 0.7 (R-031)
+
+| # | Step | Status |
+|---|---|---|
+| 24.1 | LLMDyno 0.7.0 read against the findings; upgraded on this PC (backup first) | ☑ |
+| 24.2 | The bridge on the public API; workarounds removed; API 1.x required | ☑ T-075 |
+| 24.3 | Tests: a stand-in bridge test for every system; the real-LLMDyno tests; the whole suite; a live quick fit; real turns | ☑ T-075 |
+| 24.4 | Documents and ledgers; CI on `llmdyno>=0.7` | ☑ |
+| 24.5 | Release 0.7.0 after CI and a rehearsal | ☐ |
+
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting
 - ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-20, L-1 … L-3)

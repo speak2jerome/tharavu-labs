@@ -34,6 +34,24 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-075 · 2026-12-07 · Built on LLMDyno 0.7's public API (R-031) — PASS
+
+| Check | Result |
+|---|---|
+| LLMDyno 0.6.3 → 0.7.0 on this PC (database and settings backed up first); `llmdyno doctor` | pass: Docker, DPAPI key storage, the NVIDIA driver, llama.cpp b13019 current (15 builds behind b13034), the sandbox and seven harness images |
+| The public API against the real data folder (`API_VERSION`, `launch_spec`, `paths`, `machine`, the lists) | API 1.0; the launch spec of the local Qwen3.8-27B (30 llama-server arguments, `llama_cpp.supported`) and of Claude Haiku 5.5 (`thinking` adaptive, `effort` medium, the proxy's `ANTHROPIC_THINKING`/`EFFORT`) |
+| The bridge through the gateway: paths, specs, overview, describe (local, Claude Haiku 5.5, GPT-6 Luna) | pass; the key only in `key`. GPT-6 Luna's prices equal Haiku's ($0.1/$0.5 per 1M), as they already were in the 0.6.3 database: not changed here |
+| `tests/test_llmdyno_helper.py` (new: the bridge against a stand-in for API 1.x, for every system) | 16 pass |
+| `tests/test_models.py`, `test_ollama_bench.py`, `test_onboarding.py` against the real LLMDyno 0.7.0 | first run: 1 failure, LLMDyno names a model that takes a budget `budget`, not empty; the test corrected; pass |
+| The whole suite with the sandbox (no databases, model, Power BI, Office, web) | first run stopped at `test_a_chat_on_a_model_that_signs_its_reasoning_survives_a_change_of_its_instructions`: the Studio's recovery was never reached because LLMDyno's proxy now repairs the refused history itself; the test now checks that; **697 passed** |
+| LLMDyno 0.7.1 (documentation only); the LLMDyno tests again | pass (46 and 13) |
+| A live quick fit through 0.7 | realistic speeds: Qwen3.8-27B 52.8 tok/s (56.6 measured), Gemma 4 12B 49 (0.6.3 said 3,626), MoE models 169 … 188; every model `llama_cpp_ok` |
+| The Studio: type check, 122 tests; onboarding in the browser (mock) | pass; "llama.cpp too old" shown; such a model is not recommended or offered (onboarding test added); `03-what-fits.jpg` retaken (Playwright with this PC's Chrome, headless) |
+| `tharavu doctor` | "version 0.7.1 (API 1.0)"; a test for too old (the upgrade command, in doctor and onboarding) and for llama.cpp far behind |
+| A real turn, local Qwen3.8-27B (`scripts/real_model_check.py`) | PASS in 11 s, 63.8 tok/s, the four totals right |
+| A real turn, Claude Haiku 5.5 | PASS in 11 s, the four totals right, about $0.001; the proxy ran with `ANTHROPIC_THINKING=adaptive`, `EFFORT=medium`; the harness asked for a budget of 8,192 and the model answered 200 (refused with 400 before 0.7) |
+| The Studio and LLMDyno's dashboard started again | the Studio 0.7.0 with home-network access on; the dashboard with `--trust 192.168.88.0/24`: a request from the home-network address answers without the token |
+
 ### T-074 · 2026-12-07 · The badges (R-030) — PASS
 
 | Check | Result |

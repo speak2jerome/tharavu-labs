@@ -127,7 +127,7 @@ jobs:
           ip -4 addr show docker0 | grep inet || true
       - name: LLMDyno and its images (the sandbox and the Pi harness; no model, no llama.cpp)
         run: |
-          uv tool install llmdyno
+          uv tool install "llmdyno>=0.7"     # its public API 1.x (da_server/llmdyno_helper.py)
           llmdyno --version
           llmdyno setup --harnesses pi --no-quality --no-llama-cpp
           docker images --format '{{.Repository}}:{{.Tag}}  {{.Size}}' | sort

@@ -3,6 +3,32 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
+## 0.7.0 — unreleased
+
+Built on LLMDyno 0.7 and its public API. **LLMDyno 0.7 or later is needed now:** `uv tool upgrade llmdyno` (or
+`pipx upgrade llmdyno`); `tharavu doctor` and the first-run checks say when an older one is installed. LLMDyno upgrades
+its own data folder; your models, providers and keys stay as they are.
+
+### New
+- **The effort setting reaches Claude's newest models.** Haiku 5.5, Sonnet 5.5 and Opus 5.5 think adaptively; until now
+  the effort you set on such a model had no effect. LLMDyno's proxy now sends it with every request.
+- **A model your llama.cpp cannot load yet is flagged before you download it**: "llama.cpp too old" in the first-run
+  list of models that fit, and it is not recommended. `tharavu doctor` says when llama.cpp is far behind, and
+  `llmdyno update-llama-cpp` updates it.
+- **LLMDyno's dashboard on your home network without its token**: `llmdyno serve --host 0.0.0.0 --trust private`.
+
+### Changed
+- **Speeds in the list of models that fit are LLMDyno's own projections again**, now realistic (about 53 tokens a
+  second for Qwen3.8-27B on an RTX 5080, against 57 measured), instead of being dropped when they looked impossible.
+- **On macOS and Linux a key you add in LLMDyno's own dashboard stays with LLMDyno**, which keeps it in the Keychain or
+  the Secret Service now, instead of being moved into the Studio's vault. Keys added in the Studio are kept in the
+  vault as before and handed to LLMDyno in memory.
+
+### Fixed
+- **A refused conversation with Claude is repaired before it reaches you**: when a history with signed thinking is
+  refused (after the instructions changed), LLMDyno's proxy removes those blocks and sends the request again.
+
+
 ## 0.6.3 — 2026-12-07
 
 The first published release with everything in 0.6.2 below: the website, and the package pages on npm and PyPI.

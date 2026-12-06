@@ -457,7 +457,7 @@ model at a provider (`cloud`). **A provider's API key is accepted by these route
 
 ### `GET /api/models[?fresh=true]`
 ```json
-{"ok": true, "llmdyno": "0.6.3", "active": "Qwen3.8-27B · 64k", "in_use": "prof_38ed5ac4e8", "harness": "pi",
+{"ok": true, "llmdyno": "0.7.0", "active": "Qwen3.8-27B · 64k", "in_use": "prof_38ed5ac4e8", "harness": "pi",
  "profiles": [{"id", "name", "kind": "local" | "cloud", "params": {…}, "ctx", "max_output_tokens", "pricing": {"input", "output", "cached"},
                "active", "on_this_computer", "model",
                "provider", "provider_name", "vendor",                                    // cloud

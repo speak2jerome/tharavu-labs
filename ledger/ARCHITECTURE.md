@@ -315,11 +315,12 @@ it is in the vault (`state/vault/kept.json`, D-058).
 | | Windows | macOS, Linux |
 |---|---|---|
 | At rest | LLMDyno's `secrets.json`, each value encrypted with DPAPI | the vault: `state/vault/kept.json`, AES-256-GCM, the vault's key in the Keychain or the keyring |
-| How LLMDyno gets it | reads its own store | `models._ask` and `Runtime._describe` put `_keys` into the request to the helper process (standard input); the helper patches `llmdyno.secrets.get/has` for that one process |
+| How LLMDyno gets it | reads its own store | `models._ask` and `Runtime._describe` put `_keys` ({provider id: key}) into the request to the helper process (standard input); the helper gives them to LLMDyno with `llmdyno.session_keys()` for that one process (LLMDyno 0.7; before, it patched `llmdyno.secrets.get/has`) |
 | While a chat runs | the proxy container's environment, through a file deleted at once | the same |
 
 The vault grew single named secrets for this (`keep`, `kept`, `kept_names`); they are scrubbed from output like
-every other stored secret. `models.overview` moves a key that LLMDyno holds in the clear into the vault.
+every other stored secret. Until LLMDyno 0.7, `models.overview` moved a key LLMDyno held in the clear into the vault;
+since 0.7 LLMDyno keeps such a key in the Keychain or the Secret Service, and it is used from there (R-031).
 
 ### Who the containers run as (`sandbox.run_as`, `sandbox.limits`; D-059)
 Docker Desktop: as the image says (root, every capability dropped for the agent); its file sharing gives what is
@@ -348,6 +349,26 @@ package; `scripts/check_packages.py` is what looks inside the files.
 ### The npm package (`js/`; D-063)
 A typed client (`Studio`) and a launcher with one command, `tharavu-labs`, which runs the Python program: an
 installed `tharavu` found on the PATH by its own search (never itself), else `uvx`, else `pipx`.
+
+## Since R-031: LLMDyno's public API (LLMDyno 0.7, API 1.x; D-083)
+
+`llmdyno_helper.py` still runs under LLMDyno's own interpreter and answers in JSON, but every call goes through
+`llmdyno.__all__`, and it refuses an LLMDyno whose `API_VERSION` is not 1.x with what to install (`tharavu doctor`
+and onboarding say the same).
+
+| The bridge's action | LLMDyno 0.7 |
+|---|---|
+| `describe` | `Profile.launch_spec(harness, proxy=, session_id=, include_key=True)`: the llama-server command line, the harness's files, environment and commands, and the proxy's environment, which the gateway starts its proxy with (its own values over LLMDyno's: `sandbox.start_proxy(settings=)`) |
+| keys from the vault | `llmdyno.session_keys({provider id: key})` for the one process |
+| a cloud model on an existing provider | `Provider.cloud_model(model, …)` |
+| extra headers | `Provider.update(headers=)`, sent by LLMDyno's proxy and its connection test |
+| `paths`, `specs` | `llmdyno.paths()` (with `llama_cpp_status()`), `llmdyno.machine()` |
+| lists | `list_profiles`, `list_providers`, `list_models`, `vendors`, `list_harnesses` (`.to_dict()`) |
+| `profile_check` of settings not yet saved | not public (U-7): LLMDyno's own check, else `Model.contexts()` |
+
+Claude: LLMDyno's proxy turns a thinking budget into adaptive thinking and adds the effort (`ANTHROPIC_THINKING`,
+`EFFORT`); `launch_spec()["thinking"]` is `adaptive` or `budget`. `thinking.py` still keeps a chat's instructions fixed
+for an adaptive model and recovers a refused history once; LLMDyno's proxy strips refused thinking blocks first.
 
 ## Repository layout
 

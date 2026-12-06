@@ -150,8 +150,9 @@ export function Onboarding({ initialName, onDone }: { initialName: string; onDon
                         <span className="min-w-0 flex-1 truncate font-medium text-fg">{c.family ?? c.repo}</span>
                         {c.best ? <><span className="text-faint">{c.best.quant} · {fmtBytes(c.best.size_bytes)}</span>
                           <Badge tone={c.best.verdict === "fits" ? "ok" : "warn"}>{c.best.verdict === "fits" ? "fits" : c.best.verdict ?? "?"}</Badge>
-                          {c.best.decode_tps ? <span className="tabular-nums text-faint">~{Math.round(c.best.decode_tps)} tok/s</span>
-                            : c.best.speed_note ? <span className="text-faint" title={c.best.speed_note}>speed: the benchmark measures it</span> : null}</> : <span className="text-faint">{c.error ?? "could not be estimated"}</span>}
+                          {c.best.decode_tps ? <span className="tabular-nums text-faint">~{Math.round(c.best.decode_tps)} tok/s</span> : null}
+                          {c.best.llama_cpp_ok === false && <span title="The installed llama.cpp cannot load this model yet: llmdyno update-llama-cpp"><Badge tone="warn">llama.cpp too old</Badge></span>}</>
+                          : <span className="text-faint">{c.error ?? "could not be estimated"}</span>}
                       </li>
                     ))}
                   </ul>
@@ -167,7 +168,7 @@ export function Onboarding({ initialName, onDone }: { initialName: string; onDon
                 {local.filter((p) => !(rec?.model?.kind === "profile" && rec.model.profile === p.id)).map((p) => (
                   <Choice key={p.id} on={pick === `profile:${p.id}`} onPick={() => setPick(`profile:${p.id}`)} title={p.name} hint="On this computer." />
                 ))}
-                {rec?.fit.candidates.filter((c) => c.best?.verdict === "fits" && !c.downloaded && rec.model?.repo !== c.repo && !local.some((p) => p.repo === c.repo)).slice(0, 3).map((c) => (
+                {rec?.fit.candidates.filter((c) => c.best?.verdict === "fits" && c.best.llama_cpp_ok !== false && !c.downloaded && rec.model?.repo !== c.repo && !local.some((p) => p.repo === c.repo)).slice(0, 3).map((c) => (
                   <Choice key={c.repo} on={pick === `download:${c.repo}|${c.best!.quant}`} onPick={() => setPick(`download:${c.repo}|${c.best!.quant}`)}
                     title={`${c.family ?? c.repo} ${c.best!.quant}`} hint={`Download ${fmtBytes(c.best!.size_bytes)}.`} />
                 ))}

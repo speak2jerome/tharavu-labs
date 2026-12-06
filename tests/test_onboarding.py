@@ -69,6 +69,12 @@ def test_the_recommendation(monkeypatch):
     assert "already on this computer" in r["reasons"][0]
     r = onboarding.recommend({"candidates": [FIT["candidates"][0]]})
     assert r["model"] is None and "cloud model" in r["reasons"][0]
+    # a model that fits but that the llama.cpp here cannot load yet (LLMDyno 0.7's check) is passed over
+    monkeypatch.setattr(models, "overview", lambda fresh=False: {"profiles": []})
+    newer = {"repo": "org/Newer-GGUF", "family": "Newer", "kind": "dense", "downloaded": False,
+             "best": {"quant": "Q4", "size_bytes": 9e9, "verdict": "fits", "decode_tps": 60.0, "headroom_mib": 2000, "warnings": [], "llama_cpp_ok": False}}
+    r = onboarding.recommend({"candidates": [newer, *FIT["candidates"]]})
+    assert r["model"]["repo"] == "org/Good-GGUF", "not the one llama.cpp cannot load"
 
 
 def test_the_api(clean_settings, monkeypatch):

@@ -15,8 +15,10 @@ with that refusal on its next message (found by UC-18 on Opus, 2026-12-01). Two 
   changed since is passed on at the end of the user's message, as a note, which is the form the API asks for: the
   history only grows.
 * **If a request is refused for this reason all the same** (the harness condensed an old history; a chat from before
-  this rule), the signed blocks are taken out of the harness's stored history (`forget`) and the message is sent once
-  more. What was said and done stays; only the model's private notes go.
+  this rule), LLMDyno's proxy (0.7 and later) takes the signed blocks out of that request, sends it again, and keeps
+  them out of the rest of the run, so the turn goes on. Should a refusal still reach the Studio, the blocks are taken
+  out of the harness's stored history (`forget`) and the message is sent once more. Either way what was said and done
+  stays; only the model's private notes go.
 
 Nothing here applies to a model that does not sign its reasoning: for those the instructions are written afresh each
 turn, as before.

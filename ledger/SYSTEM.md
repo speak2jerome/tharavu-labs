@@ -57,7 +57,7 @@ Not installed, not needed: LM Studio, LibreOffice, duckdb / sqlite3 CLIs.
 
 | What | Where | How |
 |---|---|---|
-| LLMDyno 0.6.3 | `uv tool` (`%APPDATA%\uv\tools\llmdyno`), command `llmdyno` | `uv tool install llmdyno` |
+| LLMDyno 0.7.1 (0.6.3 until 2026-12-07, R-031) | `uv tool` (`%APPDATA%\uv\tools\llmdyno`), command `llmdyno` | `uv tool install llmdyno` |
 | LLMDyno data folder | `C:\LocalDA\llmdyno` (set per command with `LLMDYNO_DATA`) | models, runs, database |
 | llama.cpp b12844 (CUDA 13) | `C:\LocalDA\llmdyno\bin\llama.cpp\b12844-cuda-13` | `llmdyno setup --llama-cpp` |
 | Python 3.12.12 (uv-managed) | `%APPDATA%\uv\python\cpython-3.12-windows-x86_64-none` | `uv python install 3.12` |

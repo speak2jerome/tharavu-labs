@@ -393,9 +393,9 @@ def test_limits_are_settings(client):
 # ---------------------------------------------------------------------------------------------- where a key is kept
 def test_where_llmdyno_would_write_a_key_in_the_clear_it_is_kept_in_the_vault(dyno, anthropic_mock, monkeypatch):
     """The first CI run on Linux (2026-12-01): `secrets.json` in LLMDyno's folder held a provider's key as it is.
-    LLMDyno encrypts keys with Windows DPAPI and has nothing of the kind elsewhere. On macOS and Linux the key is
-    therefore kept in this application's vault, LLMDyno is told nothing, and the one process that asks it how to run a
-    model is handed the key in memory."""
+    On macOS and Linux the key is therefore kept in this application's vault, LLMDyno is told nothing, and the one
+    process that asks it how to run a model is handed the key in memory (llmdyno.session_keys, LLMDyno 0.7). A key
+    LLMDyno keeps itself (since 0.7 in the system's key store) stays there and is used from there."""
     from da_server.vault import vault
     kept, replaced = "sk-test-tharavu-vaulted-77aa88bb99cc", "sk-test-tharavu-vaulted-00ddeeff1122"
 
@@ -421,7 +421,8 @@ def test_where_llmdyno_would_write_a_key_in_the_clear_it_is_kept_in_the_vault(dy
     prof = models.add_cloud("mock-large", provider=p["id"], name="On a vaulted key", pricing={"input": 1.0, "output": 2.0})
     d = models._ask("describe", {"profile": prof["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})
     assert d["key"] == kept and kept not in json.dumps(d["harness"]) and not in_llmdyno(kept)
-    assert models.provider_keys()[name] == kept
+    assert models.provider_keys()[p["id"]] == kept, "handed over by provider id"
+    assert d["proxy_env"]["UPSTREAM"] and "UPSTREAM_API_KEY" not in d["proxy_env"], "the key goes to the proxy apart from its settings"
 
     # replaced, then removed
     assert models.set_key(p["id"], replaced)["has_key"] and vault().kept(name) == replaced and not in_llmdyno(replaced)
@@ -434,25 +435,21 @@ def test_where_llmdyno_would_write_a_key_in_the_clear_it_is_kept_in_the_vault(dy
     m = models.add_cloud("mock-small", vendor="custom", api_key=replaced, base_url="http://127.0.0.1:18184/v1", api_style="openai-chat", name="Made on the way")
     assert vault().kept(f"provider:{m['provider']}") == replaced and not in_llmdyno(replaced)
 
-    # a key that LLMDyno holds itself (added there, or before this rule) is moved here the first time it is seen
+    # a key that LLMDyno holds itself (added in its own dashboard) stays with LLMDyno, counts, and is used from there
     monkeypatch.setattr(models, "keys_here", lambda: False)
     q = models.add_provider("custom", kept, "Held by LLMDyno", "http://127.0.0.1:18184/v1", "openai-chat", 1.0)
-    assert f"provider:{q['id']}" in llmdyno_secrets()
     monkeypatch.setattr(models, "keys_here", lambda: True)
     assert next(x for x in models.overview(fresh=True)["providers"] if x["id"] == q["id"])["has_key"]
-    assert vault().kept(f"provider:{q['id']}") == kept and f"provider:{q['id']}" not in llmdyno_secrets() and not in_llmdyno(kept)
+    assert not vault().keeps(f"provider:{q['id']}"), "not moved: LLMDyno 0.7 keeps it in the system's key store"
+    qp = models.add_cloud("mock-large", provider=q["id"], name="On LLMDyno's key", pricing={"input": 1.0, "output": 2.0})
+    assert models._ask("describe", {"profile": qp["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})["key"] == kept
 
     # removing a provider forgets its key
     for pid in (p["id"], m["provider"], q["id"]):
         models.delete_provider(pid)
         assert not vault().keeps(f"provider:{pid}")
 
-    # the other tests' providers were moved too (every key LLMDyno held was): hand them back, as it was before this test
-    monkeypatch.setattr(models, "keys_here", lambda: False)
-    for other in vault().kept_names("provider:"):
-        models._ask("provider_key", {"id": other.split(":", 1)[1], "api_key": vault().kept(other)})
-        vault().keep(other, None)
-    assert models.provider_keys() == {} and vault().kept_names("provider:") == []
+    assert vault().kept_names("provider:") == [], "nothing else was moved into the vault"
 
 
 # ---------------------------------------------------------------------------------------------- headers that are not keys
@@ -557,18 +554,13 @@ def test_the_fit_of_a_file_not_yet_downloaded_has_the_shape_of_every_other_fit(m
 
 
 # ---------------------------------------------------------------------------------------------- how a Claude model thinks
-def test_a_claude_model_that_only_thinks_adaptively_is_not_sent_a_budget(dyno, anthropic_mock):
+def test_a_claude_model_that_only_thinks_adaptively_is_run_with_adaptive_thinking_and_its_effort(dyno, anthropic_mock):
     """The first real run on Claude Haiku 5.5 (R-014): every request came back 400, "thinking.type.enabled is not
     supported for this model". The harness writes a thinking budget whenever it is given a reasoning level; the
-    current Claude models think adaptively and refuse one. The provider's Models API says which is which."""
-    from da_server import llmdyno_helper as helper
-    by_name = helper.thinks_adaptively_by_name
-    assert all(by_name(m) is True for m in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-4-8", "claude-opus-4-7",
-                                             "claude-sonnet-5", "claude-fable-5-2", "anthropic/claude-opus-5-5"))
-    assert all(by_name(m) is False for m in ("claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5-20251001", "claude-opus-4-5-20251101",
-                                              "claude-3-5-sonnet-20241022"))
-    assert by_name("gpt-6-luna") is None and by_name("") is None
-
+    current Claude models think adaptively and refuse one. Until LLMDyno 0.7 this application kept the level from the
+    harness, so the effort setting was lost (G-34). LLMDyno 0.7 asks the provider's Models API which model is which,
+    and its proxy turns a budget into adaptive thinking with the profile's effort (`output_config.effort`): describe
+    passes those settings on to the proxy the gateway starts."""
     prov = models.add_provider("custom", KEY, "Mock Anthropic for thinking", "http://127.0.0.1:18184", "anthropic", 1.0)
     new = models.add_cloud("claude-opus-5-5", provider=prov["id"], name="Opus that thinks by itself", pricing={"input": 4.0, "output": 20.0},
                            params={"reasoning_effort": "high"})
@@ -576,20 +568,17 @@ def test_a_claude_model_that_only_thinks_adaptively_is_not_sent_a_budget(dyno, a
                            params={"reasoning_effort": "high"})
     ask = lambda p: llmdyno_bridge.ask("describe", {"profile": p["id"], "harness": "pi", "session_id": "s1", "proxy": "tharavu-test-llm"})   # noqa: E731
     d_new, d_old = ask(new), ask(old)
-    assert d_new["profile"]["thinking"] == "adaptive" and "--thinking" not in d_new["harness"]["command_first"], d_new["harness"]["command_first"]
-    assert '"reasoning": false' in json.dumps(d_new["harness"]["files"]).replace('\\"', '"'), "the harness is told the model takes no reasoning level"
-    assert d_old["profile"]["thinking"] is None and "--thinking high" in d_old["harness"]["command_first"]
-    # what the Studio shows beside the effort setting
-    shown = {p["name"]: p.get("thinking") for p in models.overview(fresh=True)["profiles"]}
-    assert shown["Opus that thinks by itself"] == "adaptive" and shown["Sonnet that takes a budget"] is None
-    # the answer is remembered: the provider is not asked again for a week
-    cache = json.loads((config.LLMDYNO_DATA / "cache" / "tharavu_thinking.json").read_text(encoding="utf-8"))
-    assert cache["claude-opus-5-5"]["budget"] is False and cache["claude-sonnet-4-6"]["budget"] is True
+    assert d_new["thinking"] == "adaptive" and d_new["effort"] == "high" and d_new["profile"]["thinking"] == "adaptive"
+    assert d_new["proxy_env"]["ANTHROPIC_THINKING"] == "adaptive" and d_new["proxy_env"]["EFFORT"] == "high", d_new["proxy_env"]
+    assert d_old["thinking"] == "budget" and d_old["proxy_env"].get("ANTHROPIC_THINKING") != "adaptive", "a model that takes a budget is sent one"
+    assert "--thinking high" in d_old["harness"]["command_first"], d_old["harness"]["command_first"]
+    assert KEY not in json.dumps(d_new["proxy_env"]) and KEY not in json.dumps(d_new["harness"]), "the key is only in `key`"
     # a provider that has no Models API (a gateway): the model's name decides
     blind = models.add_provider("custom", KEY, "A gateway with no list", "http://127.0.0.1:9/nothing", "anthropic", 1.0)
     via = models.add_cloud("claude-haiku-5-5", provider=blind["id"], name="Haiku through a gateway", pricing={"input": 0.1, "output": 0.5},
                            params={"reasoning_effort": "medium"})
-    assert ask(via)["profile"]["thinking"] == "adaptive"
+    d_via = ask(via)
+    assert d_via["thinking"] == "adaptive" and d_via["effort"] == "medium"
     for p in (prov, blind):
         models.delete_provider(p["id"])
 

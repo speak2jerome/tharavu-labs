@@ -583,3 +583,16 @@ the user approved the deprecation with the security key.)
 |---|---|---|---|---|---|
 | R-030.1 | "tags like these" | The same set in both READMEs: CI, release, PyPI, npm, docs, licence, Python, platform, arch; the version badges written by `release.py` (no cache can hold an old one); arch only what CI runs on: x86-64 and Apple Silicon, not LLMDyno's "ARM64" | `README.md`, `js/README.md`, `scripts/release.py`, `tests/test_release.py` | D-082 | T-074 |
 | R-030.2 | "Always update docs before pushing" | Every push carries the documents its change touches; noted in memory | `docs/releasing.md` brought up to date (badges, the rehearsal, npm from GitHub, CI's runs); memory `update-docs-before-pushing` | D-082 | T-074 |
+
+## R-031 · 2026-12-07 · Built on the new LLMDyno — done (0.7.0, unreleased)
+
+> BTW, new LLMdyno dropped with most, if not all the changes you mentioned. Update this application based on that. Be thorough and test it properly, update all docs before pushing
+
+> Also a new llmdyno 0.7.1 will drop in like 10 mins - but its purely just a docs update. Just giving you a heads up
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-031.1 | "Update this application based on that" | LLMDyno 0.7's public API in place of every internal call; the workarounds for what 0.7 fixed removed; 0.7 required, with a clear message for an older one | `llmdyno_helper.py` (rewritten), `models.py`, `runtime.py`, `sandbox.py`, `onboarding.py`, `tharavu_labs/cli.py`, the Studio's onboarding | D-083 | T-075 |
+| R-031.2 | "Be thorough and test it properly" | The bridge against a stand-in on every system and against the real LLMDyno; the whole suite with the sandbox; a live quick fit; real turns on the local model and on Claude | `tests/test_llmdyno_helper.py` (new), `tests/test_models.py`, `tests/test_models_runtime.py`, `tests/test_onboarding.py` | – | T-075 |
+| R-031.3 | "update all docs before pushing" | Every document that names what changed, in the same push | README, guide, models, platforms, troubleshooting, limitations, api, SECURITY, js/README, the website, CHANGELOG 0.7.0, ledgers | – | – |
+| R-031.4 | "0.7.1 … purely just a docs update" | Taken as it is: the same API 1.0; installed and checked | this PC | – | T-075 |

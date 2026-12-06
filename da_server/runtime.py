@@ -390,7 +390,8 @@ class Runtime:
             return ("local", self.llm_upstream() if d else None)
         key = hashlib.sha256((d.get("key") or "").encode("utf-8")).hexdigest()[:16]
         return ("cloud", d.get("upstream"), d.get("api_style"), key, json.dumps(d.get("prices") or {}, sort_keys=True),
-                json.dumps(models.ledgers_for_turn(d), sort_keys=True), json.dumps(d.get("extra_headers") or {}, sort_keys=True))
+                json.dumps(models.ledgers_for_turn(d), sort_keys=True), json.dumps(d.get("extra_headers") or {}, sort_keys=True),
+                json.dumps(d.get("proxy_env") or {}, sort_keys=True))
 
     def _start_llm_proxy(self) -> None:
         from . import models
@@ -402,7 +403,7 @@ class Runtime:
                             key=d.get("key") if cloud else None, prices=d.get("prices") if cloud else None,
                             ledgers=models.ledgers_for_turn(d) if cloud else None, ledger_dir=d.get("ledger_dir") if cloud else None,
                             extra_headers=d.get("extra_headers") if cloud else None, local=not cloud,
-                            publish=config.MODEL_PORT if cloud else None)
+                            publish=config.MODEL_PORT if cloud else None, settings=d.get("proxy_env") if cloud else None)
         self.proxy_sig = self._proxy_signature()
 
     def _model_stamp(self) -> tuple:

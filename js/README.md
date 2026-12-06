@@ -37,7 +37,7 @@ scripts and services on the same computer.
 - **Python 3.12 or newer**, through [uv](https://docs.astral.sh/uv/) or pipx: the analyst is a Python program, and
   `npx tharavu-labs` runs it with whichever is there.
 - **[Docker](https://www.docker.com/)**: the analyst's code runs in an offline sandbox.
-- **[LLMDyno](https://github.com/speak2jerome/llmdyno)** (`uv tool install llmdyno && llmdyno setup`): llama.cpp for
+- **[LLMDyno](https://github.com/speak2jerome/llmdyno) 0.7 or later** (`uv tool install llmdyno && llmdyno setup`): llama.cpp for
   your hardware, and a model sized to your graphics card before anything is downloaded.
 - Node.js 20 or newer for this package.
 

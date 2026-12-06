@@ -122,6 +122,33 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-083 · Built on LLMDyno 0.7's public API; 0.7 is required — accepted
+2026-12-07 · R-031
+
+LLMDyno 0.7 (2026-12-07) answered the findings U-1 … U-5 and U-8 … U-13 (OPEN_QUESTIONS): a public Python API with
+its own version (`API_VERSION` 1.0), `Profile.launch_spec`, `session_keys`, `Provider.cloud_model`, `paths`,
+`machine`, keys in the system's key store, adaptive thinking and effort in its proxy, history repair, trusted
+networks, realistic speed projections, a llama.cpp architecture check.
+
+**Choice:** the bridge (`llmdyno_helper.py`) keeps its actions and the answers the gateway reads, and goes through
+`llmdyno.__all__` only; it refuses an LLMDyno whose API is not 1.x with "uv tool upgrade llmdyno". Removed: the
+thinking detection of D-056 (name rules, a Models API call, a week's cache) and the dropping of the effort; the
+patching of `llmdyno.secrets` with handed-over keys (now `session_keys`, keyed by provider id); the moving of a key
+LLMDyno held in the clear into the vault (`provider_secret_take`: LLMDyno 0.7 keeps it in the Keychain or the
+Secret Service, so it stays there and is used from there); the patching of `registry.auth_headers` (headers go to
+LLMDyno with `Provider.update(headers=)`); the speed cap of R-023. The proxy is started with LLMDyno's environment
+from the launch spec under the gateway's own values, so `ANTHROPIC_THINKING`, `EFFORT` and whatever a later LLMDyno
+adds reach it. Kept: the vault for keys added in the Studio on macOS and Linux (D-058; the agent never sees a key
+either way); `thinking.py`'s fixed instructions for an adaptive model (fewer refusals and retries) and its one
+recovery (now behind LLMDyno's own). One internal call is left, isolated with a fallback: checking settings for a
+model on disk before they are a profile (U-7, not in the public API).
+
+Rejected: importing LLMDyno into the application's environment (0.7's dependency ranges allow it, but the separate
+interpreter costs nothing and keeps either side's upgrades apart); keeping 0.6 working beside 0.7 (two code paths for
+one user base on one PC and CI; an upgrade is one command and LLMDyno migrates its data folder).
+
+Tharavu Labs 0.7.0 (minor: a set-up with LLMDyno 0.6 stops working until it is upgraded).
+
 ## D-082 · The README's badges; the version ones written at each release — accepted
 2026-12-07 · R-030
 

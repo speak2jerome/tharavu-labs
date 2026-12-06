@@ -2,16 +2,22 @@
 
     <LLMDyno's python> da_server/llmdyno_helper.py <action>      (a JSON request on stdin, one JSON object on stdout)
 
-LLMDyno is installed in an environment of its own (its dependency pins conflict with the application's), so the
-gateway asks it questions through this script instead of importing it. This file therefore imports nothing from
-the application, and the application imports nothing from here.
+LLMDyno is installed in an environment of its own (`uv tool install llmdyno`), so the gateway asks it questions
+through this script instead of importing it. This file imports nothing from the application, and the application
+imports nothing from here.
+
+Everything here goes through LLMDyno's public API (`llmdyno.__all__`, versioned by `llmdyno.API_VERSION`; see
+LLMDyno's "Building on LLMDyno"). This file needs API 1.x, from LLMDyno 0.7.0, and refuses any other with a message
+that says what to install. The one exception is `profile_check` for a model on disk that has no profile yet: the
+public API has no call for it (OPEN_QUESTIONS U-7), so it uses LLMDyno's own check and, if that is ever gone, a table
+of memory per context from the public API.
 
 LLMDyno is where models live: local GGUF models and their launch settings, cloud providers with their keys,
 budgets and prices, and the harness definitions. The Studio's Models panel is a front end to what is here.
 
-    describe {"profile", "harness", "session_id", "proxy"}   how to run a profile: the llama-server command line
-        (local) or the upstream, API style, key and prices for the proxy (cloud); and the harness's files,
-        environment and per-turn commands
+    describe {"profile", "harness", "session_id", "proxy", "port"}   how to run a profile (Profile.launch_spec): the
+        llama-server command line (local) or the upstream, API style, key, prices, budgets and Claude's thinking
+        settings for the proxy (cloud); and the harness's files, environment and per-turn commands
     overview {}                    profiles, providers, vendors, models on disk, harnesses
     provider_add / provider_update / provider_key / provider_test / provider_reset / provider_delete
     profile_cloud / profile_local / profile_update / profile_delete / profile_check / profile_defaults
@@ -20,163 +26,103 @@ budgets and prices, and the harness definitions. The Studio's Models panel is a 
     hub_search / hub_repo / hub_estimate / recommended        Hugging Face GGUF models, and whether one fits
     download {"repo", "quant"}     blocks until the file is here (the gateway runs it detached and watches `models`)
     models {} / model_delete {"id", "files"}
-    specs {}                       this machine: GPU, memory
-    paths {}                       where LLMDyno keeps its proxy script and llama.cpp
+    specs {}                       this machine: GPU, memory (llmdyno.machine())
+    paths {}                       LLMDyno's version, data folder, proxy script, llama.cpp and whether it is current
 
-A key is accepted (provider_add, provider_key, profile_cloud) and stored by LLMDyno: encrypted on Windows, in a
-plain file elsewhere, which is why on macOS and Linux the gateway keeps the keys in its own vault and hands them over
-with a request (`_keys`) for the call that needs one. Only `describe` and `provider_secret_take` ever return one, to
-the gateway process.
+Keys: LLMDyno keeps a provider's key in the system's key store (DPAPI on Windows, the Keychain on macOS, the Secret
+Service on Linux). Where the gateway keeps keys in its own vault (macOS and Linux, D-058) it hands them over with a
+request (`_keys`, {provider id: key}) and they are given to LLMDyno with `llmdyno.session_keys()` for this one
+process: nothing is written. Only `describe` ever returns a key, to the gateway process, for the proxy.
 """
 from __future__ import annotations
 
 import json
-import re
 import sys
-import time
-from pathlib import Path
+
+API_MAJOR = 1                       # LLMDyno's public API this file is written for (LLMDyno 0.7.0 and later)
 
 
-def _call(op: str, **kw):
-    from llmdyno.sdk._core import call
-    return call(op, **kw)
+class TooOld(Exception):
+    pass
 
 
-def _db():
-    from llmdyno import db
-    if db.Session is None:
-        db.init()
-    return db
+def _llmdyno():
+    """LLMDyno, once its public API is known to be the one this file speaks."""
+    import llmdyno
+    have = str(getattr(llmdyno, "API_VERSION", "") or "")
+    if not have or int(have.split(".")[0]) != API_MAJOR:
+        raise TooOld(f"Tharavu Labs needs LLMDyno 0.7 or later (its public API {API_MAJOR}.x); this is LLMDyno "
+                     f"{getattr(llmdyno, '__version__', '?')}" + (f" with API {have}" if have else "")
+                     + ". Update it: uv tool upgrade llmdyno   (or: pipx upgrade llmdyno)")
+    return llmdyno
 
 
-def _find_profile(ref: str) -> dict:
-    rows = _call("profiles.list_profiles")
-    hit = [p for p in rows if p["id"] == ref] or [p for p in rows if p["name"] == ref] or [p for p in rows if p["name"].lower() == str(ref).lower()]
-    if not hit:
-        raise LookupError(f"there is no model '{ref}' any more (models: "
-                          + (", ".join(p["name"] for p in rows if not str(p["id"]).startswith("prof_sample")) or "none") + ")")
-    return hit[0]
-
-
-# ---------------------------------------------------------------------------------------------- how a Claude model thinks
-_CLAUDE = re.compile(r"claude-(opus|sonnet|haiku)-(\d{1,2})(?:-(\d+))?(?:-|$)")
-_ADAPTIVE_FROM = {"opus": (4, 7), "sonnet": (5, 0), "haiku": (5, 0)}
-
-
-def thinks_adaptively_by_name(model: str) -> bool | None:
-    """From the model's name alone: True (adaptive only), False (takes a budget), None (not a name known here)."""
-    m = str(model or "").lower().rsplit("/", 1)[-1]
-    if re.match(r"claude-(fable|mythos)", m):
-        return True
-    hit = _CLAUDE.match(m)
-    if not hit:                                         # claude-3-5-sonnet-…: older naming, older thinking
-        return None if not m.startswith("claude-") else False
-    minor = hit.group(3) or "0"                         # claude-opus-5 is 5.0; claude-opus-4-20250514 is 4.0 with a date
-    return (int(hit.group(2)), int(minor) if len(minor) <= 2 else 0) >= _ADAPTIVE_FROM[hit.group(1)]
-
-
-def takes_thinking_budget(upstream: str, model: str, key: str, headers: dict | None = None) -> bool:
-    """Does this model accept thinking with a token budget? That is what the harnesses send for a reasoning level.
-    Claude's current models refuse it ("thinking.type.enabled is not supported for this model"): they think
-    adaptively, steered by an effort level in a field the harnesses do not write. The provider's Models API is asked
-    and the answer kept for a week; when it cannot be asked, the model's name decides."""
-    from llmdyno import config
-    cache = Path(config.DATA) / "cache" / "tharavu_thinking.json"
+def _find_profile(ref: str):
+    llmdyno = _llmdyno()
     try:
-        known = json.loads(cache.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        known = {}
-    hit = known.get(model)
-    if isinstance(hit, dict) and time.time() - float(hit.get("at") or 0) < 7 * 86400:
-        return bool(hit.get("budget"))
-    try:
-        import httpx
-        from llmdyno.providers import registry
-        base = registry.host_url(upstream).rstrip("/")
-        url = f"{base}/models/{model}" if base.endswith("/v1") else f"{base}/v1/models/{model}"
-        r = httpx.get(url, headers={"x-api-key": key, "anthropic-version": "2023-06-01", **(headers or {})}, timeout=10)
-        r.raise_for_status()
-        budget = bool(r.json()["capabilities"]["thinking"]["types"]["enabled"]["supported"])
-        known[model] = {"at": time.time(), "budget": budget}
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(known), encoding="utf-8")
-        return budget
-    except Exception:  # noqa: BLE001 - no Models API there, no network, another shape: the name decides
-        return thinks_adaptively_by_name(model) is not True
+        return llmdyno.profile(ref)
+    except llmdyno.NotFoundError:
+        names = [p["name"] for p in llmdyno.list_profiles() if not str(p["id"]).startswith("prof_sample")]
+        raise LookupError(f"there is no model '{ref}' any more (models: {', '.join(names) or 'none'})") from None
 
 
 # ---------------------------------------------------------------------------------------------- running a profile
 def describe(req: dict) -> dict:
-    from llmdyno import config, profiles
-    from llmdyno.harnesses import catalog
-    from llmdyno.inference import llamacpp
-    from llmdyno.runner import executor
-
-    _db()
-    prof, model, prov = executor.load_profile(_find_profile(req["profile"])["id"])
-    harness = catalog.get(req["harness"], custom=executor.custom_harnesses())
-    proxy = req.get("proxy", "tharavu-llm")
-    p = prof["params"] or {}
-    out: dict = {"ok": True, "kind": prof["kind"]}
-    if prof["kind"] == "local":
-        if not model:
-            return {"ok": False, "error": f"the profile '{prof['name']}' has no model file any more"}
-        paths = [str(Path(model["local_dir"]) / f) for f in model["files"]]
-        if not Path(paths[0]).exists():
-            return {"ok": False, "error": f"model file missing: {paths[0]}"}
-        port = int(req.get("port") or config.get("llama_port"))
-        try:                                    # the loopback, or with Docker Engine on Linux the bridge's gateway
-            from llmdyno.runner import sandbox as dyno_sandbox
-            host = dyno_sandbox.llama_bind_host() or "127.0.0.1"
-        except Exception:  # noqa: BLE001
-            host = "127.0.0.1"
-        args = llamacpp.server_args(paths[0], profiles.launch_params(p), port, host)
-        style = catalog.choose_api(harness, ["openai-chat", "openai-responses"], "openai-chat")
-        if not style:
-            return {"ok": False, "error": f"{harness.name} cannot talk to llama-server ({harness.apis})"}
-        rc = catalog.RunCtx(model=executor.LOCAL_MODEL_NAME, base_url=f"http://{proxy}:8081", api_style=style, ctx=int(p.get("ctx") or 65536),
-                            max_tokens=int(p.get("max_output_tokens") or 16384), reasoning=None,
-                            temperature=(p.get("sampling") or {}).get("temperature"), local=True,
-                            session_id=req.get("session_id") or "tharavu", display_name=prof["name"])
-        out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "local", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": model["name"],
-                            "quant": model.get("quant"), "model_path": paths[0], "params": p},
-                   server={"args": args, "port": port, "host": host, "llama_dir": llamacpp.installed().get("dir")},
-                   upstream=f"http://host.docker.internal:{port}", api_style=style, model_name=executor.LOCAL_MODEL_NAME)
+    llmdyno = _llmdyno()
+    prof = _find_profile(req["profile"])
+    try:
+        spec = prof.launch_spec(req["harness"], proxy=req.get("proxy") or "tharavu-llm", session_id=req.get("session_id") or "tharavu",
+                                port=int(req["port"]) if req.get("port") else None, include_key=True)
+    except llmdyno.ConflictError as e:            # no key for the provider, a profile with no model file, …
+        msg = str(e)
+        if "no API key" in msg:
+            msg += ": add it under Models → Providers"
+        return {"ok": False, "error": msg}
+    p = spec["profile"]
+    proxy = spec["proxy"]
+    penv = proxy.get("env") or {}
+    out: dict = {"ok": True, "kind": spec["kind"], "llmdyno": spec.get("llmdyno_version"), "spec_version": spec.get("spec_version"),
+                 # LLMDyno's settings for its proxy (Claude's thinking, effort, …); the gateway adds its own over them
+                 "proxy_env": {k: str(v) for k, v in penv.items() if k != "UPSTREAM_API_KEY"}}
+    if spec["kind"] == "local":
+        loc = spec["local"] or {}
+        server = loc.get("server") or {}
+        if not loc.get("model_exists"):
+            return {"ok": False, "error": f"model file missing: {loc.get('model_path')}"}
+        if not server.get("args"):
+            return {"ok": False, "error": server.get("error") or "llama.cpp is not installed: llmdyno setup"}
+        support = loc.get("llama_cpp") or {}
+        if support.get("supported") is False:          # LLMDyno 0.7: the installed llama.cpp cannot load this architecture
+            return {"ok": False, "error": f"the installed llama.cpp cannot load this model ({', '.join(support.get('missing') or support.get('checked') or [])})"
+                                          + (f": {support['note']}" if support.get("note") else "") + ". Update it: llmdyno update-llama-cpp"}
+        out.update(profile={"id": p["id"], "name": p["name"], "kind": "local", "ctx": p["ctx"], "max_tokens": p["max_tokens"], "model": loc.get("model"),
+                            "quant": loc.get("quant"), "model_path": loc.get("model_path"), "params": p.get("params") or {}},
+                   server={"args": server["args"], "port": server.get("port"), "host": server.get("host"), "llama_dir": server.get("llama_dir")},
+                   llama_cpp=support, upstream=proxy.get("upstream"), api_style=spec["api_style"], model_name=spec["model_name"])
     else:
-        try:
-            upstream, style, model_name, key = executor.endpoint(prof, model, prov, harness)
-        except ValueError as e:
-            return {"ok": False, "error": str(e)}
-        vendor = (prov or {}).get("vendor")
-        from llmdyno import llm
-        from llmdyno.providers import registry
-        if not key and vendor not in registry.KEYLESS:
-            return {"ok": False, "error": f"no API key is saved for {prov['name']}: add it under Models → Providers"}
-        extra = (req.get("provider_headers") or {}).get(prov["id"]) or {}
-        thinking = None
-        if style == "anthropic" and not takes_thinking_budget(upstream, model_name, key or "", extra):
-            # the harness is given no reasoning level, so it writes no thinking field; the model then thinks adaptively
-            # at its own default effort
-            prof = {**prof, "params": {**p, "reasoning_effort": None}}
-            thinking = "adaptive"
-        rc = executor.run_ctx(prof, style, model_name, proxy, req.get("session_id") or "tharavu")
-        ledgers = [{"name": f"provider_{prov['id']}", "budget": prov["budget_usd"]}] if prov and vendor != "custom" else []
-        out.update(profile={"id": prof["id"], "name": prof["name"], "kind": "cloud", "ctx": rc.ctx, "max_tokens": rc.max_tokens, "model": prof["remote_model"],
-                            "params": p, "vendor": vendor, "pricing": prof.get("pricing") or {}, "thinking": thinking,
-                            "provider": {"id": prov["id"], "name": prov["name"], "vendor": vendor, "budget_usd": prov["budget_usd"],
-                                         "spent_usd": llm.ledger_spent(prov["id"])}},
-                   upstream=upstream, api_style=style, model_name=model_name, key=key or "", prices=prof.get("pricing") or {}, ledgers=ledgers,
-                   ledger_dir=str(llm.ledger_dir()),
-                   # what the proxy adds to every request besides the key: the provider's own extra headers (a workspace id …)
-                   extra_headers={**({"HTTP-Referer": "https://github.com/speak2jerome/tharavu-labs", "X-Title": "Tharavu Labs"} if vendor == "openrouter" else {}),
-                                  **extra})
-    out["harness"] = {"id": harness.id, "name": harness.name, "version": harness.version, "image": harness.image(), "api_style": style,
-                      "multi_stage": harness.multi_stage, "tool_style": harness.tool_style, "files": harness.files(rc), "env": harness.env(rc),
-                      "home": catalog.HOME, "command_first": harness.command(rc, 1, 2), "command_continue": harness.command(rc, 2, 2)}
+        prov = spec.get("provider") or {}
+        vendor = prov.get("vendor")
+        extra = json.loads(penv.get("EXTRA_HEADERS") or "{}")          # the provider's own headers, kept by LLMDyno
+        extra.update((req.get("provider_headers") or {}).get(prov.get("id")) or {})
+        if vendor == "openrouter":
+            extra = {"HTTP-Referer": "https://github.com/speak2jerome/tharavu-labs", "X-Title": "Tharavu Labs", **extra}
+        out.update(profile={"id": p["id"], "name": p["name"], "kind": "cloud", "ctx": p["ctx"], "max_tokens": p["max_tokens"], "model": p.get("remote_model"),
+                            "params": p.get("params") or {}, "vendor": vendor, "pricing": p.get("pricing") or {},
+                            # Claude's newest models think adaptively; LLMDyno's proxy sends them that, with this effort
+                            "thinking": spec.get("thinking"), "effort": spec.get("effort"), "provider": prov},
+                   upstream=proxy.get("upstream"), api_style=spec["api_style"], model_name=spec["model_name"], key=proxy.get("key") or "",
+                   prices=p.get("pricing") or {}, ledgers=json.loads(penv.get("LEDGERS") or "[]"), ledger_dir=proxy.get("ledger_dir"),
+                   extra_headers=extra, thinking=spec.get("thinking"), effort=spec.get("effort"))
+    h = spec["harness"]
+    out["harness"] = {k: h.get(k) for k in ("id", "name", "version", "image", "api_style", "multi_stage", "tool_style", "files", "env", "home",
+                                             "command_first", "command_continue")}
     return out
 
 
 # ---------------------------------------------------------------------------------------------- what there is
+KEYLESS = ("custom", "litellm")      # vendors that work without a key (a server on this computer, a gateway)
+
+
 def _public_profile(p: dict, providers: dict, models: dict) -> dict:
     params = p.get("params") or {}
     out = {"id": p["id"], "name": p["name"], "kind": p["kind"], "params": params, "ctx": params.get("ctx"),
@@ -185,8 +131,6 @@ def _public_profile(p: dict, providers: dict, models: dict) -> dict:
     if p["kind"] == "cloud":
         prov = providers.get(p.get("provider_id")) or {}
         out.update(model=p.get("remote_model"), provider=prov.get("id"), provider_name=prov.get("name"), vendor=prov.get("vendor"))
-        if prov.get("api_style") == "anthropic" and thinks_adaptively_by_name(p.get("remote_model")):
-            out["thinking"] = "adaptive"             # the effort setting is not sent to it: it thinks at its own default
     else:
         m = models.get(p.get("model_id")) or {}
         out.update(model=m.get("name"), quant=m.get("quant"), size_bytes=m.get("size_bytes"), model_id=m.get("id"), model_status=m.get("status"),
@@ -195,92 +139,89 @@ def _public_profile(p: dict, providers: dict, models: dict) -> dict:
 
 
 def _public_provider(p: dict) -> dict:
-    return {k: p.get(k) for k in ("id", "name", "vendor", "base_url", "api_style", "budget_usd", "spent_usd", "has_key")} | {
-        "models": list(p.get("models_cache") or [])[:400], "last_test": p.get("last_test")}
+    return {k: p.get(k) for k in ("id", "name", "vendor", "base_url", "api_style", "budget_usd", "spent_usd", "has_key", "key_source")} | {
+        "headers": dict(p.get("headers") or {}), "models": list(p.get("models_cache") or [])[:400], "last_test": p.get("last_check")}
 
 
 def _public_model(m: dict) -> dict:
-    return {k: m.get(k) for k in ("id", "name", "repo", "quant", "status", "size_bytes", "progress", "downloaded_bytes", "error", "local_dir",
-                                  "params_b", "arch")}
+    meta = m.get("meta") or {}
+    out = {k: m.get(k) for k in ("id", "name", "repo", "quant", "status", "size_bytes", "progress", "error", "local_dir")}
+    done = m.get("progress")                         # a fraction, 0 to 1
+    out.update(downloaded_bytes=int(float(done) * m["size_bytes"]) if isinstance(done, (int, float)) and m.get("size_bytes") else None,
+               params_b=round(meta["n_params"] / 1e9, 1) if meta.get("n_params") else None, arch=meta.get("arch"))
+    return out
+
+
+def _dicts(rows) -> list[dict]:
+    return [r.to_dict() if hasattr(r, "to_dict") else dict(r) for r in rows]
 
 
 def overview(_req: dict) -> dict:
-    import llmdyno
-    from llmdyno.harnesses import catalog
-    _db()
-    providers = {p["id"]: p for p in _call("providers.list_providers")}
-    models = {m["id"]: m for m in _call("models.list_models")}
-    profs = [p for p in _call("profiles.list_profiles") if not str(p["id"]).startswith("prof_sample")]
-    return {"ok": True, "version": llmdyno.__version__,
+    llmdyno = _llmdyno()
+    providers = {p["id"]: p for p in _dicts(llmdyno.list_providers())}
+    models = {m["id"]: m for m in _dicts(llmdyno.list_models())}
+    profs = [p for p in _dicts(llmdyno.list_profiles()) if not str(p["id"]).startswith("prof_sample")]
+    return {"ok": True, "version": llmdyno.__version__, "api_version": llmdyno.API_VERSION,
             "profiles": [_public_profile(p, providers, models) for p in profs],
             "providers": [_public_provider(p) for p in providers.values()],
-            "vendors": [{k: v.get(k) for k in ("id", "name", "base_url", "api_style", "styles", "keys_url", "notes", "key_optional")}
-                        for v in _call("providers.list_vendors")],
+            "vendors": [{**{k: v.get(k) for k in ("id", "name", "base_url", "api_style", "styles", "keys_url", "notes")},
+                         "key_optional": v.get("id") in KEYLESS} for v in llmdyno.vendors()],
             "models": [_public_model(m) for m in models.values()],
-            "harnesses": [{"id": h.id, "name": h.name, "version": h.version, "apis": list(h.apis)} for h in catalog.BUILTIN]}
+            "harnesses": [{"id": h["id"], "name": h["name"], "version": h.get("version"), "apis": list(h.get("apis") or [])}
+                          for h in _dicts(llmdyno.list_harnesses()) if h.get("builtin")]}
 
 
 def models(_req: dict) -> dict:
-    _db()
-    return {"ok": True, "models": [_public_model(m) for m in _call("models.list_models")]}
+    llmdyno = _llmdyno()
+    return {"ok": True, "models": [_public_model(m) for m in _dicts(llmdyno.list_models())]}
 
 
 def specs(_req: dict) -> dict:
-    from llmdyno.system import specs as s
-    d = s.detect()
-    gb = 1024 ** 3
-    mem = d.get("memory") or {}
-    gpus = []
-    for g in d.get("gpus") or []:
-        vram = g.get("vram_total_bytes") or g.get("memory_total_bytes")
-        mib = g.get("vram_total_mib") or g.get("memory_total_mib") or g.get("vram_mib")
-        gpus.append({"name": g.get("name"), "vram_gb": round(vram / gb, 1) if vram else (round(mib / 1024, 1) if mib else None)})
-    cpu = d.get("cpu") or {}
-    ram = mem.get("total_bytes") or (mem.get("total_mib") or 0) * 1024 * 1024
-    return {"ok": True, "os": d.get("os") if isinstance(d.get("os"), str) else (d.get("os") or {}).get("name"), "cpu": cpu.get("name") or cpu.get("model"),
-            "threads": cpu.get("threads") or cpu.get("logical_cores"), "ram_gb": round(ram / gb, 1) if ram else None, "gpus": gpus}
+    m = _llmdyno().machine()
+    return {"ok": True, "os": (m.get("os") or {}).get("name"), "cpu": (m.get("cpu") or {}).get("name"), "threads": (m.get("cpu") or {}).get("threads"),
+            "ram_gb": m.get("ram_gb"), "gpus": [{"name": g.get("name"), "vram_gb": g.get("vram_gb"), "bandwidth_gbs": g.get("bandwidth_gbs")}
+                                                for g in m.get("gpus") or []],
+            "docker": m.get("docker") or {}, "notes": m.get("notes") or []}
 
 
 def paths(_req: dict) -> dict:
-    import llmdyno
-    from llmdyno import config
-    from llmdyno.harnesses import catalog
-    from llmdyno.inference import llamacpp
-    root = Path(llmdyno.__file__).resolve().parent
-    return {"ok": True, "proxy_dir": str(root / "proxy"), "data": str(config.DATA), "version": llmdyno.__version__,
-            "llama": llamacpp.installed(), "llama_port": int(config.get("llama_port")),
-            "harnesses": [{"id": h.id, "name": h.name, "version": h.version, "image": h.image()} for h in catalog.BUILTIN]}
+    llmdyno = _llmdyno()
+    p = llmdyno.paths()
+    out = {"ok": True, "version": p.get("llmdyno_version") or llmdyno.__version__, "api_version": p.get("api_version"),
+           "proxy_dir": p["proxy_dir"], "data": p["data_dir"], "llama": p.get("llama_cpp") or {}, "llama_port": p.get("llama_port"),
+           "harnesses": [{k: h.get(k) for k in ("id", "name", "version", "image")} for h in p.get("harnesses") or []]}
+    try:                                   # how far behind llama.cpp is (asked of GitHub at most every six hours, by LLMDyno)
+        s = llmdyno.llama_cpp_status()
+        out["llama_status"] = {k: s.get(k) for k in ("version", "latest", "behind", "outdated", "note")}
+    except Exception as e:  # noqa: BLE001 — offline, or no llama.cpp: the rest still holds
+        out["llama_status"] = {"note": str(e)[:200]}
+    return out
 
 
 def list_profiles(_req: dict) -> dict:
-    _db()
-    out = []
-    for r in _call("profiles.list_profiles"):
-        if str(r["id"]).startswith("prof_sample"):
-            continue
-        out.append({"id": r["id"], "name": r["name"], "kind": r["kind"], "ctx": (r["params"] or {}).get("ctx"), "smoke": r.get("smoke") or {}})
-    return {"ok": True, "profiles": out}
+    llmdyno = _llmdyno()
+    return {"ok": True, "profiles": [{"id": r["id"], "name": r["name"], "kind": r["kind"], "ctx": (r.get("params") or {}).get("ctx"), "smoke": r.get("smoke") or {}}
+                                     for r in _dicts(llmdyno.list_profiles()) if not str(r["id"]).startswith("prof_sample")]}
 
 
 # ---------------------------------------------------------------------------------------------- providers
 def provider_add(req: dict) -> dict:
-    import llmdyno
-    _db()
+    llmdyno = _llmdyno()
     p = llmdyno.add_provider(req["vendor"], api_key=req.get("api_key") or None, name=req.get("name") or None, base_url=req.get("base_url") or None,
-                             api_style=req.get("api_style") or None, budget_usd=float(req.get("budget_usd") or 5.0))
+                             api_style=req.get("api_style") or None, budget_usd=float(req.get("budget_usd") or 5.0),
+                             headers={str(k): str(v) for k, v in (req.get("headers") or {}).items()} or None)
     return {"ok": True, "provider": _public_provider(p.to_dict())}
 
 
 def _provider(pid: str):
-    import llmdyno
-    _db()
-    return llmdyno.provider(pid)
+    return _llmdyno().provider(pid)
 
 
 def provider_update(req: dict) -> dict:
     p = _provider(req["id"])
+    headers = {str(k): str(v) for k, v in req["headers"].items()} if isinstance(req.get("headers"), dict) else None
     p.update(name=req.get("name"), budget_usd=float(req["budget_usd"]) if req.get("budget_usd") is not None else None,
-             api_style=req.get("api_style") or None, base_url=req.get("base_url") or None)
+             api_style=req.get("api_style") or None, base_url=req.get("base_url") or None, headers=headers)
     return {"ok": True, "provider": _public_provider(p.refresh().to_dict())}
 
 
@@ -295,14 +236,13 @@ def provider_key(req: dict) -> dict:
 
 def provider_test(req: dict) -> dict:
     p = _provider(req["id"])
-    extra = {str(k): str(v) for k, v in (req.get("headers") or {}).items()}
-    if extra:                                        # LLMDyno's own test, with the provider's extra headers on the request
-        from llmdyno.providers import registry
-        plain = registry.auth_headers
-        registry.auth_headers = lambda style, key: {**plain(style, key), **extra}
+    if isinstance(req.get("headers"), dict):          # the provider's extra headers, kept by LLMDyno: its test sends them
+        want = {str(k): str(v) for k, v in req["headers"].items()}
+        if want != dict(p.to_dict().get("headers") or {}):
+            p.update(headers=want)
     r = p.test()
     return {"ok": True, "test": {"ok": bool(r.get("ok")), "error": r.get("error"), "latency_ms": r.get("latency_ms"), "models": list(r.get("models") or [])[:400]},
-            "provider": _public_provider(p.to_dict())}
+            "provider": _public_provider(p.refresh().to_dict())}
 
 
 def provider_reset(req: dict) -> dict:
@@ -311,61 +251,43 @@ def provider_reset(req: dict) -> dict:
     return {"ok": True, "provider": _public_provider(p.refresh().to_dict())}
 
 
-def provider_secret_take(req: dict) -> dict:
-    """The key LLMDyno holds for a provider, handed to the gateway and removed from LLMDyno's store. For systems where
-    LLMDyno writes keys to a file unencrypted (every one but Windows): the gateway keeps it in its vault instead."""
-    from llmdyno import secrets
-    from llmdyno.providers import registry
-    name = registry.secret_name(req["id"])
-    key = secrets.get(name) or ""
-    if key:
-        secrets.delete(name)
-    return {"ok": True, "key": key}
-
-
 def provider_delete(req: dict) -> dict:
     _provider(req["id"]).delete()
     return {"ok": True}
 
 
 def price(req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "match": llmdyno.lookup_price(req["vendor"], req["model"])}
+    return {"ok": True, "match": _llmdyno().lookup_price(req["vendor"], req["model"])}
 
 
 def local_servers(_req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "servers": llmdyno.local_servers()}
+    return {"ok": True, "servers": _llmdyno().local_servers()}
 
 
 # ---------------------------------------------------------------------------------------------- profiles
 def _one_profile(pid: str) -> dict:
-    providers = {p["id"]: p for p in _call("providers.list_providers")}
-    mods = {m["id"]: m for m in _call("models.list_models")}
-    return _public_profile(next(p for p in _call("profiles.list_profiles") if p["id"] == pid), providers, mods)
+    llmdyno = _llmdyno()
+    providers = {p["id"]: p for p in _dicts(llmdyno.list_providers())}
+    mods = {m["id"]: m for m in _dicts(llmdyno.list_models())}
+    return _public_profile(llmdyno.profile(pid).refresh().to_dict(), providers, mods)
 
 
 def profile_cloud(req: dict) -> dict:
     """A cloud model as a profile. `provider`: an existing provider's id (its vendor, endpoint and key are used);
     or `vendor` (+ `api_key`, `base_url`) to make the provider on the way."""
-    import llmdyno
-    _db()
+    llmdyno = _llmdyno()
     params = {k: v for k, v in (req.get("params") or {}).items() if v not in (None, "")}
     pricing = req.get("pricing") if req.get("pricing") is not None else "auto"
     if req.get("provider"):
-        prov = next((p for p in _call("providers.list_providers") if p["id"] == req["provider"]), None)
-        if prov is None:
+        try:
+            prov = llmdyno.provider(req["provider"])
+        except llmdyno.NotFoundError:
             return {"ok": False, "error": "that provider no longer exists"}
-        from llmdyno.sdk.profiles import _upsert_profile, profile_params
-        if pricing == "auto":
-            hit = _call("providers.pricing_lookup", vendor=prov["vendor"], model=req["model"]).get("match") if prov["vendor"] != "custom" else None
-            pricing = {k: hit.get(k) for k in ("input", "output", "cached") if hit.get(k) is not None} if hit else {}
-        vname = next((v["name"] for v in _call("providers.list_vendors") if v["id"] == prov["vendor"]), prov["name"]).split(" (")[0]
-        name = req.get("name") or f"{req['model']} · {prov['name'] if prov['vendor'] in ('custom', 'litellm') else vname}"
-        p = _upsert_profile({"kind": "cloud", "name": name, "provider_id": prov["id"], "remote_model": req["model"],
-                             "params": profile_params("cloud", params), "pricing": pricing or {}})
+        if pricing == "auto" and prov["vendor"] in KEYLESS:
+            pricing = {}                                  # a server of one's own: no catalogue price
+        vname = next((v["name"] for v in llmdyno.vendors() if v["id"] == prov["vendor"]), prov["name"]).split(" (")[0]
+        name = req.get("name") or f"{req['model']} · {prov['name'] if prov['vendor'] in KEYLESS else vname}"
+        p = prov.cloud_model(req["model"], name=name, pricing=pricing, **params)
     else:
         p = llmdyno.cloud_model(req["vendor"], req["model"], api_key=req.get("api_key") or None, name=req.get("name") or None,
                                 base_url=req.get("base_url") or None, api_style=req.get("api_style") or None,
@@ -375,8 +297,7 @@ def profile_cloud(req: dict) -> dict:
 
 def profile_local(req: dict) -> dict:
     """A local profile for a model that is on disk already: by model id, by repo and quant, or by a path."""
-    import llmdyno
-    _db()
+    llmdyno = _llmdyno()
     params = {k: v for k, v in (req.get("params") or {}).items() if v not in (None, "")}
     if req.get("model_id"):
         p = llmdyno.model(req["model_id"]).profile(req.get("name") or None, **params)
@@ -388,80 +309,78 @@ def profile_local(req: dict) -> dict:
 
 
 def profile_update(req: dict) -> dict:
-    import llmdyno
-    _db()
-    p = llmdyno.profile(req["id"])
+    p = _llmdyno().profile(req["id"])
     params = {k: v for k, v in (req.get("params") or {}).items() if v is not None}
     p.update(name=req.get("name") or None, notes=req.get("notes"), pricing=req.get("pricing"), remote_model=req.get("model") or None, **params)
     return {"ok": True, "profile": _one_profile(p.id)}
 
 
 def profile_delete(req: dict) -> dict:
-    import llmdyno
-    _db()
-    llmdyno.profile(req["id"]).delete()
+    _llmdyno().profile(req["id"]).delete()
     return {"ok": True}
 
 
 def profile_check(req: dict) -> dict:
-    import llmdyno
-    _db()
+    llmdyno = _llmdyno()
     if req.get("id"):
         return {"ok": True, "check": llmdyno.profile(req["id"]).check(exact=bool(req.get("exact")))}
-    from llmdyno.sdk.profiles import profile_params
-    return {"ok": True, "check": _call("profiles.check_profile", body={"model_id": req["model_id"], "params": profile_params("local", req.get("params") or {}),
-                                                                       "exact": False})}
+    # A model on disk with settings that are not a profile yet. Not in the public API (U-7): LLMDyno's own check, the
+    # same one its profile editor uses; failing that, the public table of memory per context for this model.
+    try:
+        from llmdyno.sdk._core import call
+        from llmdyno.sdk.profiles import profile_params
+        return {"ok": True, "check": call("profiles.check_profile", body={"model_id": req["model_id"], "params": profile_params("local", req.get("params") or {}),
+                                                                          "exact": False})}
+    except ImportError:
+        return {"ok": True, "check": _check_from_contexts(llmdyno, req["model_id"], int((req.get("params") or {}).get("ctx") or 0))}
+
+
+def _check_from_contexts(llmdyno, model_id: str, ctx: int) -> dict:
+    """A rough verdict from Model.contexts() (GPU memory per context size) and the card's memory."""
+    rows = llmdyno.model(model_id).contexts()
+    row = min(rows, key=lambda r: abs(int(r.get("ctx") or 0) - ctx)) if rows else {}
+    vram = ((llmdyno.machine().get("primary_gpu") or {}).get("vram_gb") or 0) * 1024
+    need = row.get("gpu_total") or 0
+    verdict = None if not need or not vram else "fits" if need <= vram - 1024 else "tight" if need <= vram else "spill"
+    return {"verdict": verdict, "gpu_total_mib": need, "ctx": row.get("ctx"), "approximate": True,
+            "warnings": ["an estimate from the memory table: save the profile for LLMDyno's full check"]}
 
 
 def profile_defaults(req: dict) -> dict:
-    _db()
-    return {"ok": True, "defaults": _call("profiles.profile_defaults", kind=req.get("kind") or "local", model_id=req.get("model_id"))}
+    return {"ok": True, "defaults": _llmdyno().profile_defaults(req.get("kind") or "local", model=req.get("model_id"))}
 
 
 # ---------------------------------------------------------------------------------------------- the model hub
 def hub_search(req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "results": llmdyno.search_models(req.get("q") or "", sort=req.get("sort") or "downloads", limit=int(req.get("limit") or 25))}
+    return {"ok": True, "results": _llmdyno().search_models(req.get("q") or "", sort=req.get("sort") or "downloads", limit=int(req.get("limit") or 25))}
 
 
 def hub_repo(req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "repo": llmdyno.repo_info(req["repo"])}
+    return {"ok": True, "repo": _llmdyno().repo_info(req["repo"])}
 
 
 def hub_estimate(req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "estimate": llmdyno.estimate(req["repo"], req["quant"], **(req.get("params") or {}))}
+    return {"ok": True, "estimate": _llmdyno().estimate(req["repo"], req["quant"], **(req.get("params") or {}))}
 
 
 def recommended(_req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "items": llmdyno.recommended_models()}
+    return {"ok": True, "items": _llmdyno().recommended_models()}
 
 
 def download(req: dict) -> dict:
-    import llmdyno
-    _db()
-    m = llmdyno.download_model(req["repo"], req["quant"], wait=True, quiet=True)
+    m = _llmdyno().download_model(req["repo"], req["quant"], wait=True, quiet=True)
     return {"ok": True, "model": _public_model(m.to_dict())}
 
 
 def model_delete(req: dict) -> dict:
-    import llmdyno
-    _db()
-    return {"ok": True, "removed": llmdyno.model(req["id"]).delete(files=bool(req.get("files")))}
+    return {"ok": True, "removed": _llmdyno().model(req["id"]).delete(files=bool(req.get("files")))}
 
 
 # ---------------------------------------------------------------------------------------------- benchmarks
 def bench(req: dict) -> dict:
     """Run a benchmark plan and stay until it ends (started by the gateway as a process of its own, like a download).
     Prints {"plan_id": …} as soon as the plan exists, so that its progress can be followed, then the leaderboard."""
-    import llmdyno
-    _db()
+    llmdyno = _llmdyno()
     p = llmdyno.bench(req["profiles"], benchmarks=req.get("benchmarks") or ["da_branch_analytics"], harnesses=req.get("harnesses") or ["pi"],
                       iterations=int(req.get("iterations") or 1), name=req.get("name"), acknowledge_risks=True, wait=False, quiet=True)
     print(json.dumps({"plan_id": p.id}), flush=True)
@@ -471,10 +390,8 @@ def bench(req: dict) -> dict:
 
 def plan_status(req: dict) -> dict:
     """A plan's progress: status, counts, and its runs (status, profile, harness, benchmark, score, time)."""
-    import llmdyno
-    _db()
-    p = llmdyno.plan(req["plan_id"])
-    d = p._get()
+    p = _llmdyno().plan(req["plan_id"]).refresh()
+    d = p.to_dict()
     runs = [{k: r.get(k) for k in ("id", "status", "stage", "profile_id", "harness_id", "benchmark_id", "iteration", "correctness",
                                    "tests_passed", "tests_total", "wall_s", "decode_tps", "spill_detected", "error")} for r in d.get("runs") or []]
     out = {"ok": True, "plan_id": p.id, "name": d.get("name"), "status": d.get("status"), "counts": d.get("counts"), "runs": runs}
@@ -487,23 +404,23 @@ def plan_status(req: dict) -> dict:
 
 
 def plan_cancel(req: dict) -> dict:
-    import llmdyno
-    _db()
-    llmdyno.plan(req["plan_id"]).cancel()
+    _llmdyno().plan(req["plan_id"]).cancel()
     return {"ok": True}
 
 
 def quick_fit(req: dict) -> dict:
     """What fits this machine, before any download or test: its specs, and for each candidate (LLMDyno's recommended
-    models, and models already on disk) the fit at the context asked for, from the model file's header."""
-    import llmdyno
-    _db()
+    models, and models already on disk) the fit at the context asked for, from the model file's header. LLMDyno 0.7's
+    projected speeds count a cost per layer and leave out draft heads; its check says whether the installed llama.cpp
+    can load the model."""
+    llmdyno = _llmdyno()
     ctx = int(req.get("ctx") or 65536)
-    out = {"ok": True, "specs": llmdyno.specs(), "candidates": []}
+    out = {"ok": True, "specs": llmdyno.specs(), "machine": llmdyno.machine(), "candidates": []}
     for r in llmdyno.recommended_models()[: int(req.get("limit") or 8)]:
         item = {k: r.get(k) for k in ("repo", "family", "kind", "why", "downloaded")}
         try:
             info = llmdyno.repo_info(r["repo"])           # the quantisations, with their sizes
+            # draft heads (MTP, EAGLE) are listed apart, under "drafts", since LLMDyno 0.7
             variants = [v for v in info.get("variants") or [] if v.get("quant") not in (None, "other") and not v.get("mmproj")]
             item["variants"] = len(variants)
             # the largest quantisation whose estimate fits wholly on the card (bigger is better quality); else the
@@ -514,65 +431,56 @@ def quick_fit(req: dict) -> dict:
                     continue
                 tried += 1
                 c = (llmdyno.estimate(r["repo"], v["quant"], ctx=ctx).get("check") or {})
+                support = c.get("llama_cpp") or {}
                 cand = {"quant": v["quant"], "size_bytes": v.get("size_bytes"), "verdict": c.get("verdict"),
-                        "decode_tps": c.get("decode_tps_estimate"), "headroom_mib": c.get("headroom_mib"), "warnings": c.get("warnings") or []}
+                        "decode_tps": c.get("decode_tps_estimate"), "headroom_mib": c.get("headroom_mib"), "warnings": c.get("warnings") or [],
+                        "llama_cpp_ok": support.get("supported") is not False}
+                if not cand["llama_cpp_ok"]:
+                    cand["warnings"] = [*cand["warnings"], "the installed llama.cpp cannot load this model yet: llmdyno update-llama-cpp"]
                 if c.get("verdict") == "fits":
                     best = cand
                     break
                 best = cand
-            item["best"] = _plausible_speed(best, r.get("kind"), out["specs"])
+            item["best"] = best
         except Exception as e:  # noqa: BLE001 — one model that cannot be estimated does not stop the rest
             item["error"] = str(e)[:200]
         out["candidates"].append(item)
     return out
 
 
-SPEED_CEILING = 200          # tokens a second no model in this list writes on one consumer card (R-023: up to 3,626 seen)
-
-
-def _plausible_speed(best: dict | None, kind: str | None, specs: dict) -> dict | None:
-    """LLMDyno's projected writing speed, kept only when the card could reach it: a dense model reads all its weights
-    for every token, so it cannot write faster than the memory bandwidth divided by its size; nothing here passes the
-    ceiling. A projection beyond either is dropped with a note (the full benchmark measures it)."""
-    if not best or not best.get("decode_tps"):
-        return best
-    bw = max((g.get("bandwidth_gbs") or 0) for g in (specs.get("gpus") or [{}]))
-    size_gb = (best.get("size_bytes") or 0) / 1e9
-    cap = SPEED_CEILING
-    if kind == "dense" and bw and size_gb:
-        cap = min(cap, 1.1 * bw / size_gb)
-    if best["decode_tps"] > cap:
-        best = {**best, "decode_tps": None, "speed_note": f"LLMDyno projected {round(best['decode_tps'])} tokens a second, more than this "
-                                                        f"card can do (at most about {round(cap)}); the full benchmark measures it"}
-    return best
-
-
-ACTIONS = {"bench": bench, "plan_status": plan_status, "plan_cancel": plan_cancel, "quick_fit": quick_fit, "describe": describe, "profiles": list_profiles, "paths": paths, "overview": overview, "models": models, "specs": specs,
+ACTIONS = {"bench": bench, "plan_status": plan_status, "plan_cancel": plan_cancel, "quick_fit": quick_fit, "describe": describe, "profiles": list_profiles,
+           "paths": paths, "overview": overview, "models": models, "specs": specs,
            "provider_add": provider_add, "provider_update": provider_update, "provider_key": provider_key, "provider_test": provider_test,
-           "provider_reset": provider_reset, "provider_delete": provider_delete, "provider_secret_take": provider_secret_take, "price": price, "local_servers": local_servers,
+           "provider_reset": provider_reset, "provider_delete": provider_delete, "price": price, "local_servers": local_servers,
            "profile_cloud": profile_cloud, "profile_local": profile_local, "profile_update": profile_update, "profile_delete": profile_delete,
            "profile_check": profile_check, "profile_defaults": profile_defaults, "hub_search": hub_search, "hub_repo": hub_repo,
            "hub_estimate": hub_estimate, "recommended": recommended, "download": download, "model_delete": model_delete}
 
-if __name__ == "__main__":
-    action = sys.argv[1] if len(sys.argv) > 1 else ""
+
+def main(argv: list[str]) -> int:
+    action = argv[1] if len(argv) > 1 else ""
     if action not in ACTIONS:
-        raise SystemExit(json.dumps({"ok": False, "error": f"actions: {', '.join(ACTIONS)}"}))
+        print(json.dumps({"ok": False, "error": f"actions: {', '.join(ACTIONS)}"}))
+        return 2
     raw = sys.stdin.read() if not sys.stdin.isatty() else ""
     try:
         request = json.loads(raw) if raw.strip() else {}
         handed = request.pop("_keys", None) if isinstance(request, dict) else None
         if handed:
-            # Keys the gateway keeps in its own vault (macOS, Linux): LLMDyno finds them where it looks for a key, for the
-            # length of this one process, and nothing is written.
-            from llmdyno import secrets as _secrets
-            _get, _has = _secrets.get, _secrets.has
-            _secrets.get = lambda name: handed.get(name) or _get(name)
-            _secrets.has = lambda name: name in handed or _has(name)
-        result = ACTIONS[action](request)
-    except SystemExit:
-        raise
+            # Keys the gateway keeps in its own vault (macOS, Linux), by provider id: LLMDyno uses them for this one
+            # process and writes nothing (llmdyno.session_keys).
+            with _llmdyno().session_keys({str(k): str(v) for k, v in handed.items() if v}):
+                result = ACTIONS[action](request)
+        else:
+            result = ACTIONS[action](request)
+    except TooOld as e:
+        result = {"ok": False, "error": str(e), "too_old": True}
     except Exception as e:                       # LLMDyno's own errors read well: pass them on as the answer
         plain = type(e).__name__.endswith("Error") and not isinstance(e, (KeyError, AttributeError, TypeError))
         result = {"ok": False, "error": str(e)[:600] if plain else f"{type(e).__name__}: {str(e)[:600]}"}
     print(json.dumps(result, default=str))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
