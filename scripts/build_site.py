@@ -4,6 +4,7 @@
 
 What it writes, all static, readable without JavaScript:
 
+  google….html, BingSiteAuth.xml   search engines' ownership files from site/, copied as they are
   index.html                 the home page (site/home.html), with its questions and answers as FAQPage data
   docs/<page>/index.html     each document of docs/, SECURITY.md and CHANGELOG.md as a web page
   docs/<page>.md             the same document as Markdown with absolute links, for AI assistants and agents
@@ -121,6 +122,14 @@ FAQ: list[tuple[str, str]] = [
      "It is alpha software. A loosely worded question can still get a confident wrong number, so the definitions that "
      "matter should be written down once in the semantic layer. All known gaps are listed in the documentation."),
 ]
+
+
+# Files Google Search Console and Bing Webmaster Tools ask for at the site's root to prove ownership; kept in site/
+VERIFY = re.compile(r"google[0-9a-f]{16}\.html|BingSiteAuth\.xml")
+
+
+def verification_files() -> list[Path]:
+    return sorted(f for f in SITE_SRC.iterdir() if VERIFY.fullmatch(f.name))
 
 
 def git_date(path: str) -> str:
@@ -471,6 +480,8 @@ class Site:
         shutil.copy2(ROOT / "docs" / "brand" / "favicon.ico", self.out / "favicon.ico")
         shutil.copytree(ROOT / "docs" / "screenshots", a / "screenshots", dirs_exist_ok=True)
         shutil.copy2(SITE_SRC / "style.css", self.out / "style.css")
+        for f in verification_files():                  # search engines' proof of ownership, served as they are
+            shutil.copy2(f, self.out / f.name)
 
     def build(self) -> None:
         if self.out.exists():
@@ -491,6 +502,8 @@ class Site:
         problems: list[str] = []
         for f in sorted(self.out.rglob("*.html")):
             rel = f.relative_to(self.out).as_posix()
+            if VERIFY.fullmatch(f.name):
+                continue
             t = f.read_text(encoding="utf-8")
             if len(re.findall(r"<h1[\s>]", t)) != 1:
                 problems.append(f"{rel}: {len(re.findall(r'<h1[\\s>]', t))} <h1> elements, not one")
