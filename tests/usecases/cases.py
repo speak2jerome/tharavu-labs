@@ -263,8 +263,9 @@ def judge_6(c: Ctx) -> None:
     if shots:
         c.image("the capture is a real picture", shots[-1])
     c.check("read the numbers back from the page", c.used(r"\bda pbi read"))
-    c.check("built the visuals asked for", sum(1 for x in c.commands() if re.search(r"\bda pbi visual", x)) >= 5,
-            f"{sum(1 for x in c.commands() if re.search(r'da pbi visual', x))} visual commands")
+    # Counted per `da pbi visual` call, not per shell command: several chained with && in one command are several visuals.
+    visuals = sum(len(re.findall(r"\bda pbi visual\b", x)) for x in c.commands())
+    c.check("built the visuals asked for", visuals >= 5, f"{visuals} visual commands")
     c.number("total fee income on the page / in the answer", total, rel=0.002, anywhere=True)
     c.number("target attainment % (100.7)", total / target * 100, rel=0, abs_tol=0.15, anywhere=True, scales=(1.0, 100.0))
     c.check("the last capture's layout check is clean", last_shot_clean(c), "da pbi shot reports layout issues")

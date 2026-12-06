@@ -169,3 +169,45 @@ own tools (`da`, Power BI, decks); those need the end-to-end use cases before a 
 
 **Not switched.** The runtime stays on Qwen3.8-27B until the user decides. Candidate: Qwen 4 IQ4_XS + Pi
 (`prof_0cd58bbe2c`).
+
+### 6.1 The product's own use cases on Qwen 4 IQ4_XS (2026-12-06, T-066) — did not pass; not switched (D-070)
+
+The user: "yes, run the use cases and switch if they pass". UC-1 … UC-23 (every case that runs on the local model;
+UC-24 … UC-27 test switching models and cloud limits) were run on Qwen 4 IQ4_XS + Pi through the Studio,
+`scripts/run_usecases.py … --model Qwen4-35B-A3B-UD-IQ4_XS`, records `docs/evidence/usecases/UC-n@qwen4-35b-a3b-ud-iq4-xs.json`
+(first runs of the six cases run twice: `docs/evidence/usecases/first-runs-2026-12-06-qwen4/`).
+
+| | Qwen 4 IQ4_XS | Qwen3.8-27B (T-055, T-050) |
+|---|---|---|
+| Checks, first run of every case | 251 of 266 | 266 of 266 in the final records (its own first runs also failed some, mostly for platform faults since fixed) |
+| Checks, after the six cases with failures were run again | 263 of 266 (UC-21 10/13, UC-8 16/17) | 266 of 266 |
+| Wall time, 23 cases | **43 min** | 129 min |
+| Tool calls | 370 | 669 |
+
+The first run's 15 failures, read one by one:
+
+- **Not the model (4):** UC-14's picture and the "image reading isn't loaded" notes in UC-8 — Qwen 4's vision projector
+  had not been downloaded (`scripts/get_vision_projector.py` fetched `mmproj-F16.gguf`, 0.9 GB; UC-14 then 12/12); UC-6
+  "0 visual commands" — a project of that name left by an earlier run was verified instead of built; on the run
+  again it built five visuals, chained with `&&` in two commands, which the check counted as two (the check now
+  counts the visuals; both models' UC-6 records judged again: 10/10).
+- **Rounded, right (1):** UC-8 gave cost-to-income as whole numbers (West "50×" for 50.358); the check's tolerance is 0.6 %.
+- **The model's (10), and on the run again:** UC-5 left out "in that period" (all-time Branch transactions, r 0.920
+  against 0.911) — 10/10 again; UC-10 used a 16-minute-old cached copy of a source that was down and did not say so —
+  10/10 again; UC-11 took "How are we doing?" as a question about the chat and did no work — 15/15 again; **UC-21
+  failed both times the same way**: fee income without the `posted` filter (7,025,868, then 6,829,344 with `status <>
+  'reversed'`, against 6,681,723), and the second time the answer called them "posted fee transactions".
+
+**What no check caught, from reading the answers** (the 27B's answers to the same questions are exact and keep to
+the data):
+
+- UC-6 (run again): "North (1.57M vs 1.52M target) and West carry it, while Central is far below target all half
+  (188k vs 233k)". North's target was 1,585,500 (it missed, 99.0 %), Central's 191,000 (98.5 %); neither 1.52M nor
+  233k appears in any result the analyst saw.
+- UC-8: South "was short in January and February — those two months account for the whole half-year shortfall; it
+  ran above target from March onward". South missed March too (170,379 against 184,000); January and February are
+  23.1k of its 29.5k shortfall.
+
+**Verdict.** Qwen 4 is three times as fast and its work is mostly sound, but it checks less (UC-21's statuses, which
+the 27B looked at first), and its commentary states figures and conclusions that are not in the data. For an analyst
+whose numbers people act on, that is the wrong trade; the 27B stays.

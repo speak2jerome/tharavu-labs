@@ -34,6 +34,28 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-066 · 2026-12-06 · The use cases on Qwen 4 IQ4_XS (R-021.5) — FAIL as a reason to switch: 263 of 266 at best, and wrong figures in answers no check caught
+
+`python scripts/run_usecases.py UC-1 … UC-23 --model Qwen4-35B-A3B-UD-IQ4_XS` with the Studio on Qwen 4 IQ4_XS + Pi
+(13.3 GB on the card), then the six cases with failures again after the vision projector was downloaded. Every
+failing check and every answer with figures read against the data; details and the comparison with the 27B in
+MODEL_SELECTION §6.1.
+
+| Case | First run | Again | Why |
+|---|---|---|---|
+| UC-1 … UC-4, UC-7, UC-9, UC-12, UC-13, UC-15 … UC-20, UC-22, UC-23 | all checks | – | – |
+| UC-5 | 9/10 | 10/10 | first: Branch transactions of all time, not of the half-year asked for |
+| UC-6 | 9/10 | 10/10 (judged again) | first: verified a project left by an earlier run; again: built five visuals in two chained commands, which the check counted as two (fixed). The answer of the run again gives North's and Central's targets wrong (1.52M, 233k) |
+| UC-8 | 16/17 | – | cost-to-income rounded to whole numbers (50× for 50.358); the answer says South was above target from March, which it was not |
+| UC-10 | 8/10 | 10/10 | first: lending figures from the cache of a source that was down, not said |
+| UC-11 | 13/17 | 15/15 | first: "How are we doing?" answered as a question about the chat, no work |
+| UC-14 | 9/12 | 12/12 | first: no vision projector for Qwen 4 (downloaded, 0.9 GB) |
+| UC-21 | 10/13 | 10/13 | both: fee income without the `posted` filter (7,025,868; 6,829,344; true 6,681,723) |
+| `tests/usecases/cases.py` UC-6 check | – | – | counts `da pbi visual` calls; the 27B's UC-6 record judged again, unchanged 10/10 |
+
+23 cases in 43 minutes and 370 tool calls (the 27B: 129 minutes, 669). After: the default model is the 27B again,
+the runtime stopped, the GPU back to 1.4 GB in use.
+
 ### T-065 · 2026-12-06 · Qwen 4 against Qwen3.8-27B: fit, 18 benchmark runs, every output read (R-021) — done
 
 | Check | Result |

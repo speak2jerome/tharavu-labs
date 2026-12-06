@@ -430,7 +430,7 @@ was building it with an access key:
 | R-020.2 | LLMDyno "viewable" on the Wi-Fi | `llmdyno serve --host 0.0.0.0`. LLMDyno has no mode without its token (it also guards the cloud keys and their spend), so the token rides in the link (`#token=`, which its dashboard stores) behind a QR code: opened once per device, never typed | this PC (terminal tab running the dashboard) | D-069 | T-064 |
 | R-020.3 | "Changed my wifi to private" | The network "Loading" (192.168.88.0/24) is Private; two inbound rules for TCP 8777 and 8790, Private profile, local subnet only (approved by the user at the administrator prompt) | this PC | – | T-064 |
 
-## R-021 · 2026-12-06 · Qwen 4: fit, benchmark, and which is better — done (the switch is the user's)
+## R-021 · 2026-12-06 · Qwen 4: fit, benchmark, and which is better — done; not switched (D-070)
 
 > qwen 4 has been released. Run fit test, run benchmarks and see which performs better
 
@@ -440,9 +440,14 @@ Then, while it ran:
 
 > Check why this frequent compaction happens and ensure chats from one test does not bleed into the other
 
+Asked whether to run the Studio's own end-to-end cases on Qwen 4 IQ4_XS and switch if they held up:
+
+> yes, run the use cases and switch if they pass
+
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-021.1 | "Run fit test" | `llmdyno estimate` for six quantisations at 64k with experts on the CPU | MODEL_SELECTION §6 | – | T-065 |
 | R-021.2 | "run benchmarks and see which performs better" | The selection's grid again (3 harnesses × 2 data benchmarks) for two Qwen 4 quantisations and the chosen model, on one llama.cpp build | plan_d63bc0fc39 (llama.cpp b13019 installed) | – | T-065 |
 | R-021.3 | "evaluate the quality of the output" | Every run's deliverables read and graded against the raw data on a written rubric | `docs/evidence/model_selection/2026-12-06_qwen4_output_quality.md` | – | T-065 |
+| R-021.5 | "yes, run the use cases and switch if they pass" | UC-1 … UC-23 on Qwen 4 IQ4_XS + Pi in the Studio, every failure and every analytical answer read; switch only if it holds up | MODEL_SELECTION §6.1; not switched | D-070 | T-066 |
 | R-021.4 | "why this frequent compaction happens … chats from one test does not bleed into the other" | Qwen Code moves its memory-catalog reminder to the end of every request; LLMDyno's view reads that as a rewrite. Each run has its own container, home and workspace | – | – | T-065 |

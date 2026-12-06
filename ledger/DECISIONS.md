@@ -122,6 +122,17 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-070 · Qwen3.8-27B stays the Studio's model; Qwen 4 IQ4_XS did not pass the use cases — accepted
+2026-12-06 · R-021.5, T-066
+
+The user asked to switch to Qwen 4 IQ4_XS "if they pass". They did not: UC-21 gave a wrong fee income twice (no
+`posted` filter), and the answers of UC-6 and UC-8 stated targets and monthly results that the data contradicts,
+which no check caught. Qwen 4 was three times as fast (43 against 129 minutes for 23 cases) and passed everything
+else when run again; speed does not make up for figures a reader would act on. The default model is the 27B again
+(`tharavu use "DA Qwen3.8-27B IQ3_XXS 64k" --harness pi`). Qwen 4's profiles, its vision projector and llama.cpp
+b13019 stay installed: it can be chosen for a chat, and looked at again when a later release or quantisation
+comes out. The UC-6 check now counts `da pbi visual` calls, not the shell commands that hold them.
+
 ## D-069 · The Studio can answer the home network with no login, off by default; LLMDyno keeps its token — accepted
 2026-12-06 · R-020, T-064
 

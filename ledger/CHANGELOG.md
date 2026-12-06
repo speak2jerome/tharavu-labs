@@ -2,6 +2,19 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-021.5: the use cases on Qwen 4; not switched
+
+### Project
+- `tests/usecases/cases.py`: UC-6 counts the `da pbi visual` calls, not the shell commands holding them.
+- `docs/evidence/usecases/UC-n@qwen4-35b-a3b-ud-iq4-xs.json` (23, new) and `first-runs-2026-12-06-qwen4/` (6).
+- `ledger/MODEL_SELECTION.md` §6.1, D-070, T-066.
+
+### Machine
+- Qwen 4's vision projector `mmproj-F16.gguf` (0.9 GB) downloaded next to the model.
+- The Studio ran on Qwen 4 IQ4_XS for the cases, then was set back to Qwen3.8-27B (`tharavu use`) and its runtime
+  stopped. A Power BI project left in the test workspace by an earlier run was moved to
+  `workspace/_aside_2026-12-06/uc6_fee_income`.
+
 ## 2026-12-06 — R-021: Qwen 4 benchmarked against the chosen model
 
 ### Machine
