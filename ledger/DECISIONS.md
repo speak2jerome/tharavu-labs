@@ -143,7 +143,8 @@ checks every page and link and fails the workflow on a problem; `tests/test_site
 **Limits, said plainly:** a project site lives at `speak2jerome.github.io/tharavu-labs/`; crawlers read `robots.txt`
 only at the host's root, which belongs to a `speak2jerome.github.io` repository, so ours is informative and the
 sitemap is found through the pages' links or by submitting it in Google Search Console / Bing Webmaster Tools (the
-user's accounts). Nothing tracks visitors.
+user's accounts; done on 2026-12-07, R-026: verified by a file for Google and a meta tag for Bing, both kept in the
+repository, since removing either ends the verification). Nothing tracks visitors.
 
 **npm (R-025.1):** published through Claude in Chrome: `npm login --auth-type=web` and `npm publish --auth-type=web`
 in the Terminal panel, their pages opened in the user's Chrome, the user approving each with the security key. The

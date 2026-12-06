@@ -34,6 +34,18 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-071 · 2026-12-07 · The website in Google Search Console and Bing Webmaster Tools (R-026) — PASS
+
+| Check | Result |
+|---|---|
+| Search Console: URL-prefix property `https://speak2jerome.github.io/tharavu-labs/`; the HTML-file method (`google45c223acb433ee4b.html` written into `site/`, copied by the build, live) | pass: "Ownership verified" |
+| Search Console: sitemap `sitemap.xml` submitted | submitted; status "Couldn't fetch" just after submitting (the file answers 200 `application/xml`); to look at again in a day |
+| Search Console: URL inspection of the home page, Request indexing | "Crawled - currently not indexed" before; "Indexing requested" |
+| Bing: site added by hand; the meta-tag method (`msvalidate.01` in the home page's head, live) | pass: the site's tools open |
+| Bing: sitemap submitted | "successfully submitted for processing" |
+| `tests/test_site.py` and the build after each change | pass (the first edit for Bing's tag broke a string: a here-doc halved `\n`; fixed with the editor) |
+| Pages workflow on `d5e2223` and `047f192` | pass |
+
 ### T-070 · 2026-12-07 · npm 0.6.1; the website (R-025) — PASS
 
 | Check | Result |

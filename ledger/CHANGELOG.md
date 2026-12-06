@@ -2,6 +2,18 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-026: the website in Google Search Console and Bing Webmaster Tools
+
+### Project
+- `site/google45c223acb433ee4b.html`: Search Console's ownership file. `scripts/build_site.py`: copies such files to
+  the site's root and leaves them out of the page checks; Bing's `msvalidate.01` tag on the home page. Commits
+  `d5e2223`, `047f192`.
+
+### Published
+- Google Search Console: the property `https://speak2jerome.github.io/tharavu-labs/`, verified; the sitemap
+  submitted; indexing of the home page requested. Bing Webmaster Tools: the site added and verified; the sitemap
+  submitted. Both in the user's accounts.
+
 ## 2026-12-07 — R-025: npm 0.6.1; the website
 
 ### Project

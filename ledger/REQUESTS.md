@@ -519,3 +519,14 @@ npm package settings page.)
 | R-025.1 | "Use claude in chrome for npm" | `npm login` and `npm publish` with web sign-in; their pages opened in the user's Chrome; the user approves with the security key | npm `tharavu-labs` 0.6.1 | D-079, D-080 | T-070 |
 | R-025.2 | "create github pages" | A website from the repository's own documentation, published by a workflow on every change | `site/`, `scripts/build_site.py`, `.github/workflows/pages.yml`; https://speak2jerome.github.io/tharavu-labs/ | D-080 | T-070 |
 | R-025.3 | "all the SEO and AIO stuff" | Search engines: titles, descriptions, canonical addresses, social cards, schema.org data, sitemap, robots. AI assistants (AIO): llms.txt, llms-full.txt, every page as Markdown, questions answered in plain facts. GitHub: homepage and topics | the same; the repository's settings | D-080 | T-070 |
+
+## R-026 · 2026-12-07 · The website in Google Search Console and Bing Webmaster Tools — done
+
+> Yes, open them
+
+(The yes answered "Shall I open Google Search Console and Bing Webmaster Tools in Chrome so you can sign in and I
+can submit the sitemap?" The user was already signed in to both in Chrome.)
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-026.1 | "open them" | Open both in the user's Chrome; add the site, prove ownership, submit the sitemap | Search Console (URL-prefix property), Bing Webmaster Tools; `site/google45c223acb433ee4b.html`, the `msvalidate.01` tag | D-080 | T-071 |
