@@ -190,6 +190,8 @@ def main() -> int:
                          "something else does not end at a spending limit; the limits are put back afterwards. Not for UC-27")
     ap.add_argument("--model", help="run the cases' chats on this model (its name in the Studio) instead of the default; "
                                     "the record is kept as UC-n@<model>.json. UC-26 and UC-27 take it as the cloud model they test")
+    ap.add_argument("--harness", help="run the cases' chats on this harness (pi, opencode, qwen-code) instead of the default; the "
+                                      "record is kept as UC-n[@<model>]+<harness>.json")
     a = ap.parse_args()
     model, tag = None, ""
     if a.model:
@@ -200,6 +202,12 @@ def main() -> int:
                 model = next((m for m in h.get("/api/models/choices").json() if a.model.lower() in (m["name"].lower(), str(m.get("model") or "").lower())), None)
             if model is None:
                 ap.error(f"the Studio has no model called '{a.model}' (tharavu model)")
+    if a.harness:
+        tag += "+" + a.harness
+        if not a.rejudge:
+            with httpx.Client(base_url=f"http://127.0.0.1:{a.port}", timeout=60) as h:
+                if a.harness not in [x["id"] for x in h.get("/api/harnesses/choices").json()]:
+                    ap.error(f"the Studio offers no harness '{a.harness}'")
     ids = list(CASES) if a.cases == ["all"] else [c.upper() for c in a.cases]
     unknown = [i for i in ids if i not in CASES]
     if unknown:
@@ -260,11 +268,13 @@ def _run(a, ids, truth, say, totals, model, tag) -> int:
                     init = (case.chat(extra, i) if callable(case.chat) else case.chat) if sid is None else None
                     if sid is None and model and not case.picks_models:          # --model: every new chat of the case runs on it
                         init = {**(init or {}), "model": model["id"]}
+                    if sid is None and a.harness:                                # --harness: likewise
+                        init = {**(init or {}), "harness": a.harness}
                     files = case.attach.get(i)
                     files = files(extra) if callable(files) else files
                     rec = run_turn(prompt, session=sid, title=f"{case.id} · {case.title}", timeout=case.timeout,
                                    port=a.port, say=say, memory=case.memory, init=init, files=files)
-                    sid = rec["session"]
+                    sid = extra["session"] = rec["session"]        # hooks of later turns may change the chat (UC-28)
                     if sid not in sids:
                         sids.append(sid)
                     recs.append(rec)
@@ -298,7 +308,7 @@ def _run(a, ids, truth, say, totals, model, tag) -> int:
                     except Exception as e:
                         print(f"{cid}: tidying up failed: {type(e).__name__}: {e}", file=sys.stderr)
             extra["gpu"] = gpu.result()
-            saved = {"id": cid, "title": case.title, "model": a.model, "session": sid, "sessions": sids, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            saved = {"id": cid, "title": case.title, "model": a.model, "harness": a.harness, "session": sid, "sessions": sids, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
                      "wall_s": round(time.time() - t0, 1), "turns": recs, "events": events, "extra": extra}
         results = judge(case, recs, events, truth, extra)
         if extra.get("hook_error"):

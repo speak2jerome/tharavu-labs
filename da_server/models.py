@@ -221,6 +221,20 @@ def choices() -> list[dict]:
     return sorted(out, key=lambda x: (not x["default"], not x["local"], x["name"].lower()))
 
 
+def harness_choices() -> list[dict]:
+    """The agent harnesses a chat can be given, for the drop-down: [{id, name, version, default, hint}], the default
+    first. Only those in config.CHAT_HARNESSES that LLMDyno has."""
+    try:
+        o = overview()
+    except LLMDynoError:
+        return []
+    default = config.settings().get("harness") or "pi"
+    order = list(config.CHAT_HARNESSES)
+    out = [{"id": h["id"], "name": h["name"], "version": h.get("version"), "default": h["id"] == default,
+            "hint": config.CHAT_HARNESSES[h["id"]]} for h in o.get("harnesses") or [] if h["id"] in config.CHAT_HARNESSES]
+    return sorted(out, key=lambda x: (not x["default"], order.index(x["id"])))
+
+
 # ---------------------------------------------------------------------------------------------- providers
 def _clean_url(url: str | None) -> str | None:
     """An address as the proxy container can use it: a server on this computer is reached through Docker's host name."""

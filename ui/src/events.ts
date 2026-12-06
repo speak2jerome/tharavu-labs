@@ -9,14 +9,14 @@ export type TurnStats = { requests: number; tool_calls: number; output_tokens: n
 /** A file that went with a message. */
 export type Attached = { path: string; name: string; kind: string; mode: string; detail?: string };
 /** The model that answered a turn. */
-export type TurnModel = { name: string; kind: "local" | "cloud"; provider: string | null };
+export type TurnModel = { name: string; kind: "local" | "cloud"; provider: string | null; harness?: string };
 export type BlockKind = "thinking" | "text" | "tool_call";
 export type ArtifactKind = "image" | "table" | "deck" | "pdf" | "report" | "notebook" | "file";
 
 type Base = { seq: number; t: number };
 export type StreamEvent =
   | (Base & { type: "turn_start"; turn: number; text: string; attachments?: Attached[] })
-  | (Base & { type: "model"; turn: number; name: string; kind: "local" | "cloud"; provider: string | null })
+  | (Base & { type: "model"; turn: number; name: string; kind: "local" | "cloud"; provider: string | null; harness?: string })
   | (Base & { type: "message_start"; turn: number; msg: string; conv: string; aux: boolean; main?: boolean })
   | (Base & { type: "block_start"; msg: string; index: string; kind: BlockKind; name?: string; id?: string })
   | (Base & { type: "block_meta"; msg: string; index: string; name: string })
@@ -130,7 +130,7 @@ export function reduce(s: Transcript, e: StreamEvent): Transcript {
       return { ...s, turns: [...s.turns, { number: e.turn, text: e.text, startedAt: e.t, items: [], artifacts: [], attachments: e.attachments }] };
 
     case "model":
-      return patchTurn(s, e.turn, (t) => ({ ...t, model: { name: e.name, kind: e.kind, provider: e.provider } }));
+      return patchTurn(s, e.turn, (t) => ({ ...t, model: { name: e.name, kind: e.kind, provider: e.provider, harness: e.harness } }));
 
     case "message_start": {
       const msg: Message = { type: "message", id: e.msg, conv: e.conv, aux: e.aux, main: e.main ?? !e.aux, blocks: [],

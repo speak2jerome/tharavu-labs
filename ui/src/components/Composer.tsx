@@ -1,6 +1,6 @@
 import { ArrowUp, BookMarked, BookOpen, Check, ChevronDown, Cloud, Cpu, FileSpreadsheet, FileText, Globe, Image as ImageIcon, ListPlus, Paperclip, Play, Ruler, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Attachment, type KbCollection, type MemoryMode, type ModelChoice, type SemSpace, type Session, type SessionPatch, type Status } from "../api";
+import { api, type Attachment, type HarnessChoice, type KbCollection, type MemoryMode, type ModelChoice, type SemSpace, type Session, type SessionPatch, type Status } from "../api";
 import { Button, cn, Spinner, Toggle } from "../ui";
 import { Check as Tick } from "./dialog";
 import { modelLabel } from "./NewChat";
@@ -96,13 +96,18 @@ export function AttachIcon({ mode, className }: { mode: string; className?: stri
 function ContextMenu({ session, onPatch, compact }: { session: Session | null; onPatch: (p: SessionPatch) => void; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [models, setModels] = useState<ModelChoice[]>([]);
+  const [harnesses, setHarnesses] = useState<HarnessChoice[]>([]);
   const [kb, setKb] = useState<KbCollection[]>([]);
   const [counts, setCounts] = useState({ user: 0, model: 0 });
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { api.modelChoices().then(setModels, () => undefined); }, [session?.id, session?.model]);
+  useEffect(() => {
+    api.modelChoices().then(setModels, () => undefined);
+    api.harnessChoices().then(setHarnesses, () => undefined);
+  }, [session?.id, session?.model, session?.harness]);
   useEffect(() => {
     if (!open) return;
     api.modelChoices().then(setModels, () => undefined);
+    api.harnessChoices().then(setHarnesses, () => undefined);
     api.kb().then((k) => setKb(k.collections), () => undefined);
     api.semantic().then((s) => setCounts({ user: s.definitions.filter((d) => d.space === "user" && d.status === "active").length, model: s.definitions.filter((d) => d.space === "model" && d.status === "active").length }), () => undefined);
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -112,7 +117,9 @@ function ContextMenu({ session, onPatch, compact }: { session: Session | null; o
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
   const model = models.find((m) => m.id === session?.model) ?? models.find((m) => m.default) ?? null;
-  const cloud = !!model && model.kind === "cloud" && !model.local;
+  const harness = harnesses.find((h) => h.id === session?.harness) ?? harnesses.find((h) => h.default) ?? null;
+  const defaultHarness = harnesses.find((h) => h.default);
+  const cloud =!!model && model.kind === "cloud" && !model.local;
   const picked = session?.kb == null ? new Set(kb.filter((c) => c.default_on).map((c) => c.id)) : new Set(session.kb);
   const spaces = new Set<SemSpace>(session?.semantic ? session.semantic.spaces : ["user", "model"]);
   const toggleSpace = (s: SemSpace, on: boolean) => { const next = new Set(spaces); if (on) next.add(s); else next.delete(s); onPatch({ semantic: { spaces: [...next], domains: session?.semantic?.domains ?? null } }); };
@@ -122,9 +129,10 @@ function ContextMenu({ session, onPatch, compact }: { session: Session | null; o
     <div ref={box} className="relative min-w-0">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="dialog" disabled={!session}
         className="flex max-w-full items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11.5px] text-muted hover:bg-sunken hover:text-fg disabled:opacity-50"
-        title="The model this chat runs on, and what it may use">
+        title={`The model and harness this chat runs on, and what it may use${harness ? ` (harness: ${harness.name})` : ""}`}>
         {cloud ? <Cloud className="size-3 shrink-0 text-info" /> : <Cpu className="size-3 shrink-0" />}
-        <span className="truncate">{model ? (compact ? model.name.split(" ·")[0] : model.name) : "Model"}</span><ChevronDown className="size-3 shrink-0" />
+        <span className="truncate">{model ? (compact ? model.name.split(" ·")[0] : model.name) : "Model"}</span>
+        {harness && !compact && <span className="shrink-0 text-faint">· {harness.name}</span>}<ChevronDown className="size-3 shrink-0" />
       </button>
       {open && session && (
         <div role="dialog" aria-label="Model and sources of knowledge for this chat" className="absolute bottom-full left-0 z-30 mb-1.5 max-h-[70vh] w-[360px] max-w-[calc(100vw-1.5rem)] overflow-auto rounded-lg border border-line-strong bg-raised p-3 text-left shadow-xl">
@@ -138,6 +146,19 @@ function ContextMenu({ session, onPatch, compact }: { session: Session | null; o
             {cloud ? "A cloud model: this chat and the data the analyst reads are sent to that provider." : "On this computer: nothing leaves it."} Applies from the next message.
             {(session.cost_usd ?? 0) > 0 && ` This chat has cost $${(session.cost_usd ?? 0).toFixed(session.cost_usd! < 1 ? 4 : 2)} so far.`}
           </p>
+          {harnesses.length > 0 && (
+            <>
+              <label htmlFor="chat-harness" className="mt-2.5 block text-[12px] font-semibold text-fg">Harness</label>
+              <select id="chat-harness" value={session.harness ?? ""} onChange={(e) => onPatch({ harness: e.target.value || null })}
+                className="mt-1 h-8 w-full rounded-md border border-line-strong bg-surface px-2 text-[12.5px] text-fg outline-none focus:border-accent">
+                <option value="">The default harness{defaultHarness ? ` (${defaultHarness.name})` : ""}</option>
+                {harnesses.map((h) => <option key={h.id} value={h.id}>{h.name}{h.version ? ` ${h.version}` : ""}</option>)}
+              </select>
+              <p className="mt-1 text-[11.5px] leading-snug text-faint">
+                {harness ? `${harness.hint} ` : ""}The program that runs the analyst's steps. Applies from the next message{session.turns > 0 ? "; a harness new to this chat is handed what was asked and answered so far" : ""}.
+              </p>
+            </>
+          )}
           <div className="mt-2.5 flex items-center gap-1.5 text-[12px] font-semibold text-fg"><BookOpen className="size-3.5 text-accent" />Knowledge base</div>
           {kb.length === 0 ? <p className="text-[11.5px] text-faint">No collections yet: add documents under Knowledge.</p>
             : kb.map((c) => <Tick key={c.id} checked={picked.has(c.id)} onChange={(v) => toggleKb(c.id, v)} hint={`${c.documents} document${c.documents === 1 ? "" : "s"}`}>{c.name}</Tick>)}

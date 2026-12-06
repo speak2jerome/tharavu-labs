@@ -31,7 +31,9 @@ POLL_S = 4.0                       # how often the sandbox's process list is rea
 REFUSAL = re.compile(r"not available to the analyst|may not use|is not permitted|not available through|"
                      r"needs the user's approval|was not approved|read-only for the agent|are not available to the analyst",
                      re.I)
-FAILED = re.compile(r"^error:|\nerror:|Command exited with code [1-9]|Traceback \(most recent call last\)", re.I)
+# "Error: (none)" is Qwen Code's line for a command that succeeded (its results also say "Exit Code: 0"), T-067.
+FAILED = re.compile(r"(?:^|\n)error:(?!\s*\(none\))|Command exited with code [1-9]|\nExit Code: [1-9]|"
+                    r"Traceback \(most recent call last\)", re.I)
 
 
 def family(command: str) -> str:

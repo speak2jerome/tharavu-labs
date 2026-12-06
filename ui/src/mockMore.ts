@@ -92,7 +92,7 @@ function attachment(f: File): Attachment {
 type More = Pick<Backend, "setWorkspace" | "workspace" | "workspaces" | "createWorkspace" | "updateWorkspace" | "deleteWorkspace" | "attach" | "attachments" | "removeAttachment"
   | "kb" | "saveKbCollection" | "deleteKbCollection" | "kbDocuments" | "kbAdd" | "kbAddNote" | "kbRemove" | "kbText" | "kbSearch" | "kbReindex"
   | "semantic" | "semanticGet" | "semanticSave" | "semanticDelete" | "semanticRevert" | "semanticPromote" | "semanticQuery" | "semanticImportPbi" | "semanticExport" | "semanticImport"
-  | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "machine" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
+  | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
   | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile">;
 
 export const mockMore: More = {
@@ -203,6 +203,13 @@ export const mockMore: More = {
   },
   async modelChoices() {
     return profiles.map((p) => ({ id: p.id, name: p.name, kind: p.kind, local: p.on_this_computer, ctx: p.ctx, model: p.model, provider: p.provider_name ?? null, default: p.active, price: p.pricing }));
+  },
+  async harnessChoices() {
+    return [
+      { id: "pi", name: "Pi", version: "1.4.0", default: true, hint: "Fast and to the point. The harness the Studio is tuned and tested on." },
+      { id: "opencode", name: "OpenCode", version: "1.19.4", default: false, hint: "Steady; a little slower than Pi." },
+      { id: "qwen-code", name: "Qwen Code", version: "0.26.1", default: false, hint: "The most thorough write-ups in the benchmarks, and the slowest." },
+    ];
   },
   async machine() { return { cpu: "AMD Ryzen 9 9900X3D 12-Core Processor", threads: 24, ram_gb: 61.6, gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_gb: 15.9 }] }; },
   async saveProvider(body, pid) {

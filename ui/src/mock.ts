@@ -303,7 +303,8 @@ function begin(s: Sess, text: string, attachments: string[] = []): number {
   s.meta = { ...s.meta, status: "running", turns: turn, updated_at: now() };
   s.running = true; s.startedAt = now(); s.calls = 0; busy = s.meta.id;
   emit(s, { type: "turn_start", turn, text, attachments: attachments.map((p) => ({ path: p, name: p.split("/").pop() ?? p, kind: "document", mode: /\.(csv|xlsx)$/.test(p) ? "table" : "indexed" })) });
-  emit(s, { type: "model", turn, name: s.meta.model === "prof_opus" ? "Claude Opus 5.5" : "Qwen3.8-27B · 64k", kind: s.meta.model === "prof_opus" ? "cloud" : "local", provider: s.meta.model === "prof_opus" ? "Anthropic" : null });
+  emit(s, { type: "model", turn, name: s.meta.model === "prof_opus" ? "Claude Opus 5.5" : "Qwen3.8-27B · 64k", kind: s.meta.model === "prof_opus" ? "cloud" : "local", provider: s.meta.model === "prof_opus" ? "Anthropic" : null,
+    harness: s.meta.harness === "opencode" ? "OpenCode" : s.meta.harness === "qwen-code" ? "Qwen Code" : "Pi" });
   void play(s, turn, text);
   return turn;
 }
@@ -313,7 +314,7 @@ function make(init?: NewChat): Sess {
   const s: Sess = { meta: { id, title: init?.title ?? "New conversation", created_at: now(), updated_at: now(), status: "idle", turns: 0, last_text: "",
     memory: init?.memory ?? null, save_memory: init?.save_memory !== false, continue_from: init?.continue_from || null, origin: null,
     workspace: init?.new_workspace ? init.new_workspace.trim().toLowerCase().replace(/\W+/g, "-") : init?.workspace ?? "main", kb: init?.kb ?? null,
-    semantic: init?.semantic ?? null, model: init?.model ?? null, cost_usd: 0 },
+    semantic: init?.semantic ?? null, model: init?.model ?? null, harness: init?.harness ?? null, cost_usd: 0 },
     events: [], subs: new Set(), running: false, stop: false, startedAt: 0, calls: 0, toolAt: null, command: "" };
   sessions.set(id, s);
   return s;

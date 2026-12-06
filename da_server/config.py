@@ -90,6 +90,15 @@ LLMDYNO_DATA = _llmdyno_data()
 # documents/ long documents in the making · pbi/ Power BI projects · notes/ scratch
 WORKSPACE_DIRS = ("data", "uploads", "cache", "outputs", "documents", "pbi", "notes")
 
+# The agent harnesses a chat can run on (each chat may have its own; the default is the setting "harness"), in the
+# order they are offered, with what the user should know when choosing. Only harnesses that have run the Studio's
+# own turns end to end are here (T-067); LLMDyno has others.
+CHAT_HARNESSES = {
+    "pi": "Fast and to the point. The harness the Studio is tuned and tested on.",
+    "opencode": "Steady; a little slower than Pi.",
+    "qwen-code": "The most thorough write-ups in the benchmarks, and the slowest.",
+}
+
 DEFAULT_SETTINGS = {
     "powerbi_modeling_eula_accepted": False,
     "default_cache_ttl_hours": 24,

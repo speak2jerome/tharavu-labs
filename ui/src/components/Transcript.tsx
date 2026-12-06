@@ -264,6 +264,7 @@ const TurnView = memo(function TurnView({ turn, live, onOpenFile, onZoom }: {
             <span aria-hidden>·</span>
             <span title={`${turn.end.stats.requests} model calls`}>{fmtTokens(turn.end.stats.output_tokens)} tokens written</span>
             {turn.model && <><span aria-hidden>·</span><span title={turn.model.kind === "cloud" ? `A cloud model at ${turn.model.provider ?? "its provider"}` : "A model on this computer"}>{turn.model.name}</span></>}
+            {turn.model?.harness && <><span aria-hidden>·</span><span title="The agent harness that ran this turn">{turn.model.harness}</span></>}
             {(turn.end.stats.cost_usd ?? 0) > 0 && <><span aria-hidden>·</span><span title="What this answer cost at the model's prices">{fmtUsd(turn.end.stats.cost_usd)}</span></>}
             {turn.size && <><span aria-hidden>·</span><span title="How the request was sized before work began">treated as {turn.size === "quick" ? "a" : turn.size === "analysis" ? "an" : "a"} {SIZE_LABEL[turn.size]}</span></>}
             {answer.trim() && <CopyButton text={answer} className="touch-show ml-auto opacity-0 focus:opacity-100 group-hover:opacity-100" />}

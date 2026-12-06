@@ -93,13 +93,15 @@ And what it works with, chosen when it starts and changeable later (from the nex
 | `kb` | knowledge-base collections it may search: a list of ids, `[]` for none, `null` for those ticked by default |
 | `semantic` | `{"spaces": ["user", "model"], "domains": ["finance"] | null}`: whose definitions it sees; `null` for all |
 | `model` | the model it runs on (a profile's id), `null` for the default model |
+| `harness` | the agent harness it runs on (`"pi"`, `"opencode"`, `"qwen-code"`), `null` for the default harness (since 0.6) |
 | `cost_usd` | what it has cost on cloud models so far |
 
-### `POST /api/sessions` — body `{"title"?, "memory"?, "save_memory"?, "continue_from"?, "workspace"?, "new_workspace"?, "workspace_description"?, "copy_data_from"?, "kb"?, "semantic"?, "model"?}` → the session object.
+### `POST /api/sessions` — body `{"title"?, "memory"?, "save_memory"?, "continue_from"?, "workspace"?, "new_workspace"?, "workspace_description"?, "copy_data_from"?, "kb"?, "semantic"?, "model"?, "harness"?}` → the session object.
 `new_workspace` is the name of a workspace to create for this chat (with `copy_data_from`: starting with a copy
 of that workspace's `data/` files); otherwise `workspace` names an existing one. `model` is a profile's id or
-name. `400` for an unknown model or an invalid workspace name, `404` for an unknown workspace.
-### `PATCH /api/sessions/{id}` — any of `title`, `memory`, `save_memory`, `continue_from`, `workspace`, `kb`, `semantic`, `model` → the session object. Changes apply from the next message; `"continue_from": ""` clears it; `"model": null` puts the chat back on the default model. Moving a chat to another workspace (`409` while its turn runs) leaves the files it made where they are.
+name; `harness` one of `GET /api/harnesses/choices`. `400` for an unknown model or harness or an invalid workspace
+name, `404` for an unknown workspace.
+### `PATCH /api/sessions/{id}` — any of `title`, `memory`, `save_memory`, `continue_from`, `workspace`, `kb`, `semantic`, `model`, `harness` → the session object. Changes apply from the next message; `"continue_from": ""` clears it; `"model": null` puts the chat back on the default model, `"harness": null` on the default harness. Each harness keeps its own history of a chat: one that joins a chat part-way gets the questions and answers of the turns it did not run with its first message (not the commands and their output), and a `notice` says so. Moving a chat to another workspace (`409` while its turn runs) leaves the files it made where they are.
 ### `DELETE /api/sessions/{id}` → `{"ok": true}` — also removes what was remembered of it.
 ### `GET /api/sessions/{id}` → `{"session": {…}, "events": [ …every event so far, in order… ], "plan": {…} | null}`
 ### `GET /api/sessions/{id}/plan` → `{"goal": "…", "steps": [{"text": "…", "status": "pending" | "in_progress" | "completed" | "dropped", "note"?}]}`
@@ -181,7 +183,8 @@ Example (abridged)
 
 **Since 0.4.** `turn_start` may carry `attachments`: `[{"path", "name", "kind", "mode", "detail"}]`, the files that
 went with the message. A `model` event follows it: `{"type": "model", "turn", "name", "kind": "local" | "cloud",
-"provider": "Anthropic" | null}`, the model that answers this turn. `message_end` carries `cost_usd` when the
+"provider": "Anthropic" | null, "harness": "Pi"}`, the model that answers this turn and the harness that runs it
+(`harness` since 0.6). `message_end` carries `cost_usd` when the
 response was priced (a cloud model with prices set); `turn_end.stats` carries `cost_usd`, the sum for the turn.
 A client must skip event types it does not know.
 
@@ -470,6 +473,7 @@ model at a provider (`cloud`). **A provider's API key is accepted by these route
 `{"ok": false, "error": …}` when LLMDyno is not installed. The three limits are settings (`PUT /api/settings`).
 
 ### `GET /api/models/choices` → `[{"id", "name", "kind", "local", "ctx", "model", "provider", "default", "price"}]` — for a model drop-down.
+### `GET /api/harnesses/choices` → `[{"id", "name", "version", "default", "hint"}]` — the agent harnesses a chat can run on, the default first (since 0.6). A harness's sandbox image is built the first time a chat uses it (a few minutes, once; a `notice` says so).
 ### `GET /api/models/machine` → `{"cpu", "threads", "ram_gb", "gpus": [{"name", "vram_gb"}]}`
 
 **Providers**

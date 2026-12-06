@@ -31,6 +31,17 @@ ARTIFACT_KINDS = {
 SKIP_DIRS = {"cache", ".git", "__pycache__", ".ipynb_checkpoints", "node_modules"}
 MAX_QUEUE = 20                 # messages that may wait for the running turn
 ALIAS_FILES = {"qwen-code": "QWEN.md", "crush": "CRUSH.md"}
+# Settings laid over a harness's own (LLMDyno's) settings file in the chat's home. Qwen Code keeps a memory of its
+# own: after every turn a helper conversation writes notes (GPU time; 210 s for one chart turn in UC-28), and a
+# reminder of them follows every tool result. The Studio has its memory already (memory.py), so it is off.
+HARNESS_SETTINGS = {"qwen-code": (".qwen/settings.json", {"memory": {"enableManagedAutoMemory": False, "enableManagedAutoDream": False}})}
+
+
+def _merge(base: dict, over: dict) -> dict:
+    out = dict(base)
+    for k, v in over.items():
+        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
 
 
 def artifact_kind(path: Path) -> str:
@@ -95,8 +106,12 @@ class Turn:
                     self.main_conv = conv
                     self.emit("notice", turn=self.number, level="info",
                               text="The harness compacted the conversation to free up context.")
-            if rec.get("reset") and not info["aux"]:
+            # The history sent differs from the last request's. Condensed: most of it was replaced. Not condensed: only
+            # its last message or two changed (Qwen Code takes its memory reminder off the end and adds it again after
+            # every tool result; T-067 found the notice on all 459 requests of one turn).
+            if rec.get("reset") and not info["aux"] and int(info.get("n") or 0) - int(rec.get("kept") or 0) > 2:
                 self.emit("notice", turn=self.number, level="info", text="Earlier messages were condensed to free up context.")
+            info["n"] = int(rec.get("n_messages") or 0)
             for m in rec.get("new") or []:
                 for b in m.get("blocks") or []:
                     if b.get("type") == "tool_result" and b.get("id") and b["id"] not in self.results_seen \
@@ -201,6 +216,63 @@ def refusal_text(said: str, desc: dict | None) -> str:
     return f"{who or 'The model server'} refused the request for {prof.get('name') or 'this model'}: {str(msg or said).strip()[:500]}"
 
 
+HANDOVER_MAX_CHARS = 14000     # the earlier exchanges handed to a harness that joins a chat part-way
+HANDOVER_ANSWER_CHARS = 2500
+
+
+def exchanges(sid: str) -> dict[int, dict]:
+    """Each turn of a chat as {"asked": what the user typed, "answer": the analyst's last words in it}, by turn number."""
+    out: dict[int, dict] = {}
+    main: dict[str, int] = {}
+    texts: dict[str, str] = {}
+    for ev in store().events(sid):
+        t = ev["type"]
+        if t == "turn_start":
+            out[ev["turn"]] = {"asked": str(ev.get("text") or "").strip(), "answer": ""}
+        elif t == "message_start" and not ev.get("aux"):
+            main[ev["msg"]] = ev.get("turn")
+        elif t == "block_start" and ev.get("kind") == "text" and ev.get("msg") in main:
+            texts[ev["msg"] + "/" + str(ev["index"])] = ""
+        elif t == "block_delta":
+            key = ev["msg"] + "/" + str(ev["index"])
+            if key in texts:
+                texts[key] += ev.get("text", "")
+        elif t == "message_end" and ev.get("msg") in main:
+            said = "\n".join(v.strip() for k, v in texts.items() if k.startswith(ev["msg"] + "/") and v.strip())
+            n = main[ev["msg"]]
+            if said and n in out:
+                out[n]["answer"] = said
+    return out
+
+
+def handover_text(sid: str, turns: list[int], harness_name: str) -> str:
+    """These turns of a chat, for a harness that does not have them in its own history because the chat ran on
+    another harness then. The newest are kept when they do not all fit."""
+    ex = exchanges(sid)
+    turns = [n for n in sorted(turns) if n in ex]
+    if not turns:
+        return ""
+    parts: list[str] = []
+    used = 0
+    for n in reversed(turns):
+        e = ex[n]
+        answer = e["answer"] or "(no answer: the turn was stopped or failed)"
+        if len(answer) > HANDOVER_ANSWER_CHARS:
+            answer = answer[:HANDOVER_ANSWER_CHARS] + " …"
+        part = f"### Turn {n}\n\nThe user:\n{e['asked'][:1500]}\n\nThe analyst's answer:\n{answer}"
+        if parts and used + len(part) > HANDOVER_MAX_CHARS:
+            break
+        parts.insert(0, part)
+        used += len(part)
+    left = len(turns) - len(parts)
+    head = (f"[Earlier in this conversation. It ran on another agent harness then, so these exchanges are not in your own "
+            f"history; you now run on {harness_name}. Only what was said is here, not the commands and their output: the "
+            "files made then are in the workspace. Carry on from them as the same analyst.]")
+    if left:
+        head += f"\n\n({left} earlier turn{'s' if left != 1 else ''} left out for length.)"
+    return head + "\n\n" + "\n\n".join(parts) + "\n\n[The user's new message:]\n\n"
+
+
 def command_text(args_json: str) -> str:
     """A tool call's arguments as the command a person would recognise: the shell command, else the file path,
     else the raw arguments."""
@@ -273,9 +345,9 @@ class Runtime:
         return self.desc.get("upstream") or f"http://host.docker.internal:{self.desc['server']['port']}"
 
     # ------------------------------------------------------------------ the model in use
-    def _describe(self, profile: str) -> dict:
-        """How to run a profile, from LLMDyno. A cloud profile's answer carries the provider's key: it goes to the
-        proxy and is scrubbed from everything else."""
+    def _describe(self, profile: str, harness: str | None = None) -> dict:
+        """How to run a profile with a harness (None: the default one), from LLMDyno. A cloud profile's answer carries
+        the provider's key: it goes to the proxy and is scrubbed from everything else."""
         s = config.settings()
         try:                                             # a Vertex AI token is renewed just before it is used
             from . import models
@@ -295,7 +367,7 @@ class Runtime:
         except Exception as e:
             print(f"[runtime] the providers' keys could not be read from the vault: {type(e).__name__}: {e}", flush=True)
             keys = {}
-        desc = llmdyno_bridge.ask("describe", {"profile": profile, "harness": s["harness"], "session_id": SID, "proxy": sandbox.LLM_PROXY,
+        desc = llmdyno_bridge.ask("describe", {"profile": profile, "harness": harness or s["harness"], "session_id": SID, "proxy": sandbox.LLM_PROXY,
                                                "provider_headers": extra, **({"_keys": keys} if keys else {})})
         desc.setdefault("kind", "local")
         if desc.get("key"):
@@ -339,26 +411,33 @@ class Runtime:
     def _llama_ours(self) -> bool:
         return self.llama is not None and self.llama.poll() is None
 
-    def ensure_model(self, profile: str | None, say=None) -> None:
-        """Make `profile` (None: the default) the model that answers, as it is set now: load a local model, or
-        point the proxy at a cloud one. Does nothing when that is already so. `say(text)` reports what takes time.
+    def ensure_model(self, profile: str | None, say=None, harness: str | None = None) -> None:
+        """Make `profile` (None: the default) the model that answers, as it is set now, with `harness` (None: the
+        default) as the harness that runs the turn: load a local model, or point the proxy at a cloud one. Does
+        nothing when that is already so. `say(text)` reports what takes time. Another harness alone does not reload
+        the model; the sandbox image that goes with it is put in place by _ensure_image and _mount.
 
         A local model stays loaded while a chat runs on a cloud model: going back to it costs nothing."""
         from . import models
         ref = profile or config.settings().get("profile")
         if not ref:
             raise RuntimeNotReady("no model is chosen yet: choose one in the Studio under Models")
-        if config.env("LLM_UPSTREAM"):
-            return                                      # tests: one scripted model stands in for all of them
+        hid = harness or config.settings().get("harness") or "pi"
+        if config.env("LLM_UPSTREAM"):                  # tests: one scripted model stands in for all of them
+            with self._model_lock:
+                if self.desc and (self.desc.get("harness") or {}).get("id") != hid:
+                    self.desc = self._describe(self.desc["profile"]["id"], hid)
+            return
         with self._model_lock:
             cur = (self.desc or {}).get("profile") or {}
+            cur_h = ((self.desc or {}).get("harness") or {}).get("id")
             stamp = self._model_stamp()
             cloud_now = self._cloud()
             fresh = time.time() - self.described_at < (1500 if cloud_now else 7 * 86400)     # a cloud key may be a token that expires
             up = True if cloud_now else (self._llama_ours() or (self.llama_external and self._llama_health()))
-            if ref in (cur.get("id"), cur.get("name")) and self.model_stamp == stamp and fresh and up:
+            if ref in (cur.get("id"), cur.get("name")) and cur_h == hid and self.model_stamp == stamp and fresh and up:
                 return
-            new = self._describe(ref)
+            new = self._describe(ref, hid)
             why = models.blocked_reason(new)
             if why:
                 raise RuntimeNotReady(why)
@@ -444,7 +523,9 @@ class Runtime:
         except Exception as e:  # start-up has many moving parts; whatever fails is shown in the UI
             self._set("error", redact.scrub_text(f"{type(e).__name__}: {e}")[:800])
 
-    def _ensure_image(self) -> str:
+    def _ensure_image(self, say=None) -> str:
+        """The sandbox image for the harness in use, built from LLMDyno's harness image the first time (a few
+        minutes). At start-up that is the runtime's state; for a chat that switches harness, `say(text)` tells it."""
         h = self.desc["harness"]
         tag = f"tharavu-agent:{h['id']}-{h['version']}"
         if sandbox.image_exists(tag):
@@ -455,7 +536,10 @@ class Runtime:
             return tag
         if not sandbox.image_exists(h["image"]):
             raise RuntimeNotReady(f"LLMDyno's harness image {h['image']} is missing: run `llmdyno setup`")
-        self._set("starting", f"building the sandbox image for {h['name']} (a few minutes, once)")
+        if say:
+            say(f"Preparing the sandbox for {h['name']}: this is done once, and takes a few minutes.")
+        else:
+            self._set("starting", f"building the sandbox image for {h['name']} (a few minutes, once)")
         r = sandbox.build_agent_image(tag, h["image"])
         if r.returncode != 0:
             raise RuntimeNotReady("building the sandbox image failed: " + (r.stderr or r.stdout).strip()[-500:])
@@ -695,7 +779,41 @@ class Runtime:
                     self.queue.insert(0, item)
                     return
 
-    def _prepare_home(self, sid: str, text: str) -> tuple[str, dict]:
+    @staticmethod
+    def harness_turns(sid: str, number: int) -> dict[int, str]:
+        """Which harness ran each earlier turn of a chat that reached the model: {turn: harness id}. Each harness keeps
+        its own history of the chat in the chat's home, so this says what a harness has seen. A chat from before
+        harnesses per chat ran every turn on the default harness."""
+        turn_dir = config.SANDBOX_HOME / sid / ".turn"
+        try:
+            rec = json.loads((turn_dir / "harnesses.json").read_text(encoding="utf-8"))
+            return {int(k): str(v) for k, v in (rec.get("by_turn") or {}).items()}
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        if (turn_dir / "started").exists():
+            default = config.settings().get("harness") or "pi"
+            return {n: default for n in range(1, number)}
+        return {}
+
+    @staticmethod
+    def _record_harness(sid: str, number: int, hid: str) -> None:
+        turn_dir = config.SANDBOX_HOME / sid / ".turn"
+        by_turn = Runtime.harness_turns(sid, number)
+        by_turn[number] = hid
+        (turn_dir / "harnesses.json").write_text(json.dumps({"by_turn": {str(k): v for k, v in sorted(by_turn.items())}}),
+                                                 encoding="utf-8")
+        (turn_dir / "started").write_text(str(time.time()), encoding="utf-8")
+
+    def _catch_up(self, sid: str, number: int) -> tuple[bool, list[int]]:
+        """For the harness in use: is this its first turn in the chat, and which earlier turns did another harness
+        run since its last one (they are not in its history, and are handed to it with the message)?"""
+        hid = self.desc["harness"]["id"]
+        by_turn = self.harness_turns(sid, number)
+        mine = [n for n, h in by_turn.items() if h == hid]
+        last = max(mine, default=0)
+        return not mine, sorted(n for n, h in by_turn.items() if h != hid and last < n < number)
+
+    def _prepare_home(self, sid: str, text: str, first: bool | None = None) -> tuple[str, dict]:
         h = self.desc["harness"]
         home_in = f"/sessions/{sid}"
         host = config.SANDBOX_HOME / sid
@@ -703,14 +821,22 @@ class Runtime:
         def fit(s: str) -> str:
             return s.replace(h["home"], home_in).replace(SID, sid)
 
-        for rel, content in h["files"].items():
+        files = dict(h["files"])
+        if h["id"] in HARNESS_SETTINGS:
+            rel, over = HARNESS_SETTINGS[h["id"]]
+            try:
+                files[rel] = json.dumps(_merge(json.loads(files.get(rel) or "{}"), over), indent=2)
+            except ValueError:                        # not JSON after all: LLMDyno's file as it is
+                pass
+        for rel, content in files.items():
             f = host / rel
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(fit(content), encoding="utf-8", newline="\n")
         turn_dir = host / ".turn"
         turn_dir.mkdir(parents=True, exist_ok=True)
         (turn_dir / "prompt.txt").write_text(text, encoding="utf-8", newline="\n")
-        first = not (turn_dir / "started").exists()
+        if first is None:
+            first = not (turn_dir / "started").exists()
         cmd = fit(h["command_first"] if first else h["command_continue"])
         script = ("#!/bin/bash\n"
                   'export PROMPT="$(cat "$HOME/.turn/prompt.txt")"\n'
@@ -721,17 +847,19 @@ class Runtime:
         env = {"HOME": home_in, **{k: fit(str(v)) for k, v in (h.get("env") or {}).items()}}
         return home_in, env
 
-    def _mount(self, workspace: Path) -> None:
-        """Put the sandbox on this workspace. The container is started again when the chat's workspace is not the
-        one it is running on (a second or two; the harness's own history lives in /sessions and is untouched)."""
+    def _mount(self, workspace: Path, image: str | None = None) -> None:
+        """Put the sandbox on this workspace, from this image (None: the one in use). The container is started again
+        when the chat's workspace or harness is not the one it is running on (a second or two; the harnesses' own
+        histories live in /sessions and are untouched)."""
         workspace = Path(workspace).resolve()
-        if self.mounted is not None and Path(self.mounted).resolve() == workspace:
+        image = image or self.image
+        if self.mounted is not None and Path(self.mounted).resolve() == workspace and image == self.image:
             return
-        if not self.image:
+        if not image:
             raise RuntimeNotReady("the sandbox image is not known yet")
         config.ensure_layout(workspace)
-        sandbox.start_agent(self.image, workspace=workspace)
-        self.mounted = workspace
+        sandbox.start_agent(image, workspace=workspace)
+        self.image, self.mounted = image, workspace
 
     def _run_turn(self, turn: Turn) -> None:
         from . import workspaces
@@ -750,13 +878,18 @@ class Runtime:
             if not workspaces.exists(wid):
                 raise RuntimeNotReady("this chat's workspace was deleted: choose another workspace for the chat "
                                       "(the chat's menu in the Studio), then send the message again")
-            self._mount(workspaces.path(wid))
-            # the chat's model, or the default: loaded or switched to before the harness starts
-            self.ensure_model(store().get(sid).get("model"), say=lambda text: turn.emit("notice", turn=turn.number, level="info", text=text))
+            # the chat's model and harness, or the defaults: loaded or switched to before the harness starts, and the
+            # sandbox put on the chat's workspace with the harness's image
+            meta = store().get(sid)
+            say = lambda text: turn.emit("notice", turn=turn.number, level="info", text=text)  # noqa: E731
+            self.ensure_model(meta.get("model"), say=say, harness=meta.get("harness"))
+            self._mount(workspaces.path(wid), self._ensure_image(say))
             turn.watch.t0 = turn.watch.last_activity = time.time()        # loading a model is not the analyst's time
             turn.stats["context_limit"] = self.context_limit()
+            h = self.desc["harness"]
             turn.emit("model", turn=turn.number, name=self.desc["profile"]["name"], kind=self.desc["kind"],
-                      provider=((self.desc["profile"].get("provider") or {}).get("name") if self.desc["kind"] == "cloud" else None))
+                      provider=((self.desc["profile"].get("provider") or {}).get("name") if self.desc["kind"] == "cloud" else None),
+                      harness=h.get("name") or h["id"])
             plans.clear_if_finished(sid)
             self._size(turn)
             note = self.write_agent_files(sid)       # picks up edits to notes/README.md and restores a deleted AGENTS.md
@@ -764,7 +897,13 @@ class Runtime:
                 turn.emit("notice", turn=turn.number, level="info", text="The analyst's standing instructions have changed since this conversation "
                           "began (a definition, something remembered, the data map or your notes). On this model they are passed on with your message "
                           "instead of being rewritten, so that its earlier reasoning stays valid.")
-            home_in, env = self._prepare_home(sid, turn.prompt + ("\n\n" + note if note else ""))
+            first, missed = self._catch_up(sid, turn.number)
+            earlier = handover_text(sid, missed, h.get("name") or h["id"]) if missed else ""
+            if earlier:
+                turn.emit("notice", turn=turn.number, level="info", text=f"This chat now runs on {h.get('name') or h['id']}, which keeps a "
+                          f"history of its own: what was asked and answered in the {len(missed)} turn{'s' if len(missed) != 1 else ''} it "
+                          "was not part of was handed to it with your message (not the commands and their output; the files are in the workspace).")
+            home_in, env = self._prepare_home(sid, earlier + turn.prompt + ("\n\n" + note if note else ""), first)
             for attempt in (1, 2):
                 with open(out_path, "ab" if attempt > 1 else "wb") as out, open(err_path, "ab" if attempt > 1 else "wb") as err:
                     # setsid gives the harness its own process group, so Stop can signal the whole tree. --wait is
@@ -822,7 +961,7 @@ class Runtime:
                 status, error = "error", (f"the model did not answer any of the {turn.stats['requests']} request(s)"
                                           + ("; its server is not running: Stop runtime, then Start" if down else ""))
             if turn.stats["requests"]:
-                (config.SANDBOX_HOME / sid / ".turn" / "started").write_text(str(time.time()), encoding="utf-8")
+                self._record_harness(sid, turn.number, h["id"])
         except RuntimeNotReady as e:                           # it may not start: a limit reached, no model chosen
             status, error = "error", str(e)[:1].upper() + str(e)[1:]
         except Exception as e:

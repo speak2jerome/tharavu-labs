@@ -2,7 +2,7 @@
 // base, the semantic layer, and the model it runs on: each a choice the user ticks before the first message.
 import { BookMarked, BookOpen, Cpu, FolderOpen, Ruler } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, type KbCollection, type MemoryMode, type ModelChoice, type NewChat, type SemSpace, type SemState, type Workspace } from "../api";
+import { api, type HarnessChoice, type KbCollection, type MemoryMode, type ModelChoice, type NewChat, type SemSpace, type SemState, type Workspace } from "../api";
 import { Button, ErrorNote, inputCls, Spinner } from "../ui";
 import { Check, Field, fmtUsd, Modal, Radio } from "./dialog";
 import { errText } from "./panel";
@@ -33,6 +33,8 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
   const [kb, setKb] = useState<KbCollection[] | null>(null);
   const [sem, setSem] = useState<SemState | null>(null);
   const [models, setModels] = useState<ModelChoice[] | null>(null);
+  const [harnesses, setHarnesses] = useState<HarnessChoice[]>([]);
+  const [harness, setHarness] = useState("");
 
   const [wsMode, setWsMode] = useState<"existing" | "new">("existing");
   const [ws, setWs] = useState(currentWorkspace);
@@ -55,6 +57,7 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
     api.kb().then((k) => { setKb(k.collections); setKbPick(new Set(k.collections.filter((c) => c.default_on).map((c) => c.id))); }, () => setKb([]));
     api.semantic().then(setSem, () => setSem(null));
     api.modelChoices().then(setModels, () => setModels([]));
+    api.harnessChoices().then(setHarnesses, () => setHarnesses([]));
   }, []);
 
   const counts = useMemo(() => {
@@ -75,6 +78,7 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
       kb: kbOn && hasKb ? [...kbPick] : [],
       semantic: semOn && hasSem ? { spaces: [...semSpaces], domains: domains ? [...domains] : null } : { spaces: [], domains: null },
       model: model || null,
+      harness: harness || null,
     };
     if (wsMode === "new") { init.new_workspace = wsName.trim(); if (copyFrom) init.copy_data_from = copyFrom; } else init.workspace = ws;
     localStorage.setItem(KEY, JSON.stringify({ memoryOn, memory, save, kbOn, semOn } satisfies Saved));
@@ -165,6 +169,14 @@ export function NewChatDialog({ currentWorkspace, memoryDefault, onClose, onCrea
                 {models!.map((m) => <option key={m.id} value={m.id}>{modelLabel(m)}</option>)}
               </select>
             </Field>
+            {harnesses.length > 0 && (
+              <Field label="Harness" help={`${(harnesses.find((h) => h.id === harness) ?? harnesses.find((h) => h.default))?.hint ?? ""} The program that runs the analyst's steps.`}>
+                <select value={harness} onChange={(e) => setHarness(e.target.value)} aria-label="Harness" className={inputCls}>
+                  <option value="">The default harness{harnesses.find((h) => h.default) ? ` (${harnesses.find((h) => h.default)!.name})` : ""}</option>
+                  {harnesses.map((h) => <option key={h.id} value={h.id}>{h.name}{h.version ? ` ${h.version}` : ""}</option>)}
+                </select>
+              </Field>
+            )}
           </Section>
           {error && <div className="pt-2"><ErrorNote>{error}</ErrorNote></div>}
           <button type="submit" hidden />

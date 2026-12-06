@@ -70,6 +70,10 @@ Foundry, Vertex AI, DeepSeek, Kimi, Mistral, OpenRouter and any OpenAI-compatibl
 added to requests by a proxy outside the sandbox, so the agent never sees one; spending limits apply per provider,
 per day and per request. More: [docs/models.md](docs/models.md).
 
+The analyst's steps are run by an agent harness: **Pi** by default, or **OpenCode** or **Qwen Code**. Like the model,
+the harness can be chosen per chat, and changed in the middle of one: the new harness is handed what was said
+so far.
+
 ## Install
 
 You need Python 3.12 or newer, [Docker](https://www.docker.com/) and [LLMDyno](https://github.com/speak2jerome/llmdyno).

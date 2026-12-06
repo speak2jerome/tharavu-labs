@@ -70,8 +70,19 @@ catalogue does not know.
 
 ## Model and harness
 
-The model new chats run on is chosen under **Models** (or with `tharavu use "<model>"`); the agent harness is
-stored in `state/settings.json`. On the machine this was built on, both came from an LLMDyno benchmark plan (see
+The model new chats run on is chosen under **Models** (or with `tharavu use "<model>"`); the default agent harness
+is stored in `state/settings.json` (`tharavu use "<model>" --harness opencode`).
+
+**A harness per chat.** A chat can run on another harness than the default: Pi, OpenCode or Qwen Code, in
+*New conversation* or in the chat's menu under the message box. A harness's sandbox image is built the first time
+a chat uses it (a few minutes, once). Each harness keeps its own history of a chat, so when a chat changes harness
+part-way, the one taking over is handed the questions and answers of the turns it did not run (not the commands
+and their output; the files are in the workspace), and the chat says so. In the benchmarks on this machine
+([MODEL_SELECTION](../ledger/MODEL_SELECTION.md)) Pi was the fastest and the most to the point, Qwen Code wrote the
+most thorough analyses and was the slowest, and OpenCode was in between. Qwen Code's own memory is switched off in
+the sandbox: the Studio's memory does that job.
+
+On the machine this was built on, both defaults came from an LLMDyno benchmark plan (see
 [ledger/MODEL_SELECTION.md](../ledger/MODEL_SELECTION.md)); to re-run that selection after benchmarking other models,
 in a checkout ([A checkout of this repository](development.md#a-checkout-of-this-repository)):
 

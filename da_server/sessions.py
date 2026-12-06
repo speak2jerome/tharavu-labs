@@ -77,7 +77,8 @@ class SessionStore:
 
     def create(self, title: str | None = None, memory: str | None = None, save_memory: bool = True,
                continue_from: str | None = None, origin: str | None = None, workspace: str | None = None,
-               kb: list[str] | None = None, semantic: dict | None = None, model: str | None = None) -> dict:
+               kb: list[str] | None = None, semantic: dict | None = None, model: str | None = None,
+               harness: str | None = None) -> dict:
         """What a chat carries over from what the user has built up, chosen when it starts (R-011.7):
 
         `workspace`: the workspace it works in (None = main).
@@ -87,13 +88,15 @@ class SessionStore:
         `semantic`: {"spaces": ["user", "model"], "domains": [...] | None}: which part of the semantic layer is in
         force (None = all of it; {"spaces": []} = none).
         `model`: the model profile it runs on (None = the default model, whatever that is when a message is sent).
+        `harness`: the agent harness it runs on (None = the default harness, likewise).
         `save_memory`: whether this chat is itself remembered. `continue_from`: an earlier chat to start from.
         `origin`: who started it when it was not the user typing ("schedule:<id>")."""
         now = time.time()
         meta = {"id": "s_" + secrets.token_hex(4), "title": (title or "").strip() or "New conversation",
                 "created_at": now, "updated_at": now, "status": "idle", "turns": 0, "last_text": "", "auto_title": not title,
                 "memory": memory, "save_memory": bool(save_memory), "continue_from": continue_from or None, "origin": origin,
-                "workspace": workspace or "main", "kb": kb, "semantic": semantic, "model": model or None, "cost_usd": 0.0}
+                "workspace": workspace or "main", "kb": kb, "semantic": semantic, "model": model or None,
+                "harness": harness or None, "cost_usd": 0.0}
         with self._lock:
             self._meta[meta["id"]] = meta
             self._save(meta)

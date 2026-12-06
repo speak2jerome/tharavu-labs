@@ -55,7 +55,9 @@ def plan(body: dict) -> dict:
     names = [(t.get("function") or t).get("name") for t in tools]
     shell = next((n for n in names if n in SHELL_NAMES), names[0])
     msgs = body.get("messages") or []
-    last_user = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
+    # a harness's own reminder sent as a user message (Qwen Code adds one after every tool result) is not a question
+    last_user = max((i for i, m in enumerate(msgs) if m.get("role") == "user"
+                     and not _text(m.get("content")).lstrip().startswith("<system-reminder>")), default=-1)
     step = sum(1 for m in msgs[last_user + 1:] if m.get("role") == "tool")
     user_text = _text(msgs[last_user].get("content")) if last_user >= 0 else ""
     last_result = next((_text(m.get("content")) for m in reversed(msgs[last_user + 1:]) if m.get("role") == "tool"), "")

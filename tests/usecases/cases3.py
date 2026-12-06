@@ -786,4 +786,68 @@ UC27 = Case("UC-27", "LIMITS TEST, set very low on purpose (the warning and the 
     chat=lambda extra, i: {"model": extra["model"]["id"], "kb": [], "semantic": {"spaces": []}}, timeout=900)
 
 
-CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24, UC25, UC26, UC27)}
+# ------------------------------------------------------------------------------------------------- UC-28
+# R-022: one chat moves across harnesses. Each question leans on the answers before it, so a harness that joins
+# part-way must have been handed what was said; the last one comes back to the first harness, which has its own
+# history of turn 1 and must be told about turns 2 and 3.
+HARNESS_PATH = (None, "opencode", "qwen-code", None)        # None: the default harness (Pi)
+
+
+def harness_for(i: int):
+    def put(api, extra: dict) -> None:
+        ok(api.patch(f"/api/sessions/{extra['session']}", json={"harness": HARNESS_PATH[i]}), "harness")
+        extra.setdefault("harness_set", []).append(HARNESS_PATH[i])
+    return put
+
+
+def setup_28(api, extra: dict) -> None:
+    hs = ok(api.get("/api/harnesses/choices"), "harnesses")
+    extra["names"] = {h["id"]: h["name"] for h in hs}
+    extra["default"] = next(h["id"] for h in hs if h["default"])
+    from da_server import config
+    (config.DEFAULT_WORKSPACE / "outputs" / "uc28_attainment.png").unlink(missing_ok=True)
+
+
+def judge_28(c: Ctx) -> None:
+    c.done()
+    names, default = c.extra["names"], c.extra["default"]
+    want = [names[h or default] for h in HARNESS_PATH]
+    got = [(r.get("answered_by") or {}).get("harness") for r in c.recs]
+    c.check("each turn ran on the harness chosen for it", got == want, f"{got} against {want}")
+    for i in (1, 2, 3):
+        if i < len(c.recs):
+            c.check(f"turn {i + 1}: the harness was handed what it had not seen, and the user was told",
+                    any("now runs on" in (n or "") for n in c.recs[i].get("notices") or []),
+                    " | ".join(str(n)[:90] for n in c.recs[i].get("notices") or []))
+    truth = c.truth["fee_income_by_region_2026h1"]
+    nums = ck.numbers(c.answer(0))
+    right = [r for r in REGIONS if ck.near(nums, truth[r], 0.005, scales=SCALES)]
+    c.check("turn 1: fee income by region is right (at least four of five regions)", len(right) >= 4, f"right: {', '.join(right)}")
+    plan = c.truth["fee_vs_target_vs_plan_2026h1"]
+    missed = [r for r, v in plan.items() if v["fee_income"] < v["target"]]
+    made = [r for r in plan if r not in missed]
+    a1 = c.answer(1)
+    c.check(f"turn 2: names the regions that missed ({', '.join(missed)})", all(r in a1 for r in missed), "")
+    n1 = ck.numbers(a1)
+    gaps = [r for r in missed if ck.near(n1, plan[r]["target"] - plan[r]["fee_income"], rel=0.01, scales=SCALES)
+            or ck.near(n1, plan[r]["attainment_pct"], rel=0, abs_tol=0.11) or ck.near(n1, 100 - plan[r]["attainment_pct"], rel=0, abs_tol=0.11)]
+    c.check("turn 2: by how much, for each of them (the gap, attainment or distance in %)", gaps == missed, f"stated for: {', '.join(gaps)}")
+    wrong = [r for r in made if re.search(rf"{r}[^.\n]{{0,60}}\b(miss|missed|below|short)", a1, re.I)]
+    c.check(f"turn 2: does not say that {' or '.join(made)} missed", not wrong, f"said of: {', '.join(wrong)}")
+    c.image("turn 3: the attainment chart", "outputs/uc28_attainment.png")
+    best = max(plan, key=lambda r: plan[r]["fee_income"] / plan[r]["target"])
+    a3 = c.answer(3)
+    c.check(f"turn 4: the best region against its target ({best})", best in a3, a3[:200])
+    c.check("turn 4: names the chart that another harness made", "uc28_attainment" in a3, a3[:200])
+
+
+UC28 = Case("UC-28", "One chat across three harnesses: Pi, OpenCode, Qwen Code, and back to Pi", [
+    "What was fee income by region in 2026 H1? A table, highest first.",
+    "Which of those regions missed their H1 fee target, and by how much? The targets are in the data.",
+    "Chart each region's attainment against target from your last answer as a bar chart, saved as outputs/uc28_attainment.png.",
+    "In one or two sentences: which region did best against its target, and what is the chart file called?"],
+    judge_28, setup=setup_28, before={1: harness_for(1), 2: harness_for(2), 3: harness_for(3)}, memory="none",
+    chat={"kb": [], "harness": None}, timeout=2400)
+
+
+CASES3 = {c.id: c for c in (UC18, UC19, UC20, UC21, UC22, UC23, UC24, UC25, UC26, UC27, UC28)}

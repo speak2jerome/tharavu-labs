@@ -165,6 +165,44 @@ def test_second_turn_continues_the_same_conversation(rt):
     assert "First question" in str(users[0]["content"]) and "follow-up" in str(users[-1]["content"])
 
 
+@pytest.mark.parametrize("other", [h for h in config.CHAT_HARNESSES if h != HARNESS])
+def test_a_chat_can_change_harness(rt, other):
+    """R-022: a chat moves to another harness and back. Each turn runs in that harness's own sandbox image; a harness
+    that joins part-way is handed what was said in the turns it did not run, and one that comes back continues its
+    own history."""
+    sid = store().create()["id"]
+    run_turn(rt, sid, "First question about the plan")
+    store().update(sid, harness=other)
+    before = len(rt.mock.state.requests)
+    evs, n = run_turn(rt, sid, "And a follow-up", timeout=1500)          # the first time, its sandbox image is built
+    end = next(e for e in evs if e["type"] == "turn_end" and e["turn"] == 2)
+    assert end["status"] == "done", end
+    # the analyst's own conversation made the three scripted calls (Qwen Code then runs a memory helper of its own,
+    # a side conversation with tools of its own, which the scripted model also answers)
+    main = {e["msg"] for e in evs if e["type"] == "message_start" and e.get("main") and e["turn"] == 2}
+    assert sum(1 for e in evs if e["type"] == "block_start" and e["kind"] == "tool_call" and e["msg"] in main) == 3
+    model = next(e for e in evs if e["type"] == "model" and e["turn"] == 2)
+    assert model["harness"] == rt.desc["harness"]["name"] and rt.desc["harness"]["id"] == other
+    assert any("now runs on" in t and "the 1 turn it was not part of" in t for t in notices(evs)), notices(evs)
+    assert rt.image.startswith(f"tharavu-agent:{other}-") and sandbox.status()[sandbox.AGENT] == "running"
+    first = next(r for r in rt.mock.state.requests[before:] if r.get("tools"))
+    said = str([m for m in first["messages"] if m["role"] == "user"])
+    assert "First question about the plan" in said and "5 regions" in said and "And a follow-up" in said, said[:2000]
+    assert "Earlier in this conversation" in said
+    assert "5 regions" in store().get(sid)["last_text"]
+
+    store().update(sid, harness=None)                                     # back to the default harness
+    before = len(rt.mock.state.requests)
+    evs, n = run_turn(rt, sid, "A third one", timeout=600)
+    assert next(e for e in evs if e["type"] == "turn_end" and e["turn"] == 3)["status"] == "done"
+    assert rt.desc["harness"]["id"] == HARNESS and rt.image.startswith(f"tharavu-agent:{HARNESS}-")
+    first = next(r for r in rt.mock.state.requests[before:] if r.get("tools"))
+    users = [str(m["content"]) for m in first["messages"] if m["role"] == "user"]
+    assert "First question about the plan" in users[0] and "Earlier in this conversation" not in users[0]   # its own history
+    assert "And a follow-up" in users[-1] and "A third one" in users[-1]                                 # turn 2, handed over
+    assert Runtime.harness_turns(sid, 4) == {1: HARNESS, 2: other, 3: HARNESS}
+
+
 def test_sessions_do_not_share_history(rt):
     a, b = store().create()["id"], store().create()["id"]
     run_turn(rt, a, "Alpha conversation")

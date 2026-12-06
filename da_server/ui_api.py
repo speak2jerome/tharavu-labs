@@ -50,6 +50,7 @@ class TitleBody(BaseModel):
     kb: list[str] | None = None                # knowledge-base collections; [] = none; None = those on by default
     semantic: dict | None = None               # {"spaces": [...], "domains": [...] | None}; None = all
     model: str | None = None                   # the model this chat runs on (a profile's id); None or "" = the default model
+    harness: str | None = None                 # the agent harness it runs on (config.CHAT_HARNESSES); None or "" = the default
 
 
 class MessageBody(BaseModel):
@@ -259,7 +260,8 @@ def create_app() -> FastAPI:
         except KeyError:
             raise HTTPException(404, "no such workspace to copy from") from None
         return store().create(b.title, memory=b.memory, save_memory=b.save_memory is not False, continue_from=b.continue_from,
-                              workspace=wid, kb=_clean_kb(b.kb), semantic=_clean_semantic(b.semantic), model=_clean_model(b.model))
+                              workspace=wid, kb=_clean_kb(b.kb), semantic=_clean_semantic(b.semantic), model=_clean_model(b.model),
+                              harness=_clean_harness(b.harness))
 
     @app.get("/api/sessions/{sid}")
     def session_get(sid: str) -> dict:
@@ -293,6 +295,8 @@ def create_app() -> FastAPI:
             patch["semantic"] = _clean_semantic(body.semantic)
         if "model" in fields:                                 # takes effect with the chat's next message
             patch["model"] = _clean_model(body.model)
+        if "harness" in fields:                               # likewise; the new harness is handed the conversation so far
+            patch["harness"] = _clean_harness(body.harness)
         if patch:
             meta = store().update(sid, **patch)
         return meta or _session(sid)
@@ -312,6 +316,13 @@ def create_app() -> FastAPI:
         if p is None:
             raise HTTPException(400, "no such model: choose one from the list")
         return p["id"]
+
+    def _clean_harness(hid) -> str | None:
+        if not hid:
+            return None
+        if hid not in config.CHAT_HARNESSES:
+            raise HTTPException(400, f"no such harness: choose one of {', '.join(config.CHAT_HARNESSES)}")
+        return hid
 
     def _clean_semantic(sem) -> dict | None:
         if sem is None:
@@ -1211,6 +1222,12 @@ def create_app() -> FastAPI:
         """The models a chat can run on, for the drop-down."""
         from . import models
         return models.choices()
+
+    @app.get("/api/harnesses/choices")
+    def harnesses_choices() -> list[dict]:
+        """The agent harnesses a chat can run on, for the drop-down."""
+        from . import models
+        return models.harness_choices()
 
     @app.get("/api/models/machine")
     def models_machine() -> dict:

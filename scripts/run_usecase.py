@@ -90,6 +90,7 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                "notices": [], "peak_context": 0, "decode_tps": [], "attached": attached, "answered_by": None, "cost_usd": 0.0}
         calls: dict[str, dict] = {}
         aux: set[str] = set()
+        side: set[str] = set()
         t0, end, deadline = time.time(), None, timeout
         with connect(f"{ws_base}/api/sessions/{sid}/stream?after={after}", open_timeout=20, max_size=None) as ws:
             while end is None:
@@ -108,6 +109,8 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                 if typ == "message_start":
                     if ev.get("aux"):
                         aux.add(ev["msg"])
+                    elif ev.get("main") is False:
+                        side.add(ev["msg"])        # a conversation the harness runs beside the analyst's (Qwen Code's memory helper)
                     order[ev["msg"]] = []
                 elif typ == "block_start":
                     b = {"kind": ev["kind"], "name": ev.get("name"), "id": ev.get("id"), "text": ""}
@@ -131,6 +134,9 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                             rec["steps"].append({"thinking": b["text"]})
                         elif b["kind"] == "text" and b["text"].strip():
                             say("\n" + b["text"].strip() + "\n")
+                            if ev["msg"] in side:                   # not the analyst's answer: kept as a step of its own
+                                rec["steps"].append({"side_text": b["text"]})
+                                continue
                             rec["final_text"] = b["text"].strip()
                             rec["steps"].append({"text": b["text"]})
                         elif b["kind"] == "tool_call":
@@ -152,7 +158,8 @@ def run_turn(prompt: str, session: str | None = None, title: str | None = None, 
                     shown = lines[:14] + ([f"… [+{len(lines) - 14} lines]"] if len(lines) > 14 else [])
                     say("\n".join("  | " + short(ln, 230) for ln in shown))
                 elif typ == "model":
-                    rec["answered_by"] = {"name": ev.get("name"), "kind": ev.get("kind"), "provider": ev.get("provider")}
+                    rec["answered_by"] = {"name": ev.get("name"), "kind": ev.get("kind"), "provider": ev.get("provider"),
+                                          "harness": ev.get("harness")}
                 elif typ == "artifact":
                     rec["artifacts"].append({"path": ev["path"], "kind": ev.get("kind"), "bytes": ev.get("bytes")})
                 elif typ == "notice":

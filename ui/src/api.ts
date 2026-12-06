@@ -39,12 +39,13 @@ export type Session = {
   kb?: string[] | null;           // knowledge-base collections it may search: ids, [] for none, null for those on by default
   semantic?: SemanticScope | null;        // which definitions it sees; null: all
   model?: string | null;          // the model it runs on (a profile's id); null: the default model
-  cost_usd?: number;              // what it has cost on cloud models so far
+  harness?: string | null;        // the agent harness it runs on (an id); null: the default harness
+  cost_usd?: number;            // what it has cost on cloud models so far
 };
 export type SemanticScope = { spaces: SemSpace[]; domains: string[] | null };
 export type SessionPatch = {
   title?: string; memory?: MemoryMode; save_memory?: boolean; continue_from?: string;
-  workspace?: string; kb?: string[] | null; semantic?: SemanticScope | null; model?: string | null;
+  workspace?: string; kb?: string[] | null; semantic?: SemanticScope | null; model?: string | null; harness?: string | null;
 };
 /** What a chat carries over, chosen when it starts. */
 export type NewChat = SessionPatch & { new_workspace?: string; workspace_description?: string; copy_data_from?: string };
@@ -130,6 +131,8 @@ export type ModelChoice = {
   id: string; name: string; kind: "local" | "cloud"; local: boolean; ctx: number | null; model: string | null; provider: string | null;
   default: boolean; price: { input?: number; output?: number; cached?: number };
 };
+/** An agent harness a chat can run on. */
+export type HarnessChoice = { id: string; name: string; version: string | null; default: boolean; hint: string };
 export type ModelsState = {
   ok: boolean; error?: string; llmdyno?: string; profiles: ModelProfile[]; providers: ModelProvider[]; vendors: ModelVendor[]; presets: ModelPreset[];
   models: ModelFile[]; harnesses: { id: string; name: string; version: string }[]; active?: string | null; harness?: string | null; in_use?: string | null;
@@ -316,6 +319,7 @@ export interface Backend {
   // --- models
   models(fresh?: boolean): Promise<ModelsState>;
   modelChoices(): Promise<ModelChoice[]>;
+  harnessChoices(): Promise<HarnessChoice[]>;
   machine(): Promise<Machine>;
   saveProvider(body: ProviderBody, id?: string): Promise<ModelProvider>;
   deleteProvider(id: string): Promise<void>;
@@ -489,7 +493,8 @@ const httpBackend: Backend = {
   reloadPlugins: async () => { await http("POST", "/api/plugins/reload"); },
   models: (fresh) => http("GET", `/api/models?${q({ fresh })}`),
   modelChoices: () => http("GET", "/api/models/choices"),
-  machine: () => http("GET", "/api/models/machine"),
+  harnessChoices: () => http("GET", "/api/harnesses/choices"),
+  machine:() => http("GET", "/api/models/machine"),
   saveProvider: (body, id) => (id ? http("PUT", `/api/models/providers/${id}`, body) : http("POST", "/api/models/providers", body)),
   deleteProvider: async (id) => { await http("DELETE", `/api/models/providers/${id}`); },
   testProvider: (id) => http("POST", `/api/models/providers/${id}/test`),
