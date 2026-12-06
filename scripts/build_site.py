@@ -128,6 +128,10 @@ FAQ: list[tuple[str, str]] = [
 VERIFY = re.compile(r"google[0-9a-f]{16}\.html|BingSiteAuth\.xml")
 
 
+# Bing Webmaster Tools' ownership check, a meta tag on the home page (a public code, not a secret)
+BING_VERIFY = "23B6980AF58C7E62CF313AF133172A1C"
+
+
 def verification_files() -> list[Path]:
     return sorted(f for f in SITE_SRC.iterdir() if VERIFY.fullmatch(f.name))
 
@@ -346,6 +350,7 @@ class Site:
         head = self.head(title=f"{NAME}: {TAGLINE}", description=DESCRIPTION, path="",
                          jsonld=[self.org(), self.website(), page, self.software(), self.source_code(), faq],
                          md_alt=self.url + "llms.txt")
+        head = head.replace('<link rel="canonical"', f'<meta name="msvalidate.01" content="{BING_VERIFY}">\n<link rel="canonical"', 1)
         self.write("index.html", head + body + self.foot(), lastmod=git_date("site/home.html"))
 
     def doc(self, slug: str, source: str, label: str, desc: str, md: markdown.Markdown) -> str:
