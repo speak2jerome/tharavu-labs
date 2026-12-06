@@ -118,13 +118,13 @@ def _follow(job: dict) -> None:
         res = json.loads(last)
     except (OSError, IndexError, ValueError):
         res = {}
-    job["state"] = "done" if res.get("ok") else ("cancelled" if job.get("cancelled") else "failed")
-    job["error"] = None if res.get("ok") else (res.get("error") or "the benchmark ended without results; see its log")
-    job["ended"] = time.time()
-    _save(job)
-    if job.get("restart_runtime"):
+    if job.get("restart_runtime"):          # before the job says it ended, so whoever sees "done" finds it starting
         from .runtime import runtime
         runtime().start_async()
+    job["error"] = None if res.get("ok") else (res.get("error") or "the benchmark ended without results; see its log")
+    job["ended"] = time.time()
+    job["state"] = "done" if res.get("ok") else ("cancelled" if job.get("cancelled") else "failed")
+    _save(job)
 
 
 def public(job: dict) -> dict:

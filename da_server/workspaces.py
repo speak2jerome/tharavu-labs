@@ -33,6 +33,7 @@ import secrets
 import shutil
 import string
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -243,6 +244,16 @@ def _system_folders() -> list[Path]:
     return out
 
 
+def _in_own_temp(p: Path) -> bool:
+    """Is p in this user's temporary folder? On macOS that is under /private/var/folders, inside the system folder
+    /var, yet it is the user's own: a folder in it may be a workspace (Tharavu's own state there is still refused)."""
+    try:
+        tmp = Path(tempfile.gettempdir()).resolve()
+    except OSError:
+        return False
+    return tmp.parent != tmp and (_key(p) == _key(tmp) or tmp in p.parents)
+
+
 def refused(folder: Path) -> str | None:
     """Why a folder cannot be a workspace (None: it can). Not a drive's root and not the home folder itself (both too
     big to read as data, and full of things that are not), not a system folder, not Tharavu's own state."""
@@ -254,11 +265,15 @@ def refused(folder: Path) -> str | None:
         return f"{p} is the whole drive: choose a folder in it"
     if _key(p) == _key(Path.home()):
         return "your home folder is too big to work in as a whole: choose a folder in it (Documents\\Analysis, say)"
+    own = {_key(Path(s).resolve()) for s in (config.STATE, config.SANDBOX_HOME, config.SANDBOX_SHARE)}
+    in_temp = _in_own_temp(p)
     for s in _system_folders():
         try:
             sp = s.resolve()
         except OSError:
             continue
+        if in_temp and _key(sp) not in own:
+            continue                                # the user's own temporary folder, though the system's /var holds it
         if _key(p) == _key(sp) or sp in p.parents:
             return f"{p} is a system folder or holds Tharavu's own state; choose another"
     return None

@@ -20,7 +20,8 @@ from da_server.sessions import store
 @pytest.fixture()
 def folder():
     """A folder of the user's with data in it at several depths, and things that are never data."""
-    root = Path(tempfile.mkdtemp(prefix="tharavu_userfolder_")) / "Branch review"
+    # resolved: Windows runners' TEMP is a short 8.3 name (C:\Users\RUNNER~1\...), and the Studio keeps full paths
+    root = Path(tempfile.mkdtemp(prefix="tharavu_userfolder_")).resolve() / "Branch review"
     (root / "2026" / "q2").mkdir(parents=True)
     (root / "node_modules" / "pkg").mkdir(parents=True)
     (root / "outputs").mkdir()
@@ -57,6 +58,20 @@ def test_folders_that_cannot_be_a_workspace(bad, tmp_path):
              "__missing__": tmp_path / "nope"}.get(bad, bad)
     with pytest.raises(workspaces.WorkspaceError):
         workspaces.add_folder(where)
+
+
+def test_the_users_temporary_folder_is_theirs_but_system_folders_are_not():
+    """macOS keeps a user's temporary folder under /private/var/folders, inside the system's /var: a folder there
+    may be a workspace (the 0.6.0 release failed on macOS for this), /var itself and the rest of it may not."""
+    mine = Path(tempfile.mkdtemp(prefix="tharavu_tmpcheck_"))
+    try:
+        assert workspaces.refused(mine) is None
+    finally:
+        mine.rmdir()
+    if not workspaces.sys.platform == "win32":
+        for system in ("/var", "/usr/lib", "/etc"):
+            if Path(system).exists():
+                assert workspaces.refused(Path(system)) is not None, system
 
 
 def test_its_files_are_the_data_and_nothing_is_left_in_it(folder):
