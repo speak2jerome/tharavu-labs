@@ -65,13 +65,14 @@ cassandra = ["cassandra-driver", "pyasyncore"]
 sources = ["pymssql", "cassandra-driver", "pyasyncore"]
 vertex = ["google-auth"]                       # renews a Vertex AI access token from application-default credentials
 all = ["pymssql", "cassandra-driver", "pyasyncore", "google-auth"]
-test = ["pytest", "pytest-asyncio"]
+test = ["pytest", "pytest-asyncio", "markdown"]   # markdown: the website build (tests/test_site.py)
 
 [project.scripts]
 tharavu = "tharavu_labs.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/speak2jerome/tharavu-labs"
+Homepage = "https://speak2jerome.github.io/tharavu-labs/"
+Documentation = "https://speak2jerome.github.io/tharavu-labs/docs/"
 Source = "https://github.com/speak2jerome/tharavu-labs"
 Changelog = "https://github.com/speak2jerome/tharavu-labs/blob/main/CHANGELOG.md"
 Issues = "https://github.com/speak2jerome/tharavu-labs/issues"

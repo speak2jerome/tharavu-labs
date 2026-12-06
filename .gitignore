@@ -21,6 +21,7 @@ js/node_modules/
 js/dist/
 /dist/
 /build/
+/_site/
 
 # --- what a checkout that is also the home folder collects (config.HOME)
 /plugins/

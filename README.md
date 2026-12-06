@@ -6,8 +6,11 @@
 
 <p align="center"><b>A private AI data analyst for sensitive data.<br>It runs on your computer, on a model you run.</b></p>
 
+<p align="center"><a href="https://speak2jerome.github.io/tharavu-labs/">Website</a> · <a href="https://speak2jerome.github.io/tharavu-labs/docs/guide/">User guide</a> · <a href="https://speak2jerome.github.io/tharavu-labs/docs/">Documentation</a></p>
+
 <p align="center">
   <a href="https://pypi.org/project/tharavu-labs/"><img src="https://img.shields.io/badge/PyPI-v0.6.1-e8a15c" alt="PyPI"></a>
+  <a href="https://www.npmjs.com/package/tharavu-labs"><img src="https://img.shields.io/npm/v/tharavu-labs?label=npm&color=e8a15c" alt="npm"></a>
   <a href="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-b9571f" alt="Python 3.12 and 3.13">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-b9571f" alt="MIT licence"></a>

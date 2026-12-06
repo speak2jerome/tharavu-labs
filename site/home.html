@@ -1,0 +1,141 @@
+<main class="home" id="main">
+  <section class="hero">
+    <img class="logo" src="{{BASE}}assets/logo-256.png" width="112" height="112" alt="The Tharavu Labs mark: a letter T made of rising data bars">
+    <h1>A private AI data analyst that runs on your computer</h1>
+    <p class="lede">Tharavu Labs answers questions about data that should not leave your hands. It works on a local model, queries your
+      databases and files, and keeps the data, the credentials and the answers on your machine. Free and open source (MIT).</p>
+    <div class="install">
+      <pre><code>uv tool install llmdyno &amp;&amp; llmdyno setup   # llama.cpp, the sandbox
+uv tool install tharavu-labs               # or: pip install tharavu-labs
+tharavu start                              # opens the Studio</code></pre>
+    </div>
+    <div class="buttons">
+      <a class="btn primary" href="{{BASE}}docs/guide/#install">Install guide</a>
+      <a class="btn" href="https://github.com/speak2jerome/tharavu-labs">Source on GitHub</a>
+      <a class="btn" href="https://pypi.org/project/tharavu-labs/">PyPI</a>
+      <a class="btn" href="https://www.npmjs.com/package/tharavu-labs">npm</a>
+    </div>
+    <p class="meta">Version {{VERSION}} · Windows, macOS and Linux · Python 3.12 or newer · Alpha</p>
+  </section>
+
+  <section aria-labelledby="see">
+    <h2 id="see">What it looks like</h2>
+    <p class="sub">Ask in plain language. The analyst works the answer out in SQL and Python, in an offline sandbox, and you see every step it takes.</p>
+    <div class="shots">
+      <figure>
+        <img src="{{BASE}}assets/screenshots/working_dark.jpg" width="800" height="500" alt="A turn in progress: each step of the work folded into one line, a queued message and the task list above the message box">
+        <figcaption>While it works: one line per step, open any of them to see the code and its output.</figcaption>
+      </figure>
+      <figure>
+        <img src="{{BASE}}assets/screenshots/answer_light.jpg" width="800" height="500" alt="A finished answer with the finding, a table and a chart" loading="lazy">
+        <figcaption>The answer: the finding, the table and the chart where it is discussed.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="ideas">
+    <h2 id="ideas">Built on three ideas</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>Local first</h3>
+        <p>The model runs on your machine, on llama.cpp. Your data, your questions and the answers stay there. The one thing
+          that goes out is a web lookup for documentation, through a guarded and logged gateway that you can switch off. A
+          cloud model is available per conversation, on your own key, and the Studio says plainly what is then sent.</p>
+      </div>
+      <div class="card">
+        <h3>Secure by design</h3>
+        <p>The agent works in an offline Docker sandbox with no internet, no route to your databases and no credentials. It
+          knows each source by name only; the gateway on the host runs the queries, read-only. Credentials and API keys are
+          encrypted with AES-256-GCM under a key your operating system keeps.</p>
+      </div>
+      <div class="card">
+        <h3>Your numbers, your definitions</h3>
+        <p>A semantic layer holds what your business means by <i>fee income</i> or <i>active customer</i>: datasets,
+          dimensions, metrics and rules, versioned, with measures imported from Power BI. The analyst computes from those,
+          cross-checks key results a second way, and cites the document and page behind an answer.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="for">
+    <h2 id="for">What it is for</h2>
+    <p class="sub">For analysts and for finance, risk, audit and operations teams whose data policy rules out uploading to AI
+      services, and for consultants working on client data under NDA.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Work</th><th scope="col">Ask</th></tr></thead>
+        <tbody>
+          <tr><td>Analysis of confidential data</td><td>"Is there seasonality in monthly withdrawals? Find anomalous branch-days and chart them."</td></tr>
+          <tr><td>Questions across systems</td><td>"Fee income by region for 2026: transactions are in the ERP, the branch list is a CSV. Check the total against the source."</td></tr>
+          <tr><td>One definition of a number</td><td>"Fee income per transaction by region": computed from your metric, with the SQL it compiled to.</td></tr>
+          <tr><td>Your own documents</td><td>"What does the fee policy say about waivers for basic savings accounts?": answered with the document and page.</td></tr>
+          <tr><td>Finished deliverables</td><td>A Power BI report, a board deck, a Word report, an Excel workbook with live formulas, numbers checked first.</td></tr>
+          <tr><td>Recurring reports</td><td>"Send me this every weekday at 9": a schedule you approve, results by e-mail.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Sources: PostgreSQL, MySQL, SQL Server, Oracle, MongoDB, Cassandra, REST APIs, SQLite, and files (CSV, Excel, JSON,
+      Parquet, PDF, Word), with plugins for more.</p>
+  </section>
+
+  <section aria-labelledby="start">
+    <h2 id="start">Set up in a few steps</h2>
+    <p class="sub">The first time the Studio opens, it checks the computer, finds the model that fits your graphics card and
+      sets you up. Every step can be skipped and changed later.</p>
+    <div class="steps">
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/02-this-computer.jpg" width="800" height="600" loading="lazy" alt="Setup step: what this computer has"><figcaption>It looks at this computer.</figcaption></figure>
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/03-what-fits.jpg" width="800" height="600" loading="lazy" alt="Setup step: the models that fit this computer"><figcaption>It lists the models that fit, before anything is downloaded.</figcaption></figure>
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/04-model-and-harness.jpg" width="800" height="600" loading="lazy" alt="Setup step: choosing the model and the agent harness"><figcaption>You choose the model and the agent harness.</figcaption></figure>
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/05-default-folder.jpg" width="800" height="600" loading="lazy" alt="Setup step: the default workspace folder"><figcaption>You pick the folder it works in.</figcaption></figure>
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/06-documents.jpg" width="800" height="600" loading="lazy" alt="Setup step: documents to look things up in"><figcaption>You drop in documents to answer from.</figcaption></figure>
+      <figure><img src="{{BASE}}assets/screenshots/onboarding/09-first-conversation.jpg" width="800" height="600" loading="lazy" alt="The first conversation in the Studio"><figcaption>You ask your first question.</figcaption></figure>
+    </div>
+  </section>
+
+  <section aria-labelledby="models">
+    <h2 id="models">Models: local by default, sized by LLMDyno</h2>
+    <p class="sub">The hard part of running a model locally is picking one that fits. <a href="https://github.com/speak2jerome/llmdyno">LLMDyno</a>
+      installs llama.cpp for your hardware (CUDA, Metal, Vulkan or CPU) and, before anything is downloaded, reads a model
+      file's header to tell you whether it fits your graphics card at the context size you want.</p>
+    <ul class="plain">
+      <li><b>Local models:</b> search Hugging Face, check the fit, download and use; models from Ollama work too.</li>
+      <li><b>Benchmark:</b> runs models and harnesses on the analyst's own tasks and ranks them for your computer.</li>
+      <li><b>Cloud models when a task calls for one:</b> Anthropic, OpenAI, Google Gemini, Amazon Bedrock, Microsoft Foundry,
+        Vertex AI, DeepSeek, Kimi, Mistral, OpenRouter and any OpenAI-compatible endpoint. Keys are added by a proxy outside
+        the sandbox, so the agent never sees one; spending limits apply per provider, per day and per request.</li>
+      <li><b>Agent harnesses:</b> Pi by default, or OpenCode or Qwen Code, chosen per chat.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="compare">
+    <h2 id="compare">How it compares</h2>
+    <p class="sub">Many products put AI on data. This is where Tharavu Labs sits among them (December 2026; they change quickly).</p>
+    <div class="table">
+      <table>
+        <thead><tr><th scope="col">Alternative</th><th scope="col">Good at</th><th scope="col">Where Tharavu Labs differs</th></tr></thead>
+        <tbody>
+          <tr><td><b>Cloud chat with file uploads</b>: ChatGPT, Claude, Gemini, Julius</td><td>The strongest models, nothing to install</td><td>On a local model nothing is uploaded. It queries live databases, and data, credentials and answers stay on your machine.</td></tr>
+          <tr><td><b>Assistants inside a data platform</b>: Snowflake Cortex Analyst, Databricks Genie, Copilot in Power BI</td><td>Data that already lives in that platform, under its governance, for many users</td><td>It works across the systems you already have, without moving data into a platform, on a model you run.</td></tr>
+          <tr><td><b>Open-source text-to-SQL</b>: WrenAI, Vanna</td><td>Questions in plain language over a database, for a team</td><td>It is a whole analyst: Python and statistics, joins across sources and files, documents, finished deliverables.</td></tr>
+          <tr><td><b>Local model apps</b>: LM Studio, Ollama, Open WebUI</td><td>A chat interface for local models, with documents and tools</td><td>It adds database connections, a credential vault, a semantic layer, an offline sandbox for the code it runs, and checked deliverables.</td></tr>
+          <tr><td><b>Coding agents and notebook assistants</b></td><td>General programming</td><td>Nothing runs on your host and no credential is in reach. Its tools are made for analysis: a data map, metrics, answers shaped as reports.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Something else is the better choice when your data already lives in one cloud platform and may be processed there, when
+      a team needs shared dashboards (Tharavu Labs is a single-user desktop application), or when there is no GPU: a local
+      model on the CPU is slow.</p>
+  </section>
+
+  <section aria-labelledby="faq" class="faq">
+    <h2 id="faq">Questions</h2>
+{{FAQ}}
+  </section>
+
+  <section aria-labelledby="docs">
+    <h2 id="docs">Documentation</h2>
+    <div class="docs-grid">
+{{DOCS_GRID}}
+    </div>
+  </section>
+</main>

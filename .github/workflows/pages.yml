@@ -1,0 +1,58 @@
+name: Pages
+
+# The website, https://speak2jerome.github.io/tharavu-labs/: the home page (site/), every document as a page and as
+# Markdown, llms.txt, the sitemap. scripts/build_site.py builds it and checks every page and link; a failed check
+# publishes nothing.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/**
+      - README.md
+      - CHANGELOG.md
+      - SECURITY.md
+      - scripts/build_site.py
+      - da_server/__init__.py
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and check the site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0          # each page's date comes from git
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install markdown
+      - run: python scripts/build_site.py --out _site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
