@@ -56,7 +56,10 @@ def repo(tmp_path, monkeypatch):
     (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\nNewest first.\n\n## 0.4.0 — unreleased\n\n### New\n- everything\n\n## 0.3.0 — 2026-11-01\n\n- before\n",
                                            encoding="utf-8")
     (tmp_path / "README.md").write_text('<p><a href="https://pypi.org/project/x/"><img src="https://img.shields.io/badge/PyPI-v0.3.0-e8a15c" alt="PyPI"></a>\n'
+                                        '<img src="https://img.shields.io/badge/release-v0.3.0-e8a15c" alt="release">\n'
+                                        '<img src="https://img.shields.io/badge/npm-v0.3.0-e8a15c" alt="npm">\n'
                                         '<img src="https://img.shields.io/badge/Python-3.12-b9571f" alt="Python"></p>\n', encoding="utf-8")
+    (tmp_path / "js" / "README.md").write_text('<img src="https://img.shields.io/badge/npm-v0.3.0-e8a15c" alt="npm">\n', encoding="utf-8")
     for k, v in (("GIT_AUTHOR_NAME", "t"), ("GIT_AUTHOR_EMAIL", "t@example.com"), ("GIT_COMMITTER_NAME", "t"), ("GIT_COMMITTER_EMAIL", "t@example.com")):
         monkeypatch.setenv(k, v)                           # a machine with no git identity (CI) can still commit here
     monkeypatch.setattr(release, "ROOT", tmp_path)
@@ -115,11 +118,14 @@ def test_a_release_is_a_dated_changelog_section_and_a_tag_on_main(repo, capsys):
     assert "## 0.4.0 — 20" in (repo / "CHANGELOG.md").read_text(encoding="utf-8") and git(repo, "log", "-1", "--format=%s").strip() == "Release 0.4.0"
     assert "- everything" in git(repo, "tag", "-l", "--format=%(contents)", "v0.4.0")
     readme = (repo / "README.md").read_text(encoding="utf-8")
-    assert "badge/PyPI-v0.4.0-e8a15c" in readme and "badge/Python-3.12-b9571f" in readme, "only the PyPI badge names the release"
-    assert "README.md" in git(repo, "show", "--name-only", "--format=", "HEAD"), "the badge is part of the release commit"
+    assert all(f"badge/{b}-v0.4.0-e8a15c" in readme for b in ("PyPI", "release", "npm")) and "badge/Python-3.12-b9571f" in readme, \
+        "the version badges name the release; the others are left alone"
+    assert "badge/npm-v0.4.0-e8a15c" in (repo / "js" / "README.md").read_text(encoding="utf-8"), "npm's page too"
+    in_commit = git(repo, "show", "--name-only", "--format=", "HEAD").split()
+    assert "README.md" in in_commit and "js/README.md" in in_commit, "the badges are part of the release commit"
     assert release.main(["check", "--tag", "v0.4.0"]) == 0
     (repo / "README.md").write_text(readme.replace("PyPI-v0.4.0", "PyPI-v0.3.0"), encoding="utf-8")
-    assert release.main(["check", "--tag", "v0.4.0"]) == 1 and "badge says v0.3.0, expected v0.4.0" in capsys.readouterr().err
+    assert release.main(["check", "--tag", "v0.4.0"]) == 1 and "README.md's version badge says v0.3.0, expected v0.4.0" in capsys.readouterr().err
     (repo / "README.md").write_text(readme, encoding="utf-8")
     assert release.main(["tag"]) == 1 and "exists already" in capsys.readouterr().err                          # a released version is never changed
 

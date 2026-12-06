@@ -570,3 +570,16 @@ the user approved the deprecation with the security key.)
 |---|---|---|---|---|---|
 | R-029.1 | deprecate the npm placeholder | `npm deprecate tharavu-labs@0.0.0-stage` with a note pointing at `latest`; never unpublish or reject it (L-11's lesson) | npm | – | T-073 |
 | R-029.2 | rebase Dependabot's pull request | A comment `@dependabot rebase` on #1; its checks run again against today's workflows; merging stays the user's | pull request #1 | – | T-073 |
+
+## R-030 · 2026-12-07 · Badges like LLMDyno's; the documents before every push — done
+
+> Why dont we have tags like these in this project?
+
+(With a picture of LLMDyno's badges: CI, release, pypi, npm, docs, license, python, platform, arch.)
+
+> Always update docs before pushing. Please note it in memory.
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-030.1 | "tags like these" | The same set in both READMEs: CI, release, PyPI, npm, docs, licence, Python, platform, arch; the version badges written by `release.py` (no cache can hold an old one); arch only what CI runs on: x86-64 and Apple Silicon, not LLMDyno's "ARM64" | `README.md`, `js/README.md`, `scripts/release.py`, `tests/test_release.py` | D-082 | T-074 |
+| R-030.2 | "Always update docs before pushing" | Every push carries the documents its change touches; noted in memory | `docs/releasing.md` brought up to date (badges, the rehearsal, npm from GitHub, CI's runs); memory `update-docs-before-pushing` | D-082 | T-074 |

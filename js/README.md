@@ -9,10 +9,16 @@
 <p align="center"><a href="https://speak2jerome.github.io/tharavu-labs/">Website</a> · <a href="https://speak2jerome.github.io/tharavu-labs/docs/guide/">User guide</a> · <a href="https://speak2jerome.github.io/tharavu-labs/docs/api/">API</a> · <a href="https://github.com/speak2jerome/tharavu-labs">GitHub</a></p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/tharavu-labs"><img src="https://img.shields.io/npm/v/tharavu-labs?label=npm&color=e8a15c" alt="npm"></a>
-  <a href="https://pypi.org/project/tharavu-labs/"><img src="https://img.shields.io/pypi/v/tharavu-labs?label=PyPI&color=e8a15c" alt="PyPI"></a>
   <a href="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/speak2jerome/tharavu-labs/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI"></a>
+  <a href="https://github.com/speak2jerome/tharavu-labs/releases/latest"><img src="https://img.shields.io/badge/release-v0.6.3-e8a15c" alt="Latest release"></a>
+  <a href="https://pypi.org/project/tharavu-labs/"><img src="https://img.shields.io/badge/PyPI-v0.6.3-e8a15c" alt="PyPI"></a>
+  <a href="https://www.npmjs.com/package/tharavu-labs"><img src="https://img.shields.io/badge/npm-v0.6.3-e8a15c" alt="npm"></a>
+  <a href="https://speak2jerome.github.io/tharavu-labs/"><img src="https://img.shields.io/badge/docs-speak2jerome.github.io-b9571f" alt="Documentation"></a>
   <a href="https://github.com/speak2jerome/tharavu-labs/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-b9571f" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/Python-3.12%20%7C%203.13-b9571f" alt="Python 3.12 and 3.13">
+  <br>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-7a6a5a" alt="Windows, Linux and macOS">
+  <img src="https://img.shields.io/badge/arch-x86--64%20%7C%20Apple%20Silicon-7a6a5a" alt="x86-64 and Apple Silicon">
 </p>
 
 Tharavu Labs is an AI analyst for data that should not leave your hands: customer and patient records, finance,

@@ -42,28 +42,41 @@ in the pull request that makes the change.
 
 ```sh
 python scripts/release.py bump minor    # or: patch, major, rc, release, or a version such as 0.5.0-rc.1
-#   … fill in the new section of CHANGELOG.md, commit …
+#   … fill in the new section of CHANGELOG.md, update the documents the release changes, commit, push …
+#   … wait until CI on main is green for that commit, then rehearse (below) and wait until that is green too …
+gh workflow run release.yml --ref main  # the rehearsal: builds and verifies on three systems, publishes nothing
 python scripts/release.py tag --push    # dates the section, commits "Release x.y.z", tags vx.y.z, pushes both
 ```
 
 `tag` refuses when anything is uncommitted, when the branch is not `main`, when the section is empty, or when the tag
 exists already (a released version is never changed: fix it in the next one).
 
-The README's PyPI badge names the version in its address (`img.shields.io/badge/PyPI-v0.5.0-…`), and `tag` writes the
-new one into the release commit; `check --tag` refuses a README that names another. A badge that looks the version up
-was kept for hours by shields.io's and GitHub's caches and showed the previous release after 0.5.0 was out.
+**Tag only after CI and the rehearsal are green for the commit.** CI on `main` runs the tests from the checkout; the
+release's *verify* runs them beside the installed wheel, with only `tests/`, `testdata/` and `examples/` copied, so a
+test that needs `scripts/` or `docs/` has to skip there. Twice a tag was pushed too early and the version was lost:
+0.6.0 (CI was red on macOS) and 0.6.2 (the website's tests looked for `scripts/build_site.py`). Nothing was published
+either time; the next patch version carried the release.
+
+**The version badges.** The READMEs' release, PyPI and npm badges name the version in their address
+(`img.shields.io/badge/PyPI-v0.5.0-…`, `…/badge/npm-v…`, `…/badge/release-v…`), in `README.md` (GitHub and PyPI)
+and in `js/README.md` (npm's page). `tag` writes the new version into all of them in the release commit, and
+`check --tag` refuses a README whose badge names another. A badge that looks the version up was kept for hours by
+shields.io's and GitHub's caches: it showed the previous release after 0.5.0 was out, and npm's showed 0.6.1 for a
+while after 0.6.3. The other badges (CI, docs, licence, Python, platform, arch) do not change with a release; the
+arch badge names what CI runs on: x86-64 (Linux, Windows, an Intel Mac) and Apple Silicon (macOS).
 
 Pushing the tag starts [`.github/workflows/release.yml`](../.github/workflows/release.yml):
 
-1. **check**: the tag is the version in the files; the changelog section is dated and says something; the README's
-   PyPI badge names this version.
+1. **check**: the tag is the version in the files; the changelog section is dated and says something; every version
+   badge in the READMEs names this version.
 2. **build**: the Studio, the wheel, the source archive, the npm tarball; `scripts/check_packages.py` looks through
    them for what must be there and for what must never be (anything of one installation, anything shaped like a key).
 3. **verify**: on Linux, Windows and macOS the wheel is installed by itself, the test suite runs from the installed
    package, and the Studio is started and stopped.
 4. **pypi** and **npm**: published, each in its own environment. npm only when the repository variable
-   `NPM_PUBLISH` is `true` (Settings → Secrets and variables → Actions → Variables); until the package is set up
-   there (below) the npm job is skipped and the release goes to PyPI and GitHub only.
+   `NPM_PUBLISH` is `true` (Settings → Secrets and variables → Actions → Variables); it is, since 0.6.3, the first
+   version npm took from this workflow, with provenance. npm then takes a few minutes before the version is served
+   (a new package showed a placeholder `0.0.0-stage` meanwhile).
 5. **github**: a release with that version's changelog section and the three files, once PyPI (and npm, when it
    runs) succeeded.
 
@@ -81,8 +94,12 @@ are wrong, release the next patch version.
 project `tharavu-labs`, owner `speak2jerome`, repository `tharavu-labs`, workflow `release.yml`, environment `pypi`.
 The first release creates the project.
 
-**npm, no token.** npm links a workflow only to a package that exists, so the package is made first without
-releasing anything:
+**npm, no token.** Done for `tharavu-labs` on 2026-12-07: 0.6.1 was published by hand from a computer (`npm login
+--auth-type=web`, then `npm publish <the release's .tgz> --access public --auth-type=web`, the security key for
+each), then the trusted publisher below was added (*Allow npm publish* only, the owner's choice over staged
+approval of each version) and `NPM_PUBLISH` set. The placeholder `0.0.0-stage` npm made while it reviewed the new
+package is deprecated, never unpublished. For a new package, npm links a workflow only to a package that exists, so
+the package is made first, either by publishing its first version by hand as above, or without releasing anything:
 
 1. On a computer with npm 11.15 or later (`npx npm@latest`): `npm login` (npm asks for the security key), then stage a
    copy that is never approved, under a version and a tag no release uses: pack `js/` with the version set to
@@ -107,7 +124,9 @@ publish jobs then wait until a person approves them. A package version cannot be
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `main` and every pull request:
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push to `main` and every pull request. A push
+that changes only `ledger/` starts no run (nor does it start `real.yml`). On `main` every run goes to the end: a run
+cancelled by the next push showed as "failing" on the CI badge. On a pull request a newer push replaces the run.
 
 | Job | What it proves |
 |---|---|

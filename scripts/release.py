@@ -5,7 +5,7 @@
     python scripts/release.py sync                    one place has drifted: write the version into all of them again
     python scripts/release.py bump patch|minor|major|rc|release|<version>     write the next version everywhere
     python scripts/release.py notes [<version>]       that version's section of CHANGELOG.md (the text of the GitHub release)
-    python scripts/release.py tag [--push]            date the changelog section, point the README's PyPI badge at the
+    python scripts/release.py tag [--push]            date the changelog section, point the READMEs' version badges at the
                                                       version, commit, tag v<version> (and push: that publishes)
 
 The rules (docs/releasing.md says them at length):
@@ -38,10 +38,11 @@ LOCKS = [ROOT / "js" / "package-lock.json", ROOT / "ui" / "package-lock.json"]
 
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$")
 SECTION = re.compile(r"^## (\d+\.\d+\.\d+(?:-rc\.\d+)?) — (unreleased|\d{4}-\d{2}-\d{2})\s*$", re.M)
-# The README's PyPI badge names the released version in its address. A badge that looks the version up is kept by
-# shields.io's and GitHub's caches for up to six hours: after 0.5.0 was out it still said v0.4.0, and purging GitHub's
-# copy only fetched the stale one again. An address per version has nothing stale to serve. `tag` writes it.
-BADGE = re.compile(r"(img\.shields\.io/badge/PyPI-)v\d+\.\d+\.\d+(?:--rc\.\d+)?(-[0-9a-f]{6})")
+# The READMEs' version badges (release, PyPI, npm) name the released version in their address. A badge that looks the
+# version up is kept by shields.io's and GitHub's caches for up to six hours: after 0.5.0 was out it still said
+# v0.4.0, and purging GitHub's copy only fetched the stale one again (npm's said 0.6.1 for a while after 0.6.3). An
+# address per version has nothing stale to serve. `tag` writes them, in README.md and in js/README.md (npm's page).
+BADGE = re.compile(r"(img\.shields\.io/badge/(?:PyPI|npm|release)-)v\d+\.\d+\.\d+(?:--rc\.\d+)?(-[0-9a-f]{6})")
 
 
 class Problem(Exception):
@@ -156,9 +157,9 @@ def check(tag: str | None = None, quiet: bool = False) -> tuple:
             raise Problem(f"CHANGELOG.md still says '{semver(cur)} — unreleased': python scripts/release.py tag dates it")
         if not says_something(mine[2]):
             raise Problem(f"CHANGELOG.md: the section for {semver(cur)} has nothing in it yet")
-        said = badge_says()
-        if said is not None and said != badge(cur):
-            raise Problem(f"README.md's PyPI badge says {said}, expected {badge(cur)}: python scripts/release.py tag writes it")
+        for where, said in badges_say():
+            if said != badge(cur):
+                raise Problem(f"{where}'s version badge says {said}, expected {badge(cur)}: python scripts/release.py tag writes it")
     if not quiet:
         print(f"{semver(cur)}" + (f" (Python: {pep440(cur)})" if cur[3] else "") + f": the same in {len(places)} places; changelog section "
               + ("not yet released" if mine[1] == "unreleased" else f"dated {mine[1]}"))
@@ -184,22 +185,28 @@ def badge(t: tuple) -> str:
     return "v" + semver(t).replace("-", "--")
 
 
-def badge_says() -> str | None:
-    """What the README's PyPI badge says, or None when the README has no such badge."""
-    m = BADGE.search(README.read_text(encoding="utf-8")) if README.exists() else None
-    return m[0][len(m[1]):-len(m[2])] if m else None
+def readmes() -> list[Path]:
+    """The READMEs with version badges: the repository's (GitHub, PyPI) and the npm package's."""
+    return [p for p in (README, ROOT / "js" / "README.md") if p.exists()]
 
 
-def write_badge(t: tuple) -> bool:
-    """Point the README's PyPI badge at version t. True when the file changed."""
-    if not README.exists():
-        return False
-    text = README.read_text(encoding="utf-8")
-    new = BADGE.sub(lambda m: m[1] + badge(t) + m[2], text, count=1)
-    if new == text:
-        return False
-    README.write_text(new, encoding="utf-8")
-    return True
+def badges_say() -> list[tuple[str, str]]:
+    """(file, version) for every version badge in the READMEs."""
+    return [(p.relative_to(ROOT).as_posix(), m[0][len(m[1]):-len(m[2])])
+            for p in readmes() for m in BADGE.finditer(p.read_text(encoding="utf-8"))]
+
+
+def write_badge(t: tuple) -> list[str]:
+    """Point every version badge at version t. The files that changed, relative to the repository."""
+    changed = []
+    for p in readmes():
+        raw = p.read_bytes()
+        text = raw.decode("utf-8")
+        new = BADGE.sub(lambda m: m[1] + badge(t) + m[2], text)
+        if new != text:
+            p.write_bytes(new.encode("utf-8"))           # bytes: the file's own line endings stay
+            changed.append(p.relative_to(ROOT).as_posix())
+    return changed
 
 
 def bump(how: str) -> tuple:
@@ -256,8 +263,7 @@ def tag(push: bool, allow_branch: str | None = None) -> None:
     if f"## {semver(cur)} — unreleased" in text:
         CHANGELOG.write_text(text.replace(f"## {semver(cur)} — unreleased", f"## {semver(cur)} — {today}", 1), encoding="utf-8")
         changed.append("CHANGELOG.md")
-    if write_badge(cur):
-        changed.append("README.md")
+    changed += write_badge(cur)
     if changed:
         git("add", *changed)
         git("commit", "-m", f"Release {semver(cur)}")

@@ -34,6 +34,18 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-074 · 2026-12-07 · The badges (R-030) — PASS
+
+| Check | Result |
+|---|---|
+| Which processors CI runs on (the logs of a green run) | macOS: `macos-26-arm64` (Apple Silicon); Linux and Windows x86-64; `real.yml`'s Mac: `macos-15-intel` |
+| Every badge address fetched from shields.io | renders: release, PyPI and npm v0.6.3, docs, licence, Python 3.12 \| 3.13, platform, arch |
+| Both READMEs' badge rows rendered as PyPI renders them, seen in the browser pane | two rows, nine badges each, the project's colours |
+| `release.py check`; what `badges_say()` reads | 0.6.3 everywhere; six version badges (three in each README) |
+| `tests/test_release.py` (the fixture now has release and npm badges and an npm README) and `tests/test_site.py` | pass |
+| Links in both READMEs | all answer; npm's pages refuse scripted requests (403) |
+| `scripts/build_site.py` after the change to `docs/releasing.md` | every check passed |
+
 ### T-073 · 2026-12-07 · The npm placeholder; Dependabot's pull request after the rebase (R-029) — PASS
 
 | Check | Result |

@@ -122,6 +122,21 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-082 · The README's badges; the version ones written at each release — accepted
+2026-12-07 · R-030
+
+**Choice:** both READMEs carry CI, release, PyPI, npm, docs, licence, Python, then platform and arch on a second
+line, in the project's colours. The three version badges (release, PyPI, npm) are static addresses that name the
+version; `scripts/release.py tag` writes them in `README.md` and `js/README.md` and `check --tag` refuses a mismatch.
+Rejected: LLMDyno's dynamic ones (GitHub's release, PyPI's JSON, npm's): caches showed the previous version for
+hours (0.5.0) and minutes (npm after 0.6.3). **arch** says x86-64 | Apple Silicon: CI runs the tests on x86-64
+Linux and Windows and on Apple-Silicon macOS (macos-26-arm64), the real sandbox on an Intel Mac; ARM64 Linux and
+Windows on ARM have never run, so they are not claimed. Python stays 3.12 | 3.13 (`requires-python >= 3.12`, the two
+CI runs), not "3.11+".
+
+**Documents before pushing** (the user's rule, R-030.2): a push carries the documents its change touches, checked by
+searching them for the names of what changed.
+
 ## D-081 · The README per site; npm straight from GitHub; a rehearsal before every tag — accepted
 2026-12-07 · R-027
 

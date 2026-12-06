@@ -2,6 +2,18 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-030: the badges; documents before every push
+
+### Project
+- `README.md`, `js/README.md`: CI, release, PyPI, npm, docs, licence, Python, platform, arch.
+- `scripts/release.py`: the release, PyPI and npm badges in both READMEs are written at `tag` and checked at
+  `check --tag`; `tests/test_release.py`.
+- `docs/releasing.md`: the badges, CI and a rehearsal before every tag (0.6.0 and 0.6.2), npm from the workflow,
+  how CI runs on `main`.
+
+### Machine
+- Claude's memory: `update-docs-before-pushing`.
+
 ## 2026-12-07 — R-029: the npm placeholder deprecated; Dependabot's pull request rebased
 
 ### Published
