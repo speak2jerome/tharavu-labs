@@ -2,6 +2,19 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-021: Qwen 4 benchmarked against the chosen model
+
+### Machine
+- **llama.cpp b13019** installed through LLMDyno (`C:\LocalDA\llmdyno\bin\llama.cpp\b13019-cuda-13`), now
+  LLMDyno's default; b12844 kept beside it. Qwen 4 needs it.
+- **Qwen 4 downloaded**: `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ3_XXS (28.7 GB) and UD-IQ4_XS (32.0 GB); profiles
+  `prof_2f3480578e` and `prof_0cd58bbe2c`.
+- LLMDyno plans plan_59cd7730d3 (cancelled) and plan_d63bc0fc39 (18 runs). The six test databases were stopped for
+  the benchmark and started again after it.
+
+### Project
+- `ledger/MODEL_SELECTION.md` §6 and `docs/evidence/model_selection/2026-12-06_qwen4_output_quality.md` (new).
+
 ## 2026-12-06 — R-020: the Studio and LLMDyno on the home Wi-Fi; version 0.6.0 (not released)
 
 ### Project

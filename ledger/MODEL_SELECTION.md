@@ -111,3 +111,61 @@ few points of reliability: about 145 tok/s against 56. Switch with
 runtime. Do not use it with another harness.
 
 Still to confirm in use: VRAM headroom with Power BI Desktop open next to the model (see the end-to-end runs).
+
+## 6. Qwen 4 against the chosen model (2026-12-06, R-021)
+
+**Fit** (`llmdyno estimate`, 64k context). Qwen 4 comes in one size, `Qwen4-35B-A3B`: a mixture of experts with
+56B parameters in all (256 experts, 41 layers) and a very small cache (10 MB per 1,000 tokens). No quantisation
+fits the RTX 5080 whole; with some experts' weights on the CPU (64 GB of RAM):
+
+| Quantisation | Download | Expert layers on the CPU | GPU need | Verdict |
+|---|---|---|---|---|
+| UD-IQ2_M | 26.6 GB | 9 | 12.5 GB | fits |
+| UD-IQ3_XXS | 28.7 GB | 14 | 12.7 GB | fits (9: tight) |
+| UD-Q3_K_XL | 30.9 GB | 20 | 11.7 GB | fits (14: tight) |
+| UD-IQ4_XS | 32.0 GB | 20 | 11.6 GB | fits (14: tight) |
+| UD-Q4_K_XL | 36.2 GB | 26 | 11.5 GB | fits only with most experts on the CPU |
+
+Benchmarked: IQ3_XXS with 14 expert layers on the CPU (`prof_2f3480578e`) and IQ4_XS with 20 (`prof_0cd58bbe2c`).
+llama.cpp b12844 could not load Qwen 4 ("unknown pre-tokenizer type: 'qwen4'"); LLMDyno installed b13019, and
+all three models ran on it.
+
+**Benchmark.** Plan `plan_d63bc0fc39`: 3 models × Pi, OpenCode, Qwen Code × `da_branch_analytics`, `t4_data_ml`,
+one iteration each, 18 runs, the six test databases stopped while it ran.
+
+| | Qwen 4 IQ4_XS | Qwen 4 IQ3_XXS | Qwen3.8-27B IQ3_XXS (chosen) |
+|---|---|---|---|
+| Hidden tests passed | **110 of 111** | 108 of 111 | 109 of 111 |
+| Churn model on the hidden labels (AUC; reference 0.871) | **0.867** (0.866–0.868) | 0.858 (0.840–0.870) | 0.848 (0.838–0.857) |
+| Output quality, branch note and chart (of 25, mean of 3 harnesses) | 18.3 | 19.7 | 19.7 |
+| Output quality, churn analysis and report (of 20, mean of 3) | **16.7** | 13.7 | 12.0 |
+| Wall time, six runs | **43 min** | 48 min | 72 min |
+| Generation speed | 66–76 tok/s | 73–81 tok/s | 49–60 tok/s |
+| Peak VRAM (whole card) | **13.4–13.7 GB** | 14.5–14.9 GB | 14.3–15.1 GB |
+| LLMDyno final score with Pi | **93.3** | 93.3 | 87.3 |
+
+Output quality was graded by reading every run's deliverables against the raw data, not by the tests: insight,
+accuracy, action, communication and chart for the branch note; method, data, drivers and report for the churn
+work. Every run, with the reasons: `docs/evidence/model_selection/2026-12-06_qwen4_output_quality.md`.
+
+What the reading showed:
+
+- **The hidden tests do not separate the models** (108–110 of 111); the work does. The best churn analysis of the
+  18 came from Qwen 4 IQ3_XXS + Qwen Code (the only run to compare model families, out-of-fold importances, a
+  leakage caveat, hidden AUC 0.870); the best branch notes from 27B + Qwen Code and Qwen 4 IQ3_XXS + Qwen Code (both
+  found that East's June target had been cut). The weakest churn reports were both 27B (a bare list of
+  importances; untuned forests, 0.838–0.849).
+- **Qwen 4 IQ4_XS is the steadiest**: every one of its churn models within 0.005 of the reference, no failed task
+  requirement, the strongest mean on the modelling task, and the least VRAM.
+- **The harness matters as much as the model.** Qwen Code wrote the deepest analyses for every model and was the
+  slowest; Pi was the fastest and the thinnest. With Pi, the harness this product uses, the 27B wrote a better
+  branch note (19 of 25 against 14–15) but took 6× as long on the churn task (25½ min against under 2).
+- **Not seen in any run:** the root cause of East's decline (fee transactions fell 110 → 67 while the average fee
+  held), and, in most, an explanation of June's revenue collapse (active customers 2,639 → 856).
+
+Limits: one iteration per cell, so a single run can be luck (IQ3_XXS ranges from the best churn run to one that
+left out the drivers section). The benchmarks measure agentic analysis with files and Python, not this product's
+own tools (`da`, Power BI, decks); those need the end-to-end use cases before a switch.
+
+**Not switched.** The runtime stays on Qwen3.8-27B until the user decides. Candidate: Qwen 4 IQ4_XS + Pi
+(`prof_0cd58bbe2c`).

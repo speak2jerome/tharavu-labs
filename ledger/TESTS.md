@@ -34,6 +34,18 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-065 · 2026-12-06 · Qwen 4 against Qwen3.8-27B: fit, 18 benchmark runs, every output read (R-021) — done
+
+| Check | Result |
+|---|---|
+| Fit, `llmdyno estimate` | MODEL_SELECTION §6: IQ3_XXS fits with 14 expert layers on the CPU, IQ4_XS with 20 |
+| First plan, plan_59cd7730d3 | every Qwen 4 run failed at load: llama.cpp b12844 "unknown pre-tokenizer type: 'qwen4'"; cancelled |
+| llama.cpp b13019 (installed through LLMDyno; b12844 kept) | Qwen 4 IQ3_XXS loads, answers correctly, 73 tok/s, 14.2 GB on the card |
+| plan_d63bc0fc39, 18 runs | all finished; hidden tests 110 / 108 / 109 of 111 (IQ4_XS / IQ3_XXS / 27B); results and grades in MODEL_SELECTION §6 |
+| Every claim in the findings notes checked against the raw data | two slips found: "steady since April" (East rose in May); a fee total that silently includes the orphan branches |
+| Compaction markers in the Qwen Code runs | 28 of 30 and 5 of 6 requests flagged; the transcript shows messages only added, the memory reminder moved to the end each turn; none in Pi or OpenCode runs |
+| Isolation between runs | own container, own `home` and `workspace` per run; the Qwen Code home holds that run's chat only; the first request of five of six runs had nothing cached, one reused OpenCode's identical 554-token title prompt |
+
 ### T-064 · 2026-12-06 · The Studio and LLMDyno on the home Wi-Fi (R-020) — PASS on this PC; from another device: the user's to try
 
 | Check | Result |
