@@ -1,10 +1,11 @@
 // Settings the user may change, the permissions they have given, and the small decision models.
-import { Check, Puzzle, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Puzzle, RefreshCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type Decision, type Plugin, type RemoteStatus, type Settings, type Status } from "../api";
 import { Badge, Button, cn, ErrorNote, fieldCls, fmtAge, IconButton, inputCls, SectionTitle, Spinner, Toggle } from "../ui";
 import { Markdown } from "./Markdown";
 import { errText, PanelHeader, useLoad } from "./panel";
+import { usePrefs, ZOOMS } from "../prefs";
 
 type Spec = {
   key: string; label: string; help?: string; kind: "bool" | "int" | "choice" | "text" | "list";
@@ -246,24 +247,74 @@ function Extensions() {
   );
 }
 
+// Groups every reader may want; the rest are folded under Advanced (and all are found by the search box).
+const BASIC = new Set(["Display", "Memory", "The web", "Reading images", "From your phone or another computer"]);
+
+/** How the Studio looks for you, kept in this browser. */
+function Interface() {
+  const [p, set] = usePrefs();
+  const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-[12.5px]", on ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:text-fg");
+  return (
+    <section>
+      <SectionTitle>Interface</SectionTitle>
+      <div className="space-y-3 rounded-2xl border border-line bg-surface p-3">
+        <div>
+          <div className="mb-1 text-[12.5px] font-medium text-fg">Panels</div>
+          <div role="radiogroup" aria-label="Panels shown" className="flex flex-wrap gap-1.5">
+            <button type="button" role="radio" aria-checked={p.mode === "simple"} onClick={() => set({ mode: "simple" })} className={chip(p.mode === "simple")}>Simple: the everyday ones</button>
+            <button type="button" role="radio" aria-checked={p.mode === "advanced"} onClick={() => set({ mode: "advanced" })} className={chip(p.mode === "advanced")}>Everything</button>
+          </div>
+          <p className="mt-1 text-[11.5px] leading-snug text-faint">Simple shows Files, Knowledge, Models and Settings; the rest are one click away under More, and Ctrl+K reaches anything.</p>
+        </div>
+        <div>
+          <div className="mb-1 text-[12.5px] font-medium text-fg">Text size</div>
+          <div role="radiogroup" aria-label="Text size" className="flex flex-wrap gap-1.5">
+            {ZOOMS.map((z) => <button key={z} type="button" role="radio" aria-checked={p.zoom === z} onClick={() => set({ zoom: z })} className={chip(p.zoom === z)} style={{ fontSize: `${12.5 * z}px` }}>{z === 1 ? "Normal" : z < 1 ? "Smaller" : z === 1.1 ? "Larger" : "Largest"}</button>)}
+          </div>
+        </div>
+        <label className="flex items-center justify-between gap-3 text-[12.5px] text-fg">Less motion<Toggle checked={p.reduceMotion} onChange={(v) => set({ reduceMotion: v })} label="Less motion" /></label>
+        <label className="flex items-center justify-between gap-3 text-[12.5px] text-fg">Solid panels instead of glass<Toggle checked={p.reduceTransparency} onChange={(v) => set({ reduceTransparency: v })} label="Solid panels instead of glass" /></label>
+      </div>
+    </section>
+  );
+}
+
 export function SettingsPanel({ status, onChanged }: { status: Status | null; onChanged: (s: Settings) => void }) {
   const set = useLoad(() => api.settings(), []);
   const dec = useLoad(() => api.decisions(), []);
   const [values, setValues] = useState<Settings | null>(null);
+  const [find, setFind] = useState("");
+  const [advanced, setAdvanced] = useState(false);
   useEffect(() => { if (set.data) setValues(set.data); }, [set.data]);
   const save = async (key: string, v: Settings[string]) => { const next = await api.saveSettings({ [key]: v }); setValues(next); onChanged(next); };
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHeader title="Settings" />
       <div className="min-h-0 flex-1 space-y-5 overflow-auto p-3">
+        <label className="flex h-9 items-center gap-2 rounded-xl border border-line-strong bg-surface px-3 focus-within:border-accent">
+          <Search className="size-4 shrink-0 text-faint" />
+          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-faint" />
+        </label>
+        {!find && <Interface />}
         {set.error && <ErrorNote>{set.error}</ErrorNote>}
         {!values && !set.error && <div className="flex justify-center py-8"><Spinner /></div>}
-        {values && GROUPS.map((g) => (
-          <section key={g.title}>
+        {values && !find && (
+          <button type="button" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}
+            className="flex w-full items-center justify-between rounded-xl border border-line bg-surface px-3 py-2 text-left text-[12.5px] text-fg hover:border-accent/50">
+            <span><span className="font-medium">{advanced ? "Showing every setting" : "Advanced settings"}</span><span className="block text-[11.5px] text-faint">Turn limits, data profiling, files and the knowledge base, programs, typed decisions</span></span>
+            <ChevronDown className={cn("size-4 text-muted transition-transform", advanced && "rotate-180")} />
+          </button>
+        )}
+        {values && GROUPS.filter((g) => (find ? true : advanced || BASIC.has(g.title))).map((g) => {
+          const q = find.trim().toLowerCase();
+          const specs = q ? g.specs.filter((s) => `${g.title} ${s.label} ${s.help ?? ""} ${s.key}`.toLowerCase().includes(q)) : g.specs;
+          if (!specs.length) return null;
+          return (
+          <section key={g.title} className="anim-fade">
             <SectionTitle>{g.title}</SectionTitle>
-            {g.note && <p className="mb-1 text-[12px] leading-snug text-muted">{g.note}</p>}
+            {g.note && !q && <p className="mb-1 text-[12px] leading-snug text-muted">{g.note}</p>}
             <div className="divide-y divide-line/60">
-              {g.specs.map((s) => <Row key={s.key} spec={s} value={values[s.key] ?? null} onSave={(v) => save(s.key, v)} />)}
+              {specs.map((s) => <Row key={s.key} spec={s} value={values[s.key] ?? null} onSave={(v) => save(s.key, v)} />)}
             </div>
             {g.title === "From your phone or another computer" && <RemoteInfo mode={String(values.remote_access ?? "off")} />}
             {g.title === "From your phone or another computer" && <LanInfo mode={String(values.lan_access ?? "off")} />}
@@ -271,8 +322,9 @@ export function SettingsPanel({ status, onChanged }: { status: Status | null; on
               <p className="mt-1 text-[11.5px] text-faint">Now: {status.vision ? "the model can look at images." : status.runtime === "running" ? "not available (the vision part is not installed, or it is switched off)." : "known once the runtime is running."}</p>
             )}
           </section>
-        ))}
-        <Extensions />
+          );
+        })}
+        {(advanced || find) && <Extensions />}
         <section>
           <SectionTitle>Permissions you have given</SectionTitle>
           <Grants />

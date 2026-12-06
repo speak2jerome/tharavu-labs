@@ -1,6 +1,8 @@
-import { ArrowLeft, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Cpu, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
+import { ArrowLeft, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Command, Cpu, MoreHorizontal, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { usePrefs } from "./prefs";
 import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type NewChat, type Session, type SessionPatch, type Settings, type Status, type StreamState, type Workspace } from "./api";
 import { Composer, STARTERS } from "./components/Composer";
 import { LibraryPanel } from "./components/LibraryPanel";
@@ -91,7 +93,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
     return out;
   }, [sessions, find]);
   return (
-    <aside style={{ width }} className={cn("flex h-full shrink-0 flex-col", overlay ? "absolute inset-y-0 left-0 z-40 border-r border-line bg-sunken shadow-2xl" : "bg-sunken/60")}>
+    <aside style={{ width }} aria-label="Conversations" className={cn("flex h-full shrink-0 flex-col overflow-hidden rounded-2xl border border-line", overlay ? "glass-strong anim-slide absolute inset-y-0 left-0 z-40" : "glass")}>
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
         <img src="/logo.png" alt="" width={28} height={28} className="size-7 shrink-0 rounded-[7px]" />
         <span className="min-w-0 truncate text-[14.5px] font-semibold tracking-tight">Tharavu <span className="font-normal text-muted">Labs</span></span>
@@ -115,7 +117,7 @@ function Sidebar({ sessions, current, onSelect, onNew, onRename, onDelete, busy,
             <div className="px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wide text-faint">{name}</div>
             <ul className="space-y-0.5">
               {list.map((s) => (
-                <li key={s.id} className={cn("group relative rounded-md", s.id === current ? "bg-surface shadow-sm ring-1 ring-line" : "hover:bg-surface/70")}>
+                <li key={s.id} className={cn("group relative rounded-xl", s.id === current ? "bg-surface shadow-sm ring-1 ring-line" : "hover:bg-surface/60")}>
                   <button type="button" onClick={() => onSelect(s.id)} aria-current={s.id === current} className="block w-full px-2.5 py-1.5 text-left">
                     <span className="flex items-center gap-1.5">
                       {(s.status === "running" || busy === s.id) && <Dot tone="busy" />}
@@ -150,7 +152,7 @@ function StatusBar({ status, error, transcript, running, stream, onStart, onStop
   const pct = ctx && limit ? Math.min(100, Math.round((ctx.tokens / limit) * 100)) : 0;
   const speed = transcript.speed ?? status?.model.decode_tps ?? null;
   return (
-    <div className="flex h-7 shrink-0 items-center gap-3 border-t border-line bg-sunken/60 px-3 text-[11.5px] text-muted">
+    <div role="status" aria-live="polite" className="glass flex h-8 shrink-0 items-center gap-3 rounded-xl border border-line px-3 text-[11.5px] text-muted max-[720px]:rounded-none max-[720px]:border-x-0 max-[720px]:border-b-0">
       <span className="flex items-center gap-1.5">
         <Dot tone={error ? "err" : rt === "running" ? "ok" : rt === "error" ? "err" : rt === "stopped" ? "idle" : "busy"} />
         {error ? "Server unreachable" : rt === "running" ? "Ready" : rt === "starting" ? status?.runtime_detail || "Starting" : rt === "stopping" ? "Stopping" : rt === "error" ? "Start failed" : "Stopped"}
@@ -256,15 +258,19 @@ function ApprovalsMenu({ items, sessions, onOpenSession }: { items: ApprovalRequ
 const LEFT = { initial: 264, min: 200, max: 440 }, RIGHT = { initial: 440, min: 320, max: 900 };
 const RAIL_W = 58;
 
-const RAIL: { id: Tab; label: string; icon: typeof FolderTree }[] = [
-  { id: "files", label: "Files", icon: FolderTree }, { id: "data", label: "Data", icon: Database }, { id: "connections", label: "Sources", icon: Plug },
-  { id: "semantic", label: "Metrics", icon: Ruler }, { id: "knowledge", label: "Knowledge", icon: BookOpen },
-  { id: "memory", label: "Memory", icon: BookMarked }, { id: "schedules", label: "Schedules", icon: CalendarClock },
-  { id: "models", label: "Models", icon: Cpu }, { id: "settings", label: "Settings", icon: SlidersHorizontal }, { id: "system", label: "System", icon: Gauge },
+// The side panels in four groups. Simple mode shows the everyday ones (simple: true) and keeps the rest one click away.
+const RAIL: { id: Tab; label: string; icon: typeof FolderTree; group: string; simple?: boolean }[] = [
+  { id: "files", label: "Files", icon: FolderTree, group: "Work", simple: true }, { id: "knowledge", label: "Knowledge", icon: BookOpen, group: "Work", simple: true },
+  { id: "connections", label: "Sources", icon: Plug, group: "Data" }, { id: "data", label: "Data", icon: Database, group: "Data" }, { id: "semantic", label: "Metrics", icon: Ruler, group: "Data" },
+  { id: "memory", label: "Memory", icon: BookMarked, group: "Assistant" }, { id: "schedules", label: "Schedules", icon: CalendarClock, group: "Assistant" },
+  { id: "models", label: "Models", icon: Cpu, group: "Setup", simple: true }, { id: "settings", label: "Settings", icon: SlidersHorizontal, group: "Setup", simple: true }, { id: "system", label: "System", icon: Gauge, group: "Setup" },
 ];
 
 export default function App() {
   const [, toggleTheme] = useTheme();
+  const [prefs] = usePrefs();
+  const [showAll, setShowAll] = useState(false);
+  const [palette, setPalette] = useState(false);
   const [status, statusError, reloadStatus] = useStatus();
   const [approvals, reloadApprovals] = useApprovals();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -403,9 +409,10 @@ export default function App() {
   const waitingHere: Waiting[] = queue.map((q, i) => ({ id: q.id, text: q.text, position: i + 1, session: q.session })).filter((q) => q.session === current);
   const waitingSessions = useMemo(() => new Set(queue.map((q) => q.session)), [queue]);
   const cancelWaiting = (id: string) => { api.cancelQueued(id).then(reloadStatus, (e) => { fail(e); reloadStatus(); }); };
-  // Ctrl+B folds the conversations, Ctrl+Alt+B the side panel
+  // Ctrl+B folds the conversations, Ctrl+Alt+B the side panel, Ctrl+K opens the palette
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); return; }
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "b") return;
       e.preventDefault();
       if (e.altKey) setRight((v) => !v); else setLeft((v) => !v);
@@ -415,13 +422,14 @@ export default function App() {
   }, []);
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="relative flex min-h-0 flex-1">
+    <div className="flex h-full flex-col gap-2 p-2 max-[720px]:gap-0 max-[720px]:p-0">
+      <a href="#chat" className="skip-link">Skip to the conversation</a>
+      <div className="relative flex min-h-0 flex-1 gap-2 max-[720px]:gap-0">
         {left && narrow && <button type="button" aria-label="Hide conversations" onClick={() => setLeft(false)} className="absolute inset-0 z-30 cursor-default bg-black/45" />}
         {left && <Sidebar sessions={sessions} current={current} onSelect={openSession} onNew={() => setDialog("new")} busy={status?.busy_session ?? null} workspaces={workspaces}
           onRename={(s) => void rename(s)} onDelete={(s) => void remove(s)} waiting={waitingSessions} width={narrow ? Math.min(leftW, vw - 52) : leftW} overlay={narrow} />}
         {left && !narrow && <Resizer side="left" width={leftW} setWidth={setLeftW} min={LEFT.min} max={LEFT.max} initial={LEFT.initial} onCollapse={() => setLeft(false)} label="Width of the conversations list" />}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main id="chat" tabIndex={-1} className="glass flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-line outline-none max-[720px]:rounded-none max-[720px]:border-0">
           <header className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-2">
             <IconButton label={left ? "Hide conversations (Ctrl+B)" : "Show conversations (Ctrl+B)"} onClick={() => setLeft(!left)}>{left ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}</IconButton>
             <h2 className="min-w-0 flex-1 truncate px-1 text-[13.5px] font-semibold text-fg">{title}</h2>
@@ -455,7 +463,7 @@ export default function App() {
         </main>
         {right && !narrow && <Resizer side="right" width={rightW} setWidth={setRightW} min={RIGHT.min} max={rightMax} initial={RIGHT.initial} onCollapse={() => setRight(false)} label="Width of the side panel" />}
         {right && (
-          <aside style={narrow ? undefined : { width: rightW }} className={cn("flex h-full shrink-0 flex-col bg-bg", narrow && "absolute inset-0 z-30")}>
+          <aside style={narrow ? undefined : { width: rightW }} aria-label="Side panel" className={cn("flex h-full shrink-0 flex-col overflow-hidden", narrow ? "glass-strong absolute inset-0 z-30" : "glass anim-slide rounded-2xl border border-line")}>
             {narrow && (
               <div className="flex h-12 shrink-0 items-stretch border-b border-line bg-sunken/60">
                 <button type="button" onClick={() => setRight(false)} className="flex shrink-0 items-center gap-1 border-r border-line px-3 text-[13px] font-medium text-fg active:bg-surface">
@@ -486,24 +494,46 @@ export default function App() {
             </ErrorBoundary>
           </aside>
         )}
-        {!narrow && <nav aria-label="Side panels" style={{ width: RAIL_W }} className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto border-l border-line bg-sunken/60 py-1.5">
+        {!narrow && <nav aria-label="Side panels" style={{ width: RAIL_W }} className="glass relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto rounded-2xl border border-line py-1.5">
           <button type="button" onClick={() => setRight(!right)} title={right ? "Hide the side panel (Ctrl+Alt+B)" : "Show the side panel (Ctrl+Alt+B)"} aria-label={right ? "Hide the side panel" : "Show the side panel"}
             className="mb-1 flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface/70 hover:text-fg">
             {right ? <PanelRightClose className="size-4" /> : <PanelRightOpen className="size-4" />}
           </button>
-          {RAIL.map((t) => {
+          {RAIL.filter((t) => prefs.mode === "advanced" || showAll || t.simple || tab === t.id).map((t, i, list) => {
             const on = right && tab === t.id;
             return (
-              <button key={t.id} type="button" onClick={() => pickTab(t.id)} aria-pressed={on} title={on ? `Hide ${t.label}` : t.label}
-                className={cn("flex w-[50px] flex-col items-center gap-0.5 rounded-md py-1.5 text-[10px] font-medium leading-none",
-                  on ? "bg-surface text-accent shadow-sm ring-1 ring-line" : "text-muted hover:bg-surface/70 hover:text-fg")}>
-                <t.icon className="size-[17px]" />{t.label}
-              </button>
+              <div key={t.id} className="contents">
+                {i > 0 && list[i - 1]!.group !== t.group && <span aria-hidden className="my-1 h-px w-8 shrink-0 bg-line" />}
+                <button type="button" onClick={() => pickTab(t.id)} aria-pressed={on} title={on ? `Hide ${t.label}` : `${t.label} (${t.group})`}
+                  className={cn("flex w-[50px] shrink-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium leading-none",
+                    on ? "bg-surface text-accent shadow-sm ring-1 ring-line" : "text-muted hover:bg-surface/60 hover:text-fg")}>
+                  <t.icon className="size-[18px]" />{t.label}
+                </button>
+              </div>
             );
           })}
+          {prefs.mode === "simple" && (
+            <button type="button" onClick={() => setShowAll(!showAll)} aria-expanded={showAll} title={showAll ? "Show the everyday panels only" : "Sources, data, metrics, memory, schedules, system"}
+              className="mt-1 flex w-[50px] shrink-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium leading-none text-muted hover:bg-surface/60 hover:text-fg">
+              {showAll ? <ChevronsDownUp className="size-[18px]" /> : <MoreHorizontal className="size-[18px]" />}{showAll ? "Fewer" : "More"}
+            </button>
+          )}
+          <button type="button" onClick={() => setPalette(true)} title="Go to anything (Ctrl+K)" aria-label="Go to anything"
+            className="mt-auto flex w-[50px] shrink-0 flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-medium leading-none text-muted hover:bg-surface/60 hover:text-fg">
+            <Command className="size-[18px]" />Ctrl K
+          </button>
         </nav>}
       </div>
       <StatusBar status={status} error={statusError} transcript={transcript} running={running} stream={stream} onStart={start} onStop={stopRuntime} />
+      {palette && <CommandPalette onClose={() => setPalette(false)} items={[
+        { id: "new", label: "New conversation", group: "Actions", icon: <Plus className="size-4" />, run: () => setDialog("new") },
+        { id: "ws", label: "Workspaces", hint: "open a folder, the default", group: "Actions", icon: <FolderTree className="size-4" />, run: () => setDialog("workspaces") },
+        { id: "theme", label: "Switch between light and dark", group: "Actions", icon: <Moon className="size-4" />, run: toggleTheme },
+        status?.runtime === "running" ? { id: "stop", label: "Stop the runtime", hint: "frees the graphics card", group: "Actions", icon: <Square className="size-4" />, run: stopRuntime }
+          : { id: "start", label: "Start the runtime", hint: "loads the model", group: "Actions", icon: <Play className="size-4" />, run: start },
+        ...RAIL.map((t) => ({ id: `tab-${t.id}`, label: t.label, hint: t.group, group: "Panels", icon: <t.icon className="size-4" />, run: () => showTab(t.id) })),
+        ...sessions.slice(0, 30).map((s) => ({ id: `s-${s.id}`, label: s.title.replace(/^⏱\s*/, ""), hint: fmtAge(s.updated_at), group: "Conversations", icon: <Clock className="size-4" />, run: () => openSession(s.id) })),
+      ]} />}
       {dialog === "new" && <NewChatDialog currentWorkspace={workspace} memoryDefault={(settings?.memory_default as MemoryMode | undefined) ?? "facts"} onClose={() => setDialog(null)} onCreate={createChat} />}
       {dialog === "workspaces" && <WorkspacesDialog session={session} onClose={() => setDialog(null)} onChanged={() => { loadWorkspaces(); loadSessions(); }}
         onMove={async (wid) => { if (!current) return; const s = await api.updateSession(current, { workspace: wid }); setSessions((list) => list.map((x) => (x.id === s.id ? { ...x, ...s } : x))); setOpenFile(null); }} />}

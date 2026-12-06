@@ -38,13 +38,13 @@ export function fmtWhen(epoch: number | null | undefined): string {
 }
 
 /** A text field without a width (give it one), and the usual full-width one. */
-export const fieldCls = "h-8 rounded-md border border-line-strong bg-surface px-2.5 text-[13px] text-fg outline-none focus:border-accent disabled:opacity-60";
+export const fieldCls = "h-9 rounded-xl border border-line-strong bg-surface px-3 text-[13px] text-fg shadow-[inset_0_1px_2px_rgb(0_0_0/0.04)] outline-none placeholder:text-faint focus:border-accent focus:ring-4 focus:ring-accent/15 disabled:opacity-60";
 export const inputCls = `${fieldCls} w-full`;
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-1.5 flex items-center gap-2">
-      <h3 className="min-w-0 flex-1 text-[11.5px] font-semibold uppercase tracking-wide text-faint">{children}</h3>
+      <h3 className="min-w-0 flex-1 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-faint">{children}</h3>
       {action}
     </div>
   );
@@ -53,8 +53,8 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)}
-      className={cn("relative h-[18px] w-8 shrink-0 rounded-full transition-colors disabled:opacity-50", checked ? "bg-accent" : "bg-line-strong")}>
-      <span className={cn("absolute top-0.5 size-3.5 rounded-full bg-white shadow transition-all", checked ? "left-4" : "left-0.5")} />
+      className={cn("relative h-6 w-10 shrink-0 rounded-full transition-colors disabled:opacity-50", checked ? "bg-accent" : "bg-line-strong")}>
+      <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow-md transition-all duration-200", checked ? "left-[18px]" : "left-0.5")} />
     </button>
   );
 }
@@ -96,10 +96,10 @@ export function Button({ variant = "outline", size = "md", busy, className, chil
       {...rest}
       disabled={disabled || busy}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-50",
-        size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-8 px-3 text-[13px]",
-        variant === "primary" && "bg-accent text-accent-fg hover:brightness-110",
-        variant === "outline" && "border border-line-strong bg-surface text-fg hover:bg-sunken",
+        "inline-flex items-center justify-center gap-1.5 rounded-xl font-medium whitespace-nowrap active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
+        size === "sm" ? "h-8 px-3 text-[12.5px]" : "h-9 px-3.5 text-[13px]",
+        variant === "primary" && "bg-accent text-accent-fg shadow-[0_1px_2px_rgb(0_0_0/0.12),inset_0_1px_0_rgb(255_255_255/0.18)] hover:brightness-110",
+        variant === "outline" && "border border-line-strong bg-surface text-fg shadow-[0_1px_2px_rgb(0_0_0/0.04)] hover:border-accent/50 hover:bg-raised",
         variant === "ghost" && "text-muted hover:bg-sunken hover:text-fg",
         variant === "danger" && "border border-err/40 text-err hover:bg-err-soft",
         className,
@@ -117,7 +117,7 @@ export function IconButton({ label, className, children, ...rest }: ButtonHTMLAt
       {...rest}
       aria-label={label}
       title={label}
-      className={cn("inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-sunken hover:text-fg disabled:opacity-40", className)}
+      className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-sunken hover:text-fg active:scale-95 disabled:opacity-40", className)}
     >
       {children}
     </button>
@@ -134,7 +134,7 @@ const TONES = {
 } as const;
 
 export function Badge({ tone = "neutral", children, className }: { tone?: keyof typeof TONES; children: ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-1 rounded border px-1.5 py-px text-[11px] font-medium leading-4", TONES[tone], className)}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-px text-[11px] font-medium leading-4", TONES[tone], className)}>{children}</span>;
 }
 
 export function Spinner({ className }: { className?: string }) {
@@ -168,5 +168,5 @@ export function Empty({ icon, title, children }: { icon?: ReactNode; title: stri
 }
 
 export function ErrorNote({ children }: { children: ReactNode }) {
-  return <div role="alert" className="rounded-md border border-err/30 bg-err-soft px-3 py-2 text-[12.5px] text-err">{children}</div>;
+  return <div role="alert" className="anim-fade rounded-xl border border-err/30 bg-err-soft px-3 py-2 text-[12.5px] text-err">{children}</div>;
 }
