@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.6.1 — unreleased
+## 0.6.1 — 2026-12-06
 
 The first published release with everything in 0.6.0 below: onboarding, a harness per chat, folders as workspaces,
 Ollama, keeping things from the chat, the knowledge base's drop-in, and the new look. 0.6.0 was tagged but never
