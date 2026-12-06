@@ -11,6 +11,9 @@ Newest first. Covers files in the project and changes made to the machine.
   (`da forget`, `da kb add/note/remove`, `da sem suggest-retire`, `da guide keeping`). Phase F: the new look
   (`index.css`, `prefs.ts`, `CommandPalette.tsx`). Phase G: onboarding (`onboarding.py`, `Onboarding.tsx`).
 - Quick fit: impossible speed projections dropped. UC-29. `docs/api.md` §19, README. D-073 … D-078, T-068.
+- Onboarding's "What fits" says "speed: the benchmark measures it" (with LLMDyno's projection on hover) where a
+  projection was dropped. The mock's quick fit is now the six candidates the live quick fit found on the RTX 5080.
+  Screenshots of the whole journey in `docs/screenshots/onboarding/` (from the mock, this PC's real specs and fit).
 
 ### Machine
 - The Studio restarted on the new code while idle. A test folder `H:\Python\uc_folder_test` made and removed; a

@@ -12,6 +12,29 @@ those made to the machine it was built on, with the reasons and the tests) is in
   use the Studio, your data sources included. Requests that name another site are still refused, so a web page
   elsewhere cannot use your browser to reach it, and the agent's own API stays on this computer.
   `tharavu lan` lists the addresses; allow port 8790 for private networks in the firewall.
+- **Onboarding.** The first time the Studio opens it asks your name, checks this computer (Docker, LLMDyno, the
+  graphics card, disk space, the sandbox, Ollama), runs a quick fit from the model files' headers and recommends a
+  model and a harness. You can pick another, choose a default folder, drop in documents for the knowledge base, and
+  start a full benchmark now or later. Every step can be skipped and changed later.
+- **A harness per chat.** Each conversation can run on Pi, OpenCode or Qwen Code, chosen when it starts; a chat that
+  changes harness hands over what was done so far.
+- **Folders as workspaces.** Any folder on the computer can be a workspace, as in a code editor: its files are the
+  data, read-only if you like, and what the analyst makes goes into its own subfolder. A default folder is set in
+  onboarding; the workspaces you had keep working as they were.
+- **Ollama.** Search Ollama's library and Hugging Face from **Models**, pull a model with progress, see whether it
+  fits this computer before downloading, and chat with it; the graphics card is handed between Ollama and the
+  local runtime. Models can be benchmarked from the same place, and removed with their files.
+- **Keep things from the chat.** Ask the analyst to remember or forget something, add a note or a document to the
+  knowledge base, or retire a definition: each change is shown to you for approval first.
+- **The knowledge base takes dropped files**, with a choice of how they are cut (automatic, fixed size, paragraphs,
+  headings, pages, sentences) and searched (by meaning, by words, or both; how many passages, their neighbours, a
+  minimum similarity), per collection or per document, with a preview.
+
+### Changed
+- **A new look.** Glass panels, rounder corners and quieter motion; contrast checked to WCAG AA; **Simple** and
+  **Advanced** modes, so the everyday screens stay short and every setting is still there; text size, reduced motion
+  and reduced transparency in **Settings → Interface**; Ctrl+K finds any screen, setting or action.
+- **The quick fit drops speed projections a graphics card cannot reach** and says that the benchmark measures them.
 
 ## 0.5.0 — 2026-12-02
 

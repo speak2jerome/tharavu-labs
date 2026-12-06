@@ -376,8 +376,13 @@ export const mockMore: More = {
   async benchQuickFit() {
     await wait(900);
     return { ctx: 65536, note: null, specs: { gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_mib: 16303 }], ram_gb: 61.6, cpu: "AMD Ryzen 9 9900X3D" }, candidates: [
-      { repo: "unsloth/Qwen3.8-27B-GGUF", family: "Qwen3.8 27B", kind: "dense", why: "Best local analyst in the benchmarks here.", downloaded: true, best: { quant: "UD-IQ3_XXS", size_bytes: 11_200_000_000, verdict: "fits", decode_tps: 54, headroom_mib: 1400, warnings: [] } },
-      { repo: "unsloth/Qwen4-35B-A3B-GGUF", family: "Qwen4 35B-A3B", kind: "moe", why: "Three times as fast; checks less.", downloaded: true, best: { quant: "UD-IQ4_XS", size_bytes: 32_000_000_000, verdict: "fits", decode_tps: 71, headroom_mib: 2100, warnings: ["experts on the CPU"] } },
+      // what the live quick fit found on the RTX 5080 (2026-12-06), so that the screens show what a user sees
+      { repo: "unsloth/Qwen3.8-27B-GGUF", family: "Qwen3.8 27B", kind: "dense", why: "Best local analyst in the benchmarks here.", downloaded: true, best: { quant: "UD-IQ3_XXS", size_bytes: 10_934_860_704, verdict: "fits", decode_tps: 56.6, headroom_mib: 1400, warnings: [] } },
+      { repo: "unsloth/Qwen3.6-35B-A3B-GGUF", family: "Qwen3.6 35B-A3B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-Q2_K_XL", size_bytes: 12_290_628_576, verdict: "fits", decode_tps: null, headroom_mib: 2600, warnings: [], speed_note: "LLMDyno projected 344 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
+      { repo: "unsloth/gemma-4-26B-A4B-it-GGUF", family: "Gemma 4 26B-A4B", kind: "MoE", why: null, downloaded: false, best: { quant: "UD-Q3_K_M", size_bytes: 12_728_497_888, verdict: "tight", decode_tps: null, headroom_mib: 600, warnings: [], speed_note: "LLMDyno projected 244 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
+      { repo: "unsloth/gemma-4-12b-it-GGUF", family: "Gemma 4 12B", kind: "dense", why: null, downloaded: false, best: { quant: "Q8_0", size_bytes: 12_669_647_680, verdict: "fits", decode_tps: null, headroom_mib: 2100, warnings: [], speed_note: "LLMDyno projected 3626 tokens a second, more than this card can do (at most about 83); the full benchmark measures it" } },
+      { repo: "unsloth/Qwen3.5-9B-GGUF", family: "Qwen3.5 9B", kind: "dense", why: null, downloaded: false, best: { quant: "UD-Q8_K_XL", size_bytes: 12_974_040_288, verdict: "fits", decode_tps: 54.5, headroom_mib: 1800, warnings: [] } },
+      { repo: "ggml-org/gpt-oss-20b-GGUF", family: "gpt-oss 20B", kind: "MoE", why: null, downloaded: false, best: { quant: "MXFP4", size_bytes: 12_109_566_624, verdict: "fits", decode_tps: null, headroom_mib: 2400, warnings: [], speed_note: "LLMDyno projected 231 tokens a second, more than this card can do (at most about 200); the full benchmark measures it" } },
     ] };
   },
   async benchStart(body) {

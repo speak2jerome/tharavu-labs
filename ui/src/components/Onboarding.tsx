@@ -150,7 +150,8 @@ export function Onboarding({ initialName, onDone }: { initialName: string; onDon
                         <span className="min-w-0 flex-1 truncate font-medium text-fg">{c.family ?? c.repo}</span>
                         {c.best ? <><span className="text-faint">{c.best.quant} · {fmtBytes(c.best.size_bytes)}</span>
                           <Badge tone={c.best.verdict === "fits" ? "ok" : "warn"}>{c.best.verdict === "fits" ? "fits" : c.best.verdict ?? "?"}</Badge>
-                          {c.best.decode_tps ? <span className="tabular-nums text-faint">~{Math.round(c.best.decode_tps)} tok/s</span> : null}</> : <span className="text-faint">{c.error ?? "could not be estimated"}</span>}
+                          {c.best.decode_tps ? <span className="tabular-nums text-faint">~{Math.round(c.best.decode_tps)} tok/s</span>
+                            : c.best.speed_note ? <span className="text-faint" title={c.best.speed_note}>speed: the benchmark measures it</span> : null}</> : <span className="text-faint">{c.error ?? "could not be estimated"}</span>}
                       </li>
                     ))}
                   </ul>

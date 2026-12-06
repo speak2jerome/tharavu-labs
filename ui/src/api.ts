@@ -129,7 +129,7 @@ export type BenchJob = {
   plan?: { status: string; counts: Record<string, number>; runs: BenchRun[]; leaderboard?: BenchRow[] };
 };
 export type QuickFitCandidate = { repo: string; family: string | null; kind: string | null; why: string | null; downloaded: boolean | null; error?: string;
-  best: { quant: string; size_bytes: number | null; verdict: string | null; decode_tps: number | null; headroom_mib: number | null; warnings: string[] } | null };
+  best: { quant: string; size_bytes: number | null; verdict: string | null; decode_tps: number | null; headroom_mib: number | null; warnings: string[]; speed_note?: string } | null };
 export type OnboardingState = { done: boolean; existing: boolean; user_name: string; onboarding: { done_at?: number | null; skipped?: string[]; choice?: Record<string, unknown> } };
 export type CheckItem = { id: string; label: string; ok: boolean; detail: string; fix: string | null; optional?: boolean };
 export type Checks = { machine: Record<string, unknown>; items: CheckItem[]; ready: boolean };
