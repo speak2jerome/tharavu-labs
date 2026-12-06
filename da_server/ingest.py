@@ -377,6 +377,108 @@ def cut(blocks: list[Block], target: int = TARGET, hard: int = HARD, overlap: in
     return parts
 
 
+# ---------------------------------------------------------------------------------------------- other ways to cut
+# "auto" is cut() above, with its size fitted to the embedder; the others are for documents it does not suit, chosen
+# per collection (or per document) in the Studio's Knowledge panel.
+STRATEGIES = {
+    "auto": "Optimal: by the document's own structure (sections, pages, paragraphs), sized for the embedder",
+    "fixed": "Fixed size: windows of the same length, overlapping, whatever the structure",
+    "paragraphs": "Paragraphs: one part per paragraph, short ones joined",
+    "headings": "Sections: one part per heading and what follows it",
+    "pages": "Pages: one part per page or slide",
+    "sentences": "Sentences: a few sentences per part, overlapping by one",
+}
+
+
+def size_for(embedder: str | None) -> int:
+    """The part size an embedder reads well: MiniLM reads about 256 tokens (≈ 900 characters); a model behind an
+    endpoint usually takes 512 or more; word hashing has no limit but finer parts find better."""
+    e = (embedder or "").lower()
+    if e.startswith("endpoint:"):
+        return 1800
+    return TARGET
+
+
+def _windows(text: str, size: int, overlap: int) -> list[str]:
+    out, i = [], 0
+    while i < len(text):
+        end = min(len(text), i + size)
+        if end < len(text):
+            sp = text.rfind(" ", i + size // 2, end)
+            end = sp if sp > 0 else end
+        out.append(text[i:end].strip())
+        if end >= len(text):
+            break
+        i = max(end - overlap, i + 1)
+    return [w for w in out if w]
+
+
+def cut_with(blocks: list[Block], strategy: str = "auto", size: int | None = None, overlap: int | None = None,
+             embedder: str | None = None) -> list[Part]:
+    """Blocks into parts, by a strategy (STRATEGIES). `size` and `overlap` in characters (None: fitted to the
+    embedder). Every part keeps the page it starts on and the headings above it."""
+    if strategy not in STRATEGIES:
+        raise ValueError(f"no such way of cutting: {strategy} (choose from {', '.join(STRATEGIES)})")
+    size = max(200, min(8000, int(size or size_for(embedder))))
+    overlap = max(0, min(size // 2, int(OVERLAP * size / TARGET if overlap is None else overlap)))
+    hard = HARD if size == TARGET else size + size // 2          # the default cuts exactly as it always has
+    if strategy == "auto":
+        return cut(blocks, target=size, hard=hard, overlap=overlap)
+    parts: list[Part] = []
+
+    def add(text: str, page, heading: str) -> None:
+        for piece in ([text] if len(text) <= hard else _windows(text, size, overlap)):
+            if piece.strip():
+                parts.append(Part(len(parts), piece.strip(), page, heading))
+
+    if strategy == "fixed":
+        text, starts = "", []                  # the whole text, and where each block starts (for its page and heading)
+        for b in blocks:
+            starts.append((len(text), b.page, b.heading))
+            text += (("## " + b.text) if b.head else b.text) + "\n\n"
+        for w in _windows(text.strip(), size, overlap):
+            at = text.find(w[:60])
+            meta = next(((p, h) for s, p, h in reversed(starts) if s <= max(at, 0)), (None, ""))
+            parts.append(Part(len(parts), w, meta[0], meta[1]))
+        return parts
+    if strategy == "sentences":
+        sents = [(s.strip(), b.page, b.heading) for b in blocks for s in _SENT.split(b.text) if s.strip()]
+        i = 0
+        while i < len(sents):
+            j, n = i, 0
+            while j < len(sents) and (n == 0 or n + len(sents[j][0]) <= size):
+                n += len(sents[j][0]) + 1
+                j += 1
+            add(" ".join(s for s, _, _ in sents[i:j]), sents[i][1], sents[i][2])
+            i = j - 1 if j - i > 1 and overlap else j          # one sentence shared with the next part
+        return parts
+    groups: list[tuple[list[str], int | None, str]] = []
+    for b in blocks:
+        text = ("## " + b.text) if b.head else b.text
+        if strategy == "paragraphs":
+            # a heading opens a part of its own and keeps the paragraph after it; a paragraph joins the part before
+            # only while that part is still short (or is just a heading)
+            prev = groups[-1][0] if groups else None
+            joins = prev is not None and not b.head and (prev[-1].startswith("## ") or len("\n\n".join(prev)) < MIN)
+            if joins:
+                prev.append(text)
+            else:
+                groups.append(([text], b.page, b.heading))
+        elif strategy == "headings":
+            if b.head or not groups:
+                groups.append(([text], b.page, b.heading))
+            else:
+                groups[-1][0].append(text)
+        else:                                              # pages
+            if not groups or (b.page is not None and b.page != groups[-1][1]):
+                groups.append(([text], b.page, b.heading))
+            else:
+                groups[-1][0].append(text)
+    for texts, page, heading in groups:
+        add("\n\n".join(texts), page, heading)
+    return parts
+
+
 def describe(info: dict) -> str:
     """`PDF, 148 pages, 412,000 characters` for messages."""
     names = {"pdf": "PDF", "word": "Word document", "slides": "presentation", "table": "table", "html": "web page",

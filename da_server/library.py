@@ -58,7 +58,50 @@ def db() -> sqlite3.Connection:
                 CREATE VIRTUAL TABLE IF NOT EXISTS parts_fts USING fts5(text, heading, doc UNINDEXED, n UNINDEXED,
                     collection UNINDEXED, tokenize = 'porter unicode61');
             """)
+            # R-023: how a collection cuts and searches, and a document's own way of cutting (added to libraries
+            # made before; NULL means the defaults)
+            for table, column in (("collections", "settings"), ("documents", "chunking")):
+                try:
+                    _db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                except sqlite3.OperationalError:
+                    pass                                   # there already
         return _db
+
+
+DEFAULT_SETTINGS = {"chunking": {"strategy": "auto", "size": None, "overlap": None},
+                    "retrieval": {"mode": "hybrid", "k": None, "neighbors": 0, "min_similarity": 0.0}}
+MODES = ("hybrid", "meaning", "words")
+
+
+def clean_settings(s: dict | None, base: dict | None = None) -> dict:
+    """A collection's settings, checked, over `base` (the defaults)."""
+    out = json.loads(json.dumps(base or DEFAULT_SETTINGS))
+    for part in ("chunking", "retrieval"):
+        for k, v in ((s or {}).get(part) or {}).items():
+            if k not in out[part]:
+                raise LibraryError(f"'{k}' is not a {part} setting")
+            out[part][k] = v
+    c, r = out["chunking"], out["retrieval"]
+    if c["strategy"] not in ingest.STRATEGIES:
+        raise LibraryError(f"no such way of cutting: {c['strategy']}")
+    for k, lo, hi in (("size", 200, 8000), ("overlap", 0, 4000)):
+        if c[k] not in (None, ""):
+            c[k] = max(lo, min(hi, int(c[k])))
+        else:
+            c[k] = None
+    if r["mode"] not in MODES:
+        raise LibraryError(f"no such way of searching: {r['mode']} (choose from {', '.join(MODES)})")
+    r["k"] = None if r["k"] in (None, "") else max(1, min(30, int(r["k"])))
+    r["neighbors"] = max(0, min(3, int(r["neighbors"] or 0)))
+    r["min_similarity"] = max(0.0, min(0.95, float(r["min_similarity"] or 0)))
+    return out
+
+
+def settings_of(c: dict) -> dict:
+    try:
+        return clean_settings(json.loads(c.get("settings") or "{}"))
+    except (ValueError, LibraryError):
+        return clean_settings(None)
 
 
 def close() -> None:
@@ -74,12 +117,13 @@ def _files_dir(cid: str) -> Path:
 
 
 # ====================================================================== collections
-_COLL = "id, name, description, kind, workspace, default_on, embedder, store, created_at, updated_at"
+_COLL = "id, name, description, kind, workspace, default_on, embedder, store, created_at, updated_at, settings"
 
 
 def _coll_row(r) -> dict:
     d = dict(zip(_COLL.split(", "), r))
     d["default_on"] = bool(d["default_on"])
+    d["settings"] = settings_of(d)
     return d
 
 
@@ -107,9 +151,9 @@ def collection(cid: str) -> dict:
 def _new_collection(cid: str, name: str, description: str, kind: str, workspace: str | None, default_on: bool) -> dict:
     now = time.time()
     with _lock:
-        db().execute("INSERT INTO collections VALUES (?,?,?,?,?,?,?,?,?,?)",
+        db().execute(f"INSERT INTO collections ({_COLL}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                      (cid, name, description, kind, workspace, 1 if default_on else 0, vectors.embedder().name,
-                      vectors.store().name, now, now))
+                      vectors.store().name, now, now, None))
     return collection(cid)
 
 
@@ -122,8 +166,16 @@ def create_collection(name: str, description: str = "", default_on: bool = True)
     return _new_collection("kb_" + secrets.token_hex(4), name, (description or "").strip()[:400], "kb", None, default_on)
 
 
-def update_collection(cid: str, name: str | None = None, description: str | None = None, default_on: bool | None = None) -> dict:
+def update_collection(cid: str, name: str | None = None, description: str | None = None, default_on: bool | None = None,
+                      settings: dict | None = None) -> dict:
+    """Rename, describe, switch on by default, or change how it cuts and searches. A new way of cutting applies to
+    documents added from now on; `reindex` cuts the ones already there again."""
     c = collection(cid)
+    if settings is not None:
+        new = clean_settings(settings, c["settings"])
+        with _lock:
+            db().execute("UPDATE collections SET settings = ?, updated_at = ? WHERE id = ?", (json.dumps(new), time.time(), cid))
+        c = collection(cid)
     if name is not None:
         name = " ".join(name.split())[:60]
         if not name:
@@ -170,11 +222,16 @@ def uploads_collection(wid: str, create: bool = True) -> str | None:
 
 
 # ====================================================================== documents
-_DOC = "id, collection, name, title, path, kind, bytes, chars, pages, parts, sha, status, error, added_at, added_by"
+_DOC = "id, collection, name, title, path, kind, bytes, chars, pages, parts, sha, status, error, added_at, added_by, chunking"
 
 
 def _doc_row(r) -> dict:
-    return dict(zip(_DOC.split(", "), r))
+    d = dict(zip(_DOC.split(", "), r))
+    try:
+        d["chunking"] = json.loads(d["chunking"]) if d.get("chunking") else None
+    except ValueError:
+        d["chunking"] = None
+    return d
 
 
 def documents(cid: str | None = None) -> list[dict]:
@@ -238,22 +295,48 @@ def _forget_parts(doc: dict) -> None:
         print(f"[library] could not delete the vectors of {doc['id']}: {type(e).__name__}: {e}", flush=True)
 
 
-def add(cid: str, src: Path, name: str | None = None, by: str = "user", stored_path: str | None = None) -> dict:
+def _cutting(c: dict, chunking: dict | None) -> dict:
+    """The way a document is cut: its own (`chunking`), else its collection's."""
+    return clean_settings({"chunking": chunking or {}}, c["settings"])["chunking"]
+
+
+def parts_of(src: Path, c: dict, chunking: dict | None = None) -> tuple[list, dict]:
+    blocks, info = ingest.read(src)
+    how = _cutting(c, chunking)
+    return ingest.cut_with(blocks, how["strategy"], how["size"], how["overlap"], c.get("embedder")), info
+
+
+def preview(src: Path, cid: str, chunking: dict | None = None, limit: int = 40) -> dict:
+    """How a file would be cut with these settings, without keeping anything: {parts: [{n, page, heading, text,
+    chars}], total, sizes: {min, median, max}, strategy}."""
+    c = collection(cid)
+    parts, info = parts_of(Path(src), c, chunking)
+    sizes = sorted(len(p.text) for p in parts) or [0]
+    return {"total": len(parts), "strategy": _cutting(c, chunking), "kind": info.get("kind"),
+            "sizes": {"min": sizes[0], "median": sizes[len(sizes) // 2], "max": sizes[-1]},
+            "parts": [{"n": p.n, "page": p.page, "heading": p.heading, "text": p.text[:1200], "chars": len(p.text)} for p in parts[:limit]]}
+
+
+def add(cid: str, src: Path, name: str | None = None, by: str = "user", stored_path: str | None = None,
+        chunking: dict | None = None) -> dict:
     """Read, cut and index a file into a collection. A document of the same name in the collection is replaced.
 
     `stored_path`: where the file itself lives when it is not copied into the library (an upload stays in its
     workspace: the path relative to it). Without it the file is copied into the library's own folder.
+    `chunking`: this document's own way of being cut ({"strategy", "size", "overlap"}); None: the collection's.
     Returns the document record; `status` is "ready", or "error" with `error` saying why it could not be read."""
     c = collection(cid)
     src = Path(src)
     name = (name or src.name).strip() or src.name
     sha = _sha(src)
+    if chunking:
+        chunking = _cutting(c, chunking)                      # checked now, before anything is stored
     with _lock:
         old = db().execute(f"SELECT {_DOC} FROM documents WHERE collection = ? AND lower(name) = lower(?)", (cid, name)).fetchone()
     if old is not None:
         old = _doc_row(old)
-        if old["sha"] == sha and old["status"] == "ready":
-            return old                                         # the same file again: nothing to do
+        if old["sha"] == sha and old["status"] == "ready" and (chunking or None) == (old.get("chunking") or None):
+            return old                                         # the same file again, cut the same way: nothing to do
         remove(old["id"], keep_file=bool(stored_path))
     doc_id = "d_" + secrets.token_hex(5)
     if stored_path is None:
@@ -265,12 +348,11 @@ def add(cid: str, src: Path, name: str | None = None, by: str = "user", stored_p
         path = stored_path
     rec = {"id": doc_id, "collection": cid, "name": name, "title": Path(name).stem.replace("_", " "), "path": path, "kind": "",
            "bytes": src.stat().st_size, "chars": 0, "pages": None, "parts": 0, "sha": sha, "status": "indexing", "error": None,
-           "added_at": time.time(), "added_by": by}
+           "added_at": time.time(), "added_by": by, "chunking": json.dumps(chunking) if chunking else None}
     with _lock:
-        db().execute("INSERT INTO documents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [rec[k] for k in _DOC.split(", ")])
+        db().execute(f"INSERT INTO documents ({_DOC}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", [rec[k] for k in _DOC.split(", ")])
     try:
-        blocks, info = ingest.read(src)
-        parts = ingest.cut(blocks)
+        parts, info = parts_of(src, c, chunking)
         emb = vectors.embedder(c.get("embedder"))
         if emb.name != c.get("embedder") and not documents_ready(cid):
             with _lock:                                        # an empty collection takes whatever embeds today
@@ -372,7 +454,8 @@ def reindex(cid: str) -> dict:
         if c["kind"] == "kb":                                 # add() would copy the file onto itself: move it aside first
             tmp = f.with_name(f.stem + ".re" + f.suffix)       # keeps its extension: that is how it is read
             f.replace(tmp)
-        r = add(cid, tmp or f, name=d["name"], by=d["added_by"], stored_path=None if c["kind"] == "kb" else d["path"])
+        r = add(cid, tmp or f, name=d["name"], by=d["added_by"], stored_path=None if c["kind"] == "kb" else d["path"],
+                chunking=d.get("chunking"))
         if tmp is not None:
             tmp.unlink(missing_ok=True)
         done += r["status"] == "ready"
@@ -396,19 +479,26 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
     """The parts that best answer `query` among the given collections (or inside one document).
     Returns {"hits": [...], "notes": [...]}; a hit: {doc, name, collection, collection_name, n, page, heading, text,
     score, similarity, by: "meaning" | "words" | "both"}."""
-    k = int(k or config.settings().get("kb_results") or 6)
     notes: list[str] = []
     cids = [c for c in dict.fromkeys(cids)]
     if not cids or not (query or "").strip():
         return {"hits": [], "notes": notes}
-    wide = max(24, k * 4)
-    ranks: dict[tuple[str, int], dict] = {}
-
-    by_meaning: list[tuple[str, float]] = []
+    colls: dict[str, dict] = {}
     for cid in cids:
         try:
-            c = collection(cid)
+            colls[cid] = collection(cid)
         except KeyError:
+            continue
+    how = {cid: c["settings"]["retrieval"] for cid, c in colls.items()}      # each collection searches its own way
+    k = int(k or 0) or max([h["k"] or 0 for h in how.values()] or [0]) or int(config.settings().get("kb_results") or 6)
+    wide = max(24, k * 4)
+    ranks: dict[tuple[str, int], dict] = {}
+    words_only = {cid for cid, h in how.items() if h["mode"] == "words"}
+    meaning_only = {cid for cid, h in how.items() if h["mode"] == "meaning"}
+
+    by_meaning: list[tuple[str, float]] = []
+    for cid, c in colls.items():
+        if cid in words_only:
             continue
         if not vectors.available(c.get("embedder") or ""):
             notes.append(f"'{c['name']}' was searched by wording only: its vectors were made with '{c.get('embedder')}', "
@@ -416,7 +506,9 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
             continue
         try:
             vec = vectors.embedder(c["embedder"]).embed([query])[0]
-            by_meaning += vectors.store(c.get("store")).query(cid, vec, wide, {"doc": doc} if doc else None)
+            floor = how[cid]["min_similarity"]
+            by_meaning += [(pid, sim) for pid, sim in vectors.store(c.get("store")).query(cid, vec, wide, {"doc": doc} if doc else None)
+                           if sim >= floor]
         except Exception as e:
             notes.append(f"'{c['name']}' was searched by wording only ({type(e).__name__})")
     by_meaning.sort(key=lambda x: (-x[1], x[0]))
@@ -425,13 +517,14 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
         ranks[(d, int(n))] = {"score": 1.0 / (RRF_K + rank + 1), "similarity": round(sim, 3), "by": "meaning", "words": 10 ** 6}
 
     fq = _fts_query(query)
-    if fq:
-        marks = ",".join("?" * len(cids))
+    by_words = [cid for cid in colls if cid not in meaning_only]
+    if fq and by_words:
+        marks = ",".join("?" * len(by_words))
         sql = (f"SELECT doc, n FROM parts_fts WHERE parts_fts MATCH ? AND collection IN ({marks})"
                + (" AND doc = ?" if doc else "") + " ORDER BY bm25(parts_fts, 1.0, 2.0), rowid LIMIT ?")
         try:
             with _lock:
-                rows = db().execute(sql, [fq, *cids, *([doc] if doc else []), wide]).fetchall()
+                rows = db().execute(sql, [fq, *by_words, *([doc] if doc else []), wide]).fetchall()
         except sqlite3.OperationalError:
             rows = []
         for rank, (d, n) in enumerate(rows):
@@ -456,8 +549,15 @@ def search(query: str, cids: list[str], k: int | None = None, doc: str | None = 
                                "WHERE p.doc = ? AND p.n = ?", (d, n)).fetchone()
         if row is None:
             continue
+        text, span = row[2], [n, n]
+        nb = (how.get(row[4]) or {}).get("neighbors") or 0
+        if nb:                                                  # the parts around a hit, for its context
+            with _lock:
+                around = db().execute("SELECT n, text FROM parts WHERE doc = ? AND n BETWEEN ? AND ? ORDER BY n", (d, n - nb, n + nb)).fetchall()
+            if around:
+                text, span = "\n\n".join(t for _, t in around), [around[0][0], around[-1][0]]
         hits.append({"doc": d, "name": row[3], "collection": row[4], "collection_name": names.get(row[4], row[4]), "n": n,
-                     "page": row[0], "heading": row[1] or "", "text": row[2], "score": round(r["score"], 5),
+                     "page": row[0], "heading": row[1] or "", "text": text, "span": span, "score": round(r["score"], 5),
                      "similarity": r["similarity"], "by": r["by"]})
     return {"hits": hits, "notes": list(dict.fromkeys(notes))}
 

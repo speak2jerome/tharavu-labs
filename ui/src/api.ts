@@ -70,17 +70,23 @@ export type Attachment = {
 export type AttachResult = { ok: boolean; attached: Attachment[]; errors: { name: string; error: string }[]; workspace: string };
 
 // ---------------------------------------------------------------------------------------------- the knowledge base
+export type KbChunking = { strategy: string; size: number | null; overlap: number | null };
+export type KbRetrieval = { mode: "hybrid" | "meaning" | "words"; k: number | null; neighbors: number; min_similarity: number };
+export type KbSettings = { chunking: KbChunking; retrieval: KbRetrieval };
+export type KbOptions = { strategies: Record<string, string>; modes: string[]; defaults: KbSettings; size_for_embedder: number; embedder: string };
+export type KbPreview = { total: number; strategy: KbChunking; kind: string | null; sizes: { min: number; median: number; max: number };
+  parts: { n: number; page: number | null; heading: string; text: string; chars: number }[] };
 export type KbCollection = {
   id: string; name: string; description: string; kind: "kb"; default_on: boolean; embedder: string; store: string;
-  created_at: number; updated_at: number; documents: number; parts: number; chars: number;
+  created_at: number; updated_at: number; documents: number; parts: number; chars: number; settings?: KbSettings;
 };
 export type KbDocument = {
   id: string; collection: string; name: string; title: string; kind: string; bytes: number; chars: number; pages: number | null;
-  parts: number; status: "ready" | "error" | "indexing"; error: string | null; added_at: number; added_by: string;
+  parts: number; status: "ready" | "error" | "indexing"; error: string | null; added_at: number; added_by: string; chunking?: KbChunking | null;
 };
 export type KbHit = {
   doc: string; name: string; collection: string; collection_name: string; n: number; page: number | null; heading: string | null;
-  text: string; score: number; similarity: number | null; by: "meaning" | "words" | "both";
+  text: string; score: number; similarity: number | null; by: "meaning" | "words" | "both"; span?: [number, number];
 };
 export type KbState = { collections: KbCollection[]; engine: { store: string; embedder: { name: string; dim: number }; minilm_problem: string | null } };
 
@@ -314,10 +320,12 @@ export interface Backend {
   removeAttachment(path: string, session?: string | null): Promise<void>;
   // --- the knowledge base
   kb(): Promise<KbState>;
-  saveKbCollection(body: { name?: string; description?: string; default_on?: boolean }, id?: string): Promise<KbCollection>;
+  saveKbCollection(body: { name?: string; description?: string; default_on?: boolean; settings?: Partial<{ chunking: Partial<KbChunking>; retrieval: Partial<KbRetrieval> }> }, id?: string): Promise<KbCollection>;
   deleteKbCollection(id: string): Promise<void>;
   kbDocuments(id: string): Promise<KbDocument[]>;
-  kbAdd(id: string, files: File[]): Promise<{ ok: boolean; added: KbDocument[]; errors: { name: string; error: string }[] }>;
+  kbAdd(id: string, files: File[], chunking?: Partial<KbChunking> | null): Promise<{ ok: boolean; added: KbDocument[]; errors: { name: string; error: string }[] }>;
+  kbOptions(): Promise<KbOptions>;
+  kbPreview(id: string, from: { file?: File; document?: string }, chunking?: Partial<KbChunking> | null): Promise<KbPreview>;
   kbAddNote(id: string, name: string, text: string): Promise<KbDocument>;
   kbRemove(doc: string): Promise<void>;
   kbText(doc: string, part?: number): Promise<{ text: string; parts: number[]; of: number }>;
@@ -507,7 +515,9 @@ const httpBackend: Backend = {
   saveKbCollection: (body, id) => (id ? http("PUT", `/api/kb/${id}`, body) : http("POST", "/api/kb", body)),
   deleteKbCollection: async (id) => { await http("DELETE", `/api/kb/${id}`); },
   kbDocuments: (id) => http("GET", `/api/kb/${id}/documents`),
-  kbAdd: (id, files) => http("POST", `/api/kb/${id}/documents`, form(files)),
+  kbAdd: (id, files, chunking) => http("POST", `/api/kb/${id}/documents`, form(files, { chunking: chunking ? JSON.stringify(chunking) : null })),
+  kbOptions: () => http("GET", "/api/kb-options"),
+  kbPreview: (id, from, chunking) => http("POST", `/api/kb/${id}/preview`, form(from.file ? [from.file] : [], { document: from.document ?? null, chunking: chunking ? JSON.stringify(chunking) : null })),
   kbAddNote: (id, name, text) => http("POST", `/api/kb/${id}/notes`, { name, text }),
   kbRemove: async (doc) => { await http("DELETE", `/api/kb/documents/${doc}`); },
   kbText: (doc, part) => http("GET", `/api/kb/documents/${doc}/text?${q({ part })}`),

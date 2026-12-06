@@ -1,7 +1,7 @@
 // The mock backend's part for workspaces, attachments, the knowledge base, the semantic layer, extensions and models.
 // In memory, deterministic enough to design and test the screens against (open the Studio with ?mock=1).
 import type {
-  Attachment, Backend, BenchJob, FitCheck, KbCollection, KbDocument, ModelFile, ModelProfile, ModelProvider, ModelsState, OllamaHit, OllamaModel, OllamaPull,
+  Attachment, Backend, BenchJob, FitCheck, KbCollection, KbDocument, KbSettings, ModelFile, ModelProfile, ModelProvider, ModelsState, OllamaHit, OllamaModel, OllamaPull,
   Plugin, SemDefinition, SemDetail, SemKind, SemState, Workspace,
 } from "./api";
 
@@ -90,11 +90,21 @@ function attachment(f: File): Attachment {
 }
 
 type More = Pick<Backend, "setWorkspace" | "workspace" | "workspaces" | "createWorkspace" | "updateWorkspace" | "deleteWorkspace" | "attach" | "attachments" | "removeAttachment"
-  | "kb" | "saveKbCollection" | "deleteKbCollection" | "kbDocuments" | "kbAdd" | "kbAddNote" | "kbRemove" | "kbText" | "kbSearch" | "kbReindex"
+  | "kb" | "saveKbCollection" | "deleteKbCollection" | "kbDocuments" | "kbAdd" | "kbAddNote" | "kbRemove" | "kbText" | "kbSearch" | "kbReindex" | "kbOptions" | "kbPreview"
   | "semantic" | "semanticGet" | "semanticSave" | "semanticDelete" | "semanticRevert" | "semanticPromote" | "semanticQuery" | "semanticImportPbi" | "semanticExport" | "semanticImport"
   | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "folders" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
   | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile"
   | "ollama" | "ollamaSearch" | "ollamaTags" | "ollamaFit" | "ollamaPull" | "ollamaCancelPull" | "ollamaAdd" | "ollamaDelete" | "bench" | "benchQuickFit" | "benchStart" | "benchCancel">;
+
+const KB_STRATEGIES: Record<string, string> = {
+  auto: "Optimal: by the document's own structure (sections, pages, paragraphs), sized for the embedder",
+  fixed: "Fixed size: windows of the same length, overlapping, whatever the structure",
+  paragraphs: "Paragraphs: one part per paragraph, short ones joined",
+  headings: "Sections: one part per heading and what follows it",
+  pages: "Pages: one part per page or slide",
+  sentences: "Sentences: a few sentences per part, overlapping by one",
+};
+const KB_DEFAULTS: KbSettings = { chunking: { strategy: "auto", size: null, overlap: null }, retrieval: { mode: "hybrid", k: null, neighbors: 0, min_similarity: 0 } };
 
 let ollamaModels: OllamaModel[] = [
   { name: "gpt-oss:latest", size: 13_793_441_244, params: "20.9B", quant: "MXFP4", family: "gptoss", tharavu_copy: false, profiles: [] },
@@ -154,8 +164,23 @@ export const mockMore: More = {
   async removeAttachment(path) { uploads = uploads.filter((u) => u.path !== path); },
 
   async kb() { return { collections, engine: { store: "chroma", embedder: { name: "minilm-l6-v2", dim: 384 }, minilm_problem: null } }; },
+  async kbOptions() {
+    return { strategies: KB_STRATEGIES, modes: ["hybrid", "meaning", "words"], defaults: KB_DEFAULTS, size_for_embedder: 900, embedder: "minilm-l6-v2" };
+  },
+  async kbPreview(_cid, from, chunking) {
+    await wait(300);
+    const size = chunking?.size ?? 900;
+    const n = chunking?.strategy === "pages" ? 14 : chunking?.strategy === "headings" ? 9 : Math.max(3, Math.round(31200 / size));
+    return { total: n, strategy: { strategy: chunking?.strategy ?? "auto", size: chunking?.size ?? null, overlap: chunking?.overlap ?? null }, kind: "pdf",
+      sizes: { min: Math.round(size * 0.3), median: Math.round(size * 0.85), max: size },
+      parts: Array.from({ length: Math.min(n, 6) }, (_, i) => ({ n: i, page: i + 1, heading: i === 0 ? "Fee schedule 2026" : `Fee schedule 2026 › Section ${i}`, chars: Math.round(size * 0.85),
+        text: `${from.file?.name ?? "Fee schedule 2026.pdf"}, part ${i + 1}: charges for account maintenance, cards, cash handling and statements, with the waivers that apply to each segment…` })) };
+  },
   async saveKbCollection(body, cid) {
-    if (cid) { collections = collections.map((c) => (c.id === cid ? { ...c, ...body, updated_at: now() } as KbCollection : c)); return collections.find((c) => c.id === cid)!; }
+    if (cid) {
+      collections = collections.map((c) => (c.id === cid ? { ...c, ...body, settings: body.settings ? { chunking: { ...(c.settings ?? KB_DEFAULTS).chunking, ...body.settings.chunking }, retrieval: { ...(c.settings ?? KB_DEFAULTS).retrieval, ...body.settings.retrieval } } : c.settings, updated_at: now() } as KbCollection : c));
+      return collections.find((c) => c.id === cid)!;
+    }
     if (!body.name?.trim()) throw new Error("give the collection a name");
     const c: KbCollection = { id: id("kb"), name: body.name.trim(), description: body.description ?? "", kind: "kb", default_on: body.default_on !== false, embedder: "minilm-l6-v2", store: "chroma", created_at: now(), updated_at: now(), documents: 0, parts: 0, chars: 0 };
     collections = [...collections, c];

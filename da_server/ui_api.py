@@ -841,8 +841,43 @@ def create_app() -> FastAPI:
         from . import library
         _kb(cid)
         try:
-            return library.update_collection(cid, body.get("name"), body.get("description"), body.get("default_on"))
-        except library.LibraryError as e:
+            return library.update_collection(cid, body.get("name"), body.get("description"), body.get("default_on"), body.get("settings"))
+        except (library.LibraryError, ValueError, TypeError) as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/kb-options")
+    def kb_options() -> dict:
+        """The ways of cutting and of searching a collection can have, and the part size the embedder in use reads well."""
+        from . import ingest, library, vectors
+        return {"strategies": ingest.STRATEGIES, "modes": list(library.MODES), "defaults": library.DEFAULT_SETTINGS,
+                "size_for_embedder": ingest.size_for(vectors.embedder().name), "embedder": vectors.embedder().name}
+
+    @app.post("/api/kb/{cid}/preview")
+    def kb_preview(cid: str, file: UploadFile | None = File(None), document: str | None = Form(None), chunking: str | None = Form(None)) -> dict:
+        """How a file (sent, or a document already in a collection) would be cut with these settings; nothing kept."""
+        import json as _json
+        import tempfile
+
+        from . import library
+        _kb(cid)
+        how = _json.loads(chunking) if chunking else None
+        try:
+            if document:
+                src = library.file_of(library.document(document))
+                if src is None:
+                    raise HTTPException(404, "the document's file is gone")
+                return library.preview(src, cid, how)
+            if file is None:
+                raise HTTPException(400, "send a file, or name a document")
+            with tempfile.NamedTemporaryFile(delete=False, suffix=Path(file.filename or "f").suffix, dir=str(config.STATE / "runtime")) as tmp:
+                shutil.copyfileobj(file.file, tmp)
+            try:
+                return library.preview(Path(tmp.name), cid, how)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+        except KeyError:
+            raise HTTPException(404, "no such document") from None
+        except (library.LibraryError, ValueError) as e:
             raise HTTPException(400, str(e)) from None
 
     @app.delete("/api/kb/{cid}")
@@ -859,19 +894,22 @@ def create_app() -> FastAPI:
         return library.documents(cid)
 
     @app.post("/api/kb/{cid}/documents")
-    def kb_add(cid: str, file: list[UploadFile] = File(...)) -> dict:
-        """Add documents to a collection: each is read, cut into parts and indexed before this returns."""
+    def kb_add(cid: str, file: list[UploadFile] = File(...), chunking: str | None = Form(None)) -> dict:
+        """Add documents to a collection: each is read, cut into parts and indexed before this returns. `chunking`
+        (JSON): these documents' own way of being cut; none: the collection's."""
+        import json as _json
         import tempfile
 
         from . import library
         _kb(cid)
+        how = _json.loads(chunking) if chunking else None
         added, errors = [], []
         for f in file:
             name = Path(f.filename or "document").name
             with tempfile.NamedTemporaryFile(delete=False, suffix=Path(name).suffix, dir=str(config.STATE / "runtime")) as tmp:
                 shutil.copyfileobj(f.file, tmp)
             try:
-                doc = library.add(cid, Path(tmp.name), name=name, by="user")
+                doc = library.add(cid, Path(tmp.name), name=name, by="user", chunking=how)
                 (added if doc["status"] == "ready" else errors).append(doc if doc["status"] == "ready" else
                                                                        {"name": name, "error": doc["error"], "id": doc["id"]})
             except Exception as e:
@@ -911,7 +949,7 @@ def create_app() -> FastAPI:
         return {"text": r["text"], "parts": r["parts"], "of": r["of"], "document": r["document"]}
 
     @app.get("/api/kb/search")
-    def kb_search(q: str, collections: str | None = None, k: int = Query(8, ge=1, le=30)) -> dict:
+    def kb_search(q: str, collections: str | None = None, k: int | None = Query(None, ge=1, le=30)) -> dict:
         """Try a search from the Studio, over the named collections (comma-separated ids) or all of them."""
         from . import library
         known = [c["id"] for c in library.collections("kb")]

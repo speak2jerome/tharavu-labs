@@ -1,8 +1,8 @@
 // The knowledge base: collections of documents the analyst can search. Add documents, see how they were read,
 // try a search, and decide which collections new conversations start with.
-import { ArrowLeft, BookOpen, FilePlus2, FileText, NotebookPen, Plus, RefreshCw, Search, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { api, type KbCollection, type KbDocument, type KbHit } from "../api";
+import { ArrowLeft, BookOpen, Eye, FilePlus2, FileText, NotebookPen, Plus, RefreshCw, Scissors, Search, SlidersHorizontal, Trash2, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api, type KbChunking, type KbCollection, type KbDocument, type KbHit, type KbPreview, type KbRetrieval } from "../api";
 import { Badge, Button, cn, Empty, ErrorNote, fmtAge, fmtBytes, fmtInt, IconButton, inputCls, Spinner, Toggle } from "../ui";
 import { errText, PanelHeader, PanelNote, useLoad } from "./panel";
 
@@ -52,8 +52,99 @@ function Reader({ doc, title, part, onBack }: { doc: string; title: string; part
   );
 }
 
+/** How a collection cuts its documents into parts and how it is searched, with a preview of the parts. */
+function Settings({ c, docs, onSaved }: { c: KbCollection; docs: KbDocument[]; onSaved: () => void }) {
+  const opts = useLoad(() => api.kbOptions(), []);
+  const base = c.settings ?? opts.data?.defaults;
+  const [chunking, setChunking] = useState<KbChunking | null>(null);
+  const [retrieval, setRetrieval] = useState<KbRetrieval | null>(null);
+  const [doc, setDoc] = useState("");
+  const [preview, setPreview] = useState<KbPreview | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [dirtyCut, setDirtyCut] = useState(false);
+  useEffect(() => { if (base) { setChunking(base.chunking); setRetrieval(base.retrieval); } }, [base?.chunking.strategy, opts.data]);  // eslint-disable-line react-hooks/exhaustive-deps
+  if (!opts.data || !chunking || !retrieval || !base) return opts.error ? <ErrorNote>{opts.error}</ErrorNote> : <Spinner />;
+  const o = opts.data;
+  const num = (v: string) => (v === "" ? null : Number(v));
+  const changedCut = JSON.stringify(chunking) !== JSON.stringify(base.chunking);
+  const run = async (what: string, fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(what); setMsg(null);
+    try { await fn(); if (ok) setMsg({ tone: "ok", text: ok }); } catch (e) { setMsg({ tone: "err", text: errText(e) }); } finally { setBusy(null); }
+  };
+  const ready = docs.filter((d) => d.status === "ready");
+  return (
+    <div className="space-y-3 rounded-xl border border-line bg-surface p-3">
+      <div>
+        <h3 className="mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-fg"><Scissors className="size-3.5 text-accent" />How documents are cut into parts</h3>
+        <select value={chunking.strategy} onChange={(e) => setChunking({ ...chunking, strategy: e.target.value })} aria-label="Way of cutting" className={inputCls}>
+          {Object.entries(o.strategies).map(([k, v]) => <option key={k} value={k}>{v.split(":")[0]}</option>)}
+        </select>
+        <p className="mt-1 text-[11.5px] leading-snug text-faint">{o.strategies[chunking.strategy]?.split(": ").slice(1).join(": ")}</p>
+        <details className="mt-1.5 text-[12px] text-muted">
+          <summary className="cursor-pointer select-none">Size and overlap</summary>
+          <div className="mt-1.5 grid grid-cols-2 gap-2">
+            <label className="block"><span className="mb-0.5 block">Part size (characters)</span>
+              <input type="number" min={200} max={8000} step={100} value={chunking.size ?? ""} placeholder={`${o.size_for_embedder} (fits ${o.embedder})`} onChange={(e) => setChunking({ ...chunking, size: num(e.target.value) })} className={inputCls} /></label>
+            <label className="block"><span className="mb-0.5 block">Overlap (characters)</span>
+              <input type="number" min={0} max={4000} step={20} value={chunking.overlap ?? ""} placeholder="automatic" onChange={(e) => setChunking({ ...chunking, overlap: num(e.target.value) })} className={inputCls} /></label>
+          </div>
+        </details>
+        {ready.length > 0 && (
+          <div className="mt-2 flex gap-1.5">
+            <select value={doc} onChange={(e) => setDoc(e.target.value)} aria-label="Document to preview" className={inputCls}>
+              <option value="">Preview on a document…</option>
+              {ready.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            <Button size="sm" busy={busy === "preview"} disabled={!doc} onClick={() => void run("preview", async () => setPreview(await api.kbPreview(c.id, { document: doc }, chunking)))}><Eye className="size-3.5" />Preview</Button>
+          </div>
+        )}
+        {preview && (
+          <div className="mt-2 rounded-lg border border-line bg-sunken p-2">
+            <p className="text-[12px] text-muted">{preview.total} parts · {preview.sizes.min}–{preview.sizes.max} characters (typically {preview.sizes.median})</p>
+            <ol className="mt-1 max-h-56 space-y-1 overflow-auto">
+              {preview.parts.map((p) => (
+                <li key={p.n} className="rounded-md bg-surface px-2 py-1 text-[11.5px] leading-snug">
+                  <span className="text-faint">#{p.n + 1}{p.page != null ? ` · p. ${p.page}` : ""}{p.heading ? ` · ${p.heading}` : ""} · {p.chars} chars</span>
+                  <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap text-fg">{p.text}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+      <div>
+        <h3 className="mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-fg"><Search className="size-3.5 text-accent" />How it is searched</h3>
+        <div role="radiogroup" aria-label="Way of searching" className="flex flex-wrap gap-1">
+          {([["hybrid", "Meaning and words"], ["meaning", "Meaning only"], ["words", "Exact words only"]] as const).map(([k, label]) => (
+            <button key={k} type="button" role="radio" aria-checked={retrieval.mode === k} onClick={() => setRetrieval({ ...retrieval, mode: k })}
+              className={cn("rounded-full border px-2.5 py-1 text-[12px]", retrieval.mode === k ? "border-accent bg-accent-soft text-fg" : "border-line text-muted hover:text-fg")}>{label}</button>
+          ))}
+        </div>
+        <details className="mt-1.5 text-[12px] text-muted">
+          <summary className="cursor-pointer select-none">Results, context and threshold</summary>
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <label className="block"><span className="mb-0.5 block">Results</span><input type="number" min={1} max={30} value={retrieval.k ?? ""} placeholder="6" onChange={(e) => setRetrieval({ ...retrieval, k: num(e.target.value) })} className={inputCls} /></label>
+            <label className="block"><span className="mb-0.5 block">Parts around a hit</span><input type="number" min={0} max={3} value={retrieval.neighbors} onChange={(e) => setRetrieval({ ...retrieval, neighbors: Number(e.target.value || 0) })} className={inputCls} /></label>
+            <label className="block"><span className="mb-0.5 block">Least similarity</span><input type="number" min={0} max={0.95} step={0.05} value={retrieval.min_similarity} onChange={(e) => setRetrieval({ ...retrieval, min_similarity: Number(e.target.value || 0) })} className={inputCls} /></label>
+          </div>
+        </details>
+      </div>
+      {msg && (msg.tone === "err" ? <ErrorNote>{msg.text}</ErrorNote> : <p className="text-[12px] text-ok">{msg.text}</p>)}
+      <div className="flex flex-wrap justify-end gap-1.5">
+        {dirtyCut && c.documents > 0 && <Button size="sm" busy={busy === "recut"} onClick={() => void run("recut", async () => { await api.kbReindex(c.id); setDirtyCut(false); onSaved(); }, "Every document was cut again and indexed.")}><RefreshCw className="size-3.5" />Cut the {c.documents} documents again</Button>}
+        <Button size="sm" variant="primary" busy={busy === "save"} onClick={() => void run("save", async () => {
+          await api.saveKbCollection({ settings: { chunking, retrieval } }, c.id); if (changedCut) setDirtyCut(true); onSaved();
+        }, changedCut && c.documents > 0 ? "Saved. New documents are cut this way; cut the ones already here again to apply it to them." : "Saved.")}>Save</Button>
+      </div>
+    </div>
+  );
+}
+
 function Documents({ c, onBack, onChanged, onRead }: { c: KbCollection; onBack: () => void; onChanged: () => void; onRead: (d: KbDocument) => void }) {
   const docs = useLoad(() => api.kbDocuments(c.id), [c.id]);
+  const [showSettings, setShowSettings] = useState(false);
+  const [addHow, setAddHow] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -64,7 +155,7 @@ function Documents({ c, onBack, onChanged, onRead }: { c: KbCollection; onBack: 
     if (!files.length) return;
     setBusy("add"); setMsg(null);
     try {
-      const r = await api.kbAdd(c.id, files);
+      const r = await api.kbAdd(c.id, files, addHow ? { strategy: addHow } : null);
       setMsg(r.errors.length ? { tone: "err", text: r.errors.map((e) => `${e.name}: ${e.error}`).join("; ") } : { tone: "ok", text: `${r.added.length} document${r.added.length === 1 ? "" : "s"} read and indexed.` });
       changed();
     } catch (e) { setMsg({ tone: "err", text: errText(e) }); } finally { setBusy(null); }
@@ -74,18 +165,35 @@ function Documents({ c, onBack, onChanged, onRead }: { c: KbCollection; onBack: 
     try { await fn(); if (ok) setMsg({ tone: "ok", text: ok }); changed(); } catch (e) { setMsg({ tone: "err", text: errText(e) }); } finally { setBusy(null); }
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+    <div className="relative flex min-h-0 flex-1 flex-col" onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(false); }}
       onDrop={(e) => { e.preventDefault(); setOver(false); void add([...e.dataTransfer.files]); }}>
+      {over && (
+        <div aria-hidden className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-accent-soft/80 backdrop-blur-sm">
+          <span className="flex items-center gap-2 text-[14px] font-semibold text-fg"><Upload className="size-5 text-accent" />Drop to add to {c.name}</span>
+        </div>
+      )}
       <PanelHeader title={<span className="flex items-center gap-1.5"><IconButton label="All collections" onClick={onBack}><ArrowLeft className="size-4" /></IconButton><span className="truncate">{c.name}</span></span>}>
+        <IconButton label="How documents are cut and searched" onClick={() => setShowSettings(!showSettings)}><SlidersHorizontal className="size-3.5" /></IconButton>
         <IconButton label="Read every document again and rebuild the index" onClick={() => void run("reindex", () => api.kbReindex(c.id), "Read again and indexed.")}>{busy === "reindex" ? <Spinner /> : <RefreshCw className="size-3.5" />}</IconButton>
       </PanelHeader>
-      <div className={cn("min-h-0 flex-1 space-y-3 overflow-auto p-3", over && "bg-accent-soft")}>
-        <div className="flex flex-wrap gap-1.5">
+      <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           <input ref={input} type="file" multiple hidden onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
           <Button size="sm" variant="primary" busy={busy === "add"} onClick={() => input.current?.click()}><Upload className="size-3.5" />Add documents</Button>
           <Button size="sm" onClick={() => setNote(note ? null : { name: "", text: "" })}><NotebookPen className="size-3.5" />Write a note</Button>
-          <span className="self-center text-[11.5px] text-faint">PDF, Word, PowerPoint, Markdown, HTML, text. Or drop files here.</span>
+          <select value={addHow} onChange={(e) => setAddHow(e.target.value)} aria-label="How the documents you add now are cut" title="How the documents you add now are cut"
+            className="h-7 rounded-md border border-line-strong bg-surface px-1.5 text-[12px] text-fg">
+            <option value="">Cut the collection's way</option>
+            <option value="auto">Optimal (by structure)</option><option value="fixed">Fixed size</option><option value="paragraphs">By paragraph</option>
+            <option value="headings">By section</option><option value="pages">By page</option><option value="sentences">By sentences</option>
+          </select>
         </div>
+        <button type="button" onClick={() => input.current?.click()}
+          className="flex w-full flex-col items-center gap-1 rounded-xl border-2 border-dashed border-line-strong px-3 py-4 text-center text-[12.5px] text-muted transition-colors hover:border-accent hover:text-fg">
+          <Upload className="size-5 text-accent" />Drop files here, or choose them
+          <span className="text-[11.5px] text-faint">PDF, Word, PowerPoint, Markdown, HTML, text, CSV and Excel</span>
+        </button>
+        {showSettings && <Settings c={c} docs={docs.data ?? []} onSaved={changed} />}
         {note && (
           <form className="space-y-1.5 rounded-md border border-line bg-surface p-2.5" onSubmit={(e) => { e.preventDefault(); void run("note", async () => { await api.kbAddNote(c.id, note.name || "Note", note.text); setNote(null); }, "Note saved and indexed."); }}>
             <input value={note.name} onChange={(e) => setNote({ ...note, name: e.target.value })} placeholder="Title" aria-label="Title of the note" className={inputCls} />
@@ -140,6 +248,21 @@ export function LibraryPanel({ refreshKey }: { refreshKey: number }) {
     try { const c = await api.saveKbCollection({ name, description }); setName(""); setDescription(""); setAdding(false); kb.reload(); setOpen(c.id); } catch (e) { setError(errText(e)); }
   };
   const act = (fn: () => Promise<unknown>) => { setError(null); fn().then(kb.reload, (e) => setError(errText(e))); };
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  const [dropMsg, setDropMsg] = useState<string | null>(null);
+  const [dropping, setDropping] = useState(false);
+  /** Files dropped on a collection's card (or on the panel when there is none yet: a first collection is made). */
+  const dropInto = async (cid: string | null, files: File[]) => {
+    if (!files.length) return;
+    setDropping(true); setDropMsg(null); setError(null);
+    try {
+      const target = cid ?? (await api.saveKbCollection({ name: "Documents", description: "Documents added by dropping them here" })).id;
+      const r = await api.kbAdd(target, files);
+      const where = kb.data?.collections.find((c) => c.id === target)?.name ?? "Documents";
+      setDropMsg(`${r.added.length} document${r.added.length === 1 ? "" : "s"} added to ${where}${r.errors.length ? `; ${r.errors.length} could not be read (${r.errors.map((e) => e.name).join(", ")})` : ""}.`);
+      kb.reload();
+    } catch (e) { setError(errText(e)); } finally { setDropping(false); setDropOn(null); }
+  };
 
   if (reading) return <Reader {...reading} onBack={() => setReading(null)} />;
   const current = kb.data?.collections.find((c) => c.id === open);
@@ -175,13 +298,21 @@ export function LibraryPanel({ refreshKey }: { refreshKey: number }) {
           </form>
         )}
         {hits && <Hits hits={hits} onOpen={(h) => setReading({ doc: h.doc, title: h.name, part: Math.max(0, h.n - 1) })} />}
+        {dropMsg && <p className="text-[12px] text-ok">{dropMsg}</p>}
+        {dropping && <p className="flex items-center gap-1.5 text-[12px] text-muted"><Spinner className="size-3.5" />Reading and indexing…</p>}
         {!hits && kb.data?.collections.length === 0 && !adding && (
-          <Empty icon={<BookOpen className="size-7" />} title="No collections yet">A collection is a set of documents on one subject. Create one, add your policies, manuals or notes, and the analyst can answer from them and say where it read it.</Empty>
+          <div onDragOver={(e) => { e.preventDefault(); setDropOn("new"); }} onDragLeave={() => setDropOn(null)} onDrop={(e) => { e.preventDefault(); void dropInto(null, [...e.dataTransfer.files]); }}
+            className={cn("rounded-2xl border-2 border-dashed transition-colors", dropOn === "new" ? "border-accent bg-accent-soft" : "border-transparent")}>
+            <Empty icon={<BookOpen className="size-7" />} title="No collections yet">A collection is a set of documents on one subject. Drop files here to start one, or create one and add your policies, manuals or notes; the analyst can then answer from them and say where it read it.</Empty>
+          </div>
         )}
         {!hits && (
           <ul className="space-y-2">
+            {kb.data && kb.data.collections.length > 0 && <li className="text-[11.5px] text-faint">Drop files on a collection to add them to it.</li>}
             {kb.data?.collections.map((c) => (
-              <li key={c.id} className="group rounded-md border border-line bg-surface p-2.5 hover:border-accent/60">
+              <li key={c.id} onDragOver={(e) => { e.preventDefault(); setDropOn(c.id); }} onDragLeave={() => setDropOn(null)}
+                onDrop={(e) => { e.preventDefault(); void dropInto(c.id, [...e.dataTransfer.files]); }}
+                className={cn("group rounded-xl border bg-surface p-2.5 transition-colors hover:border-accent/60", dropOn === c.id ? "border-accent bg-accent-soft ring-2 ring-accent/30" : "border-line")}>
                 <div className="flex items-start gap-2">
                   <button type="button" onClick={() => setOpen(c.id)} className="min-w-0 flex-1 text-left">
                     <span className="block truncate text-[13px] font-semibold text-fg">{c.name}</span>
