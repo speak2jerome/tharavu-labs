@@ -1,8 +1,8 @@
 // The mock backend's part for workspaces, attachments, the knowledge base, the semantic layer, extensions and models.
 // In memory, deterministic enough to design and test the screens against (open the Studio with ?mock=1).
 import type {
-  Attachment, Backend, FitCheck, KbCollection, KbDocument, ModelFile, ModelProfile, ModelProvider, ModelsState, Plugin, SemDefinition,
-  SemDetail, SemKind, SemState, Workspace,
+  Attachment, Backend, BenchJob, FitCheck, KbCollection, KbDocument, ModelFile, ModelProfile, ModelProvider, ModelsState, OllamaHit, OllamaModel, OllamaPull,
+  Plugin, SemDefinition, SemDetail, SemKind, SemState, Workspace,
 } from "./api";
 
 const now = () => Date.now() / 1000;
@@ -93,7 +93,15 @@ type More = Pick<Backend, "setWorkspace" | "workspace" | "workspaces" | "createW
   | "kb" | "saveKbCollection" | "deleteKbCollection" | "kbDocuments" | "kbAdd" | "kbAddNote" | "kbRemove" | "kbText" | "kbSearch" | "kbReindex"
   | "semantic" | "semanticGet" | "semanticSave" | "semanticDelete" | "semanticRevert" | "semanticPromote" | "semanticQuery" | "semanticImportPbi" | "semanticExport" | "semanticImport"
   | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "folders" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
-  | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile">;
+  | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile"
+  | "ollama" | "ollamaSearch" | "ollamaTags" | "ollamaFit" | "ollamaPull" | "ollamaCancelPull" | "ollamaAdd" | "ollamaDelete" | "bench" | "benchQuickFit" | "benchStart" | "benchCancel">;
+
+let ollamaModels: OllamaModel[] = [
+  { name: "gpt-oss:latest", size: 13_793_441_244, params: "20.9B", quant: "MXFP4", family: "gptoss", tharavu_copy: false, profiles: [] },
+  { name: "gemma3:12b", size: 8_149_190_253, params: "12.2B", quant: "Q4_K_M", family: "gemma3", tharavu_copy: false, profiles: [] },
+];
+let ollamaPulls: OllamaPull[] = [];
+let benchJob: BenchJob | null = null;
 
 export const mockMore: More = {
   setWorkspace(w) { current = w || "main"; },
@@ -279,7 +287,61 @@ export const mockMore: More = {
     profiles = [...profiles, p];
     return p;
   },
-  async deleteModel(pid) { if (profiles.find((p) => p.id === pid)?.active) throw new Error("this is the model in use: choose another one first"); profiles = profiles.filter((p) => p.id !== pid); },
+  async deleteModel(pid, withFiles) {
+    if (profiles.find((p) => p.id === pid)?.active) throw new Error("this is the model in use: choose another one first");
+    profiles = profiles.filter((p) => p.id !== pid);
+    ollamaModels = ollamaModels.map((m) => ({ ...m, profiles: m.profiles.filter((x) => x.id !== pid) }));
+    return { removed: withFiles ? ["(its file)"] : [] };
+  },
+  async ollama() {
+    for (const p of ollamaPulls) if (p.state === "pulling") { p.done = Math.min(p.total ?? 0, p.done + 600_000_000); p.progress = p.total ? p.done / p.total : null; if (p.done >= (p.total ?? 0)) { p.state = "done"; p.status = "success"; ollamaModels = [...ollamaModels, { name: p.name, size: p.total, params: "8B", quant: "Q4_K_M", family: "qwen3", tharavu_copy: false, profiles: [] }]; } }
+    return { running: true, version: "0.40.21", url: "http://127.0.0.1:11434", models: ollamaModels, loaded: [], pulls: ollamaPulls };
+  },
+  async ollamaSearch(q) {
+    await wait(300);
+    const all: OllamaHit[] = [
+      { name: "qwen3.8", description: "Qwen3.8 delivers substantial gains across coding, professional work, research, and long-horizon agentic tasks.", capabilities: ["vision", "tools", "thinking"], sizes: ["27b"], pulls: 8_431_445, updated: "December 2, 2026", tools: true },
+      { name: "qwen3", description: "The latest generation of Qwen models.", capabilities: ["tools", "thinking"], sizes: ["0.6b", "1.7b", "4b", "8b", "14b", "30b", "32b"], pulls: 21_000_000, updated: "July 2026", tools: true },
+      { name: "gemma3", description: "The current, most capable model that runs on a single GPU.", capabilities: ["vision"], sizes: ["270m", "1b", "4b", "12b", "27b"], pulls: 42_415_858, updated: "October 9, 2026", tools: false },
+    ];
+    const found = all.filter((m) => !q || m.name.includes(q.toLowerCase()) || m.description.toLowerCase().includes(q.toLowerCase()));
+    return { models: found, note: found.length ? null : "nothing found in Ollama's library" };
+  },
+  async ollamaTags(model) { return { tags: ["latest", "4b", "8b", "14b"].map((t, i) => ({ tag: `${model}:${t}`, size: ["5.2GB", "2.5GB", "5.2GB", "9.3GB"][i] ?? null, context: "40K" as string | null })), note: null as string | null }; },
+  async ollamaFit(name) { const m = ollamaModels.find((x) => x.name === name); const g = (m?.size ?? 0) / 1e9; return { verdict: g < 14 ? "fits" : "partly", need_gb: +(g + 2.4).toFixed(1), vram_gb: 17.1, model_gb: +g.toFixed(1), kv_gb: 1.6, tools: !name.startsWith("gemma3"), native_ctx: 131072, why: name.startsWith("gemma3") ? "this model does not call tools, so it cannot work as the analyst" : null }; },
+  async ollamaPull(name) { const p: OllamaPull = { name, state: "pulling", status: "pulling manifest", total: 5_200_000_000, done: 0, progress: 0, error: null, started: now() }; ollamaPulls = [...ollamaPulls.filter((x) => x.name !== name), p]; return p; },
+  async ollamaCancelPull(name) { ollamaPulls = ollamaPulls.map((p) => (p.name === name ? { ...p, state: "cancelled", status: "cancelled" } : p)); },
+  async ollamaAdd(name, ctx) {
+    if (name.startsWith("gemma3")) throw new Error(`${name} does not call tools, so it cannot work as the analyst`);
+    const p: ModelProfile = { ...profiles[0]!, id: id("prof"), name: `${name} · Ollama · ${ctx / 1024}k`, kind: "cloud", active: false, on_this_computer: true, model: `tharavu/${name.replace(":", "-")}-${ctx / 1024}k`, ctx, provider_name: "Ollama", notes: `ollama:${name}` };
+    profiles = [...profiles, p];
+    ollamaModels = ollamaModels.map((m) => (m.name === name ? { ...m, profiles: [...m.profiles, { id: p.id, name: p.name }] } : m));
+    return p;
+  },
+  async ollamaDelete(name) { const m = ollamaModels.find((x) => x.name === name); if (m?.profiles.length) throw new Error(`the Studio still runs on it (${m.profiles[0]!.name}): remove that model under Models first`); ollamaModels = ollamaModels.filter((x) => x.name !== name); },
+  async bench() {
+    if (benchJob?.state === "running" && benchJob.plan) {
+      const next = benchJob.plan.runs.findIndex((r) => r.status !== "done");          // one more run finishes each time it is asked
+      const runs = benchJob.plan.runs.map((r, i) => (i === next ? { ...r, status: "done", tests_passed: 14, tests_total: 15, wall_s: 180 + i * 7 } : r));
+      const done = runs.filter((r) => r.status === "done").length;
+      benchJob = { ...benchJob, plan: { ...benchJob.plan, runs, counts: { done, queued: runs.length - done } } };
+      if (done >= runs.length) benchJob = { ...benchJob, state: "done", ended: now(), plan: { ...benchJob.plan!, status: "done", leaderboard: benchJob.request.harnesses.map((h, i) => ({ rank: i + 1, profile: profiles[0]!.name, harness: h === "pi" ? "Pi" : h, final: 92 - i * 3, correctness: 97 - i, quality: 80 - i * 4, efficiency: 99, decode_tps: 58 - i * 4, wall_s_total: 420 + i * 60, peak_vram_mib: 14_300 })) } };
+    }
+    return { job: benchJob, benchmarks: ["da_branch_analytics", "t4_data_ml"] };
+  },
+  async benchQuickFit() {
+    await wait(900);
+    return { ctx: 65536, note: null, specs: { gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_mib: 16303 }], ram_gb: 61.6, cpu: "AMD Ryzen 9 9900X3D" }, candidates: [
+      { repo: "unsloth/Qwen3.8-27B-GGUF", family: "Qwen3.8 27B", kind: "dense", why: "Best local analyst in the benchmarks here.", downloaded: true, best: { quant: "UD-IQ3_XXS", size_bytes: 11_200_000_000, verdict: "fits", decode_tps: 54, headroom_mib: 1400, warnings: [] } },
+      { repo: "unsloth/Qwen4-35B-A3B-GGUF", family: "Qwen4 35B-A3B", kind: "moe", why: "Three times as fast; checks less.", downloaded: true, best: { quant: "UD-IQ4_XS", size_bytes: 32_000_000_000, verdict: "fits", decode_tps: 71, headroom_mib: 2100, warnings: ["experts on the CPU"] } },
+    ] };
+  },
+  async benchStart(body) {
+    const runs = body.profiles.flatMap((p) => body.harnesses.flatMap((h) => (body.benchmarks ?? ["da_branch_analytics", "t4_data_ml"]).map((b, i) => ({ id: id("run"), status: "queued", stage: null, profile_id: p, harness_id: h, benchmark_id: b, tests_passed: null, tests_total: null, wall_s: null, decode_tps: null, i }))));
+    benchJob = { state: "running", started: now(), plan_id: "plan_mock", error: null, request: { profiles: body.profiles, harnesses: body.harnesses, benchmarks: body.benchmarks ?? ["da_branch_analytics", "t4_data_ml"], iterations: 1, name: "Tharavu Labs" }, plan: { status: "running", counts: { queued: runs.length }, runs } };
+    return benchJob;
+  },
+  async benchCancel() { if (benchJob) benchJob = { ...benchJob, state: "cancelled" }; },
   async useModel(pid) { profiles = profiles.map((p) => ({ ...p, active: p.id === pid })); },
   async checkModel(body) {
     await wait(500);

@@ -456,8 +456,16 @@ class Runtime:
                         say(f"Loading {new['profile']['name']}" + (" (the model that was loaded is put away first)" if self._llama_ours() else "")
                             + ". This takes a moment.")
                     self._stop_llama()
+                    self._unload_ollama()               # one model on the card at a time (ollama.py)
                     self._start_llama()
             else:
+                from . import ollama
+                if ollama.model_of_profile(new) and self._llama_ours():
+                    # an Ollama model runs on the same graphics card: the local model gives its memory back first
+                    if say:
+                        say(f"{cur.get('name') or 'The local model'} is put away to make room on the graphics card for "
+                            f"{new['profile']['name']} (Ollama).")
+                    self._stop_llama()
                 self.vision = True                      # a hosted model is asked; one that cannot read images says so
                 if say and changed:
                     where = (new["profile"].get("provider") or {}).get("name") or "its provider"
@@ -469,6 +477,18 @@ class Runtime:
             if self.proxy_sig != self._proxy_signature():
                 self._start_llm_proxy()
             self.model_stamp, self.described_at = stamp, time.time()
+
+    @staticmethod
+    def _unload_ollama() -> None:
+        """Before llama-server loads: Ollama lets go of the models the Studio had it load (its copies, ollama.py), so
+        that both are not on the card at once. Models the user loaded in Ollama themselves are theirs, left alone."""
+        try:
+            from . import ollama
+            for m in ollama.loaded():
+                if (m["name"] or "").startswith(ollama.COPY_PREFIX):
+                    ollama.unload(m["name"])
+        except Exception as e:  # noqa: BLE001 — Ollama not installed or not running: nothing to unload
+            print(f"[runtime] Ollama not asked to unload: {type(e).__name__}: {e}", flush=True)
 
     def _llama_model(self) -> str:
         try:
@@ -509,6 +529,7 @@ class Runtime:
                                       "Linux), then start the runtime again")
             image = self._ensure_image()
             if not config.env("LLM_UPSTREAM") and self.desc["kind"] == "local":
+                self._unload_ollama()
                 self._start_llama()
             elif self.desc["kind"] == "cloud":
                 self.vision = True

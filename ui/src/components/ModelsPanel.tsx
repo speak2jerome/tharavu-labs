@@ -6,10 +6,12 @@ import {
   api, type FitCheck, type HubRepo, type HubVariant, type ModelBody, type ModelPreset, type ModelProfile, type ModelProvider, type ModelsState, type Status,
 } from "../api";
 import { Badge, Button, cn, Empty, ErrorNote, fieldCls, fmtAge, fmtBytes, fmtInt, IconButton, inputCls, SectionTitle, Spinner } from "../ui";
-import { Field, fmtUsd } from "./dialog";
+import { Check, Field, fmtUsd } from "./dialog";
+import { BenchView, OllamaView } from "./ModelsExtra";
 import { errText, PanelHeader, PanelNote, useLoad } from "./panel";
 
-type View = { kind: "home" } | { kind: "provider"; id?: string } | { kind: "cloud"; id?: string; provider?: string } | { kind: "local"; id?: string; modelId?: string } | { kind: "hub" };
+type View = { kind: "home" } | { kind: "provider"; id?: string } | { kind: "cloud"; id?: string; provider?: string } | { kind: "local"; id?: string; modelId?: string } | { kind: "hub" }
+  | { kind: "ollama" } | { kind: "bench" };
 const num = (v: unknown) => (v === "" || v == null ? undefined : Number(v));
 const CTX = [8192, 16384, 32768, 49152, 65536, 98304, 131072, 200000, 262144, 400000, 1000000];
 // 65536 is "64k" (local models count in powers of two), 200000 is "200k" (providers count in thousands)
@@ -464,8 +466,13 @@ function Money({ label, k, value, help, onSaved }: { label: string; k: string; v
 function ModelRow({ p, inUse, onEdit, onChanged }: { p: ModelProfile; inUse: boolean; onEdit: () => void; onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const act = (fn: () => Promise<void>) => { setBusy(true); setError(null); fn().then(onChanged, (e) => setError(errText(e))).finally(() => setBusy(false)); };
+  const [removing, setRemoving] = useState(false);
+  const [withFiles, setWithFiles] = useState(false);
+  const act = (fn: () => Promise<unknown>) => { setBusy(true); setError(null); fn().then(onChanged, (e) => setError(errText(e))).finally(() => setBusy(false)); };
   const missing = p.kind === "local" && p.model_status != null && p.model_status !== "ready";
+  const ollamaBase = p.notes?.startsWith("ollama:") ? p.notes.slice(7).split(/\s/)[0] : null;
+  const filesLabel = p.kind === "local" ? `Also delete its file from this computer${p.size_bytes ? ` (${fmtBytes(p.size_bytes)})` : ""}`
+    : ollamaBase ? `Also delete ${ollamaBase} from Ollama` : null;
   return (
     <li className="group border-b border-line/60 px-2.5 py-1.5 last:border-0">
       <div className="flex items-center gap-2">
@@ -484,8 +491,18 @@ function ModelRow({ p, inUse, onEdit, onChanged }: { p: ModelProfile; inUse: boo
         </span>
         {!p.active && !missing && <Button size="sm" variant="ghost" busy={busy} onClick={() => act(() => api.useModel(p.id))} title="New conversations run on this model">Use</Button>}
         <IconButton label={`Settings of ${p.name}`} className="size-6" onClick={onEdit}><Pencil className="size-3" /></IconButton>
-        {!p.active && <IconButton label={`Remove ${p.name}`} className="size-6" onClick={() => { if (confirm(`Remove "${p.name}"? Conversations that ran on it go back to the default model.${p.kind === "local" ? " The model's file stays on this computer." : ""}`)) act(() => api.deleteModel(p.id)); }}><Trash2 className="size-3" /></IconButton>}
+        {!p.active && <IconButton label={`Remove ${p.name}`} className="size-6" onClick={() => setRemoving(true)}><Trash2 className="size-3" /></IconButton>}
       </div>
+      {removing && (
+        <div className="mt-1.5 rounded-lg border border-line bg-sunken p-2 text-[12.5px] text-fg">
+          Remove “{p.name}” from the Studio? Conversations that ran on it go back to the default model.
+          {filesLabel && <Check checked={withFiles} onChange={setWithFiles} hint={withFiles ? "This cannot be undone: it would have to be downloaded again." : undefined}>{filesLabel}</Check>}
+          <div className="mt-1 flex justify-end gap-1.5">
+            <Button size="sm" variant="ghost" onClick={() => setRemoving(false)}>Cancel</Button>
+            <Button size="sm" variant="danger" busy={busy} onClick={() => act(() => api.deleteModel(p.id, withFiles))}>{withFiles ? "Remove and delete" : "Remove"}</Button>
+          </div>
+        </div>
+      )}
       {error && <p className="mt-1 text-[12px] text-err">{error}</p>}
     </li>
   );
@@ -502,6 +519,8 @@ export function ModelsPanel({ status, refreshKey }: { status: Status | null; ref
   if (s?.ok && view.kind === "cloud") return <CloudForm state={s} id={view.id} provider={view.provider} onDone={home} />;
   if (s?.ok && view.kind === "local") return <LocalForm state={s} id={view.id} modelId={view.modelId} onDone={home} />;
   if (s?.ok && view.kind === "hub") return <Hub state={s} onDone={home} onSetup={(mid) => setView({ kind: "local", modelId: mid })} />;
+  if (s?.ok && view.kind === "ollama") return <OllamaView onDone={home} />;
+  if (s?.ok && view.kind === "bench") return <BenchView state={s} onDone={home} />;
 
   const local = s?.profiles.filter((p) => p.kind === "local") ?? [];
   const cloud = s?.profiles.filter((p) => p.kind === "cloud") ?? [];
@@ -538,6 +557,17 @@ export function ModelsPanel({ status, refreshKey }: { status: Status | null; ref
                 </p>
               ))}
             </section>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setView({ kind: "ollama" })} className="rounded-lg border border-line bg-surface p-2.5 text-left hover:border-accent">
+                <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-fg"><HardDrive className="size-3.5 text-accent" />Ollama</span>
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-muted">Search its library, pull a model, and use it here.</span>
+              </button>
+              <button type="button" onClick={() => setView({ kind: "bench" })} className="rounded-lg border border-line bg-surface p-2.5 text-left hover:border-accent">
+                <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-fg"><Zap className="size-3.5 text-accent" />Benchmark</span>
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-muted">Which model and harness do the analyst's work best here.</span>
+              </button>
+            </div>
 
             <section>
               <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => setView({ kind: "cloud" })}><Plus className="size-3.5" />Add a model</Button>}>Cloud models</SectionTitle>

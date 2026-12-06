@@ -1246,6 +1246,100 @@ def create_app() -> FastAPI:
         from . import models
         return models.choices()
 
+    # ------------------------------------------------------------------ Ollama (ollama.py)
+    def _ollama(fn, *a, **kw):
+        from . import ollama
+        try:
+            return fn(*a, **kw)
+        except ollama.OllamaError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/ollama")
+    def ollama_state() -> dict:
+        """Is Ollama here, what it has, what is being pulled, and which of its models the Studio can run."""
+        from . import models, ollama
+        st = ollama.status()
+        out = {**st, "models": [], "loaded": [], "pulls": ollama.pulls()}
+        if st["running"]:
+            try:
+                profiles = [p for p in models.overview()["profiles"] if ollama.base_of(p)]
+            except Exception:  # noqa: BLE001
+                profiles = []
+            out["models"] = [{**m, "profiles": [{"id": p["id"], "name": p["name"]} for p in profiles if ollama.base_of(p) == m["name"]]}
+                             for m in _ollama(ollama.models)]
+            out["loaded"] = ollama.loaded()
+        return out
+
+    @app.get("/api/ollama/search")
+    def ollama_search(q: str = "") -> dict:
+        from . import ollama
+        return _ollama(ollama.search, q)
+
+    @app.get("/api/ollama/tags")
+    def ollama_tags(model: str) -> dict:
+        from . import ollama
+        return _ollama(ollama.tags, model)
+
+    @app.get("/api/ollama/fit")
+    def ollama_fit(name: str, ctx: int = 65536) -> dict:
+        from . import ollama
+        return _ollama(ollama.fit, name, ctx)
+
+    @app.post("/api/ollama/pull")
+    def ollama_pull(body: dict) -> dict:
+        from . import ollama
+        return _ollama(ollama.pull, str(body.get("name") or ""))
+
+    @app.delete("/api/ollama/pull")
+    def ollama_pull_cancel(name: str) -> dict:
+        from . import ollama
+        return {"ok": ollama.cancel_pull(name)}
+
+    @app.post("/api/ollama/add")
+    def ollama_add(body: dict) -> dict:
+        """Make an Ollama model one the Studio can run (with a context fit for an analyst): returns the profile."""
+        from . import ollama
+        return _ollama(ollama.add, str(body.get("name") or ""), int(body.get("ctx") or 65536), body.get("profile_name"))
+
+    @app.delete("/api/ollama/models")
+    def ollama_delete(name: str) -> dict:
+        """Delete a model from Ollama. Refused while a profile of the Studio still runs on it."""
+        from . import models, ollama
+        used = [p["name"] for p in models.overview(fresh=True)["profiles"] if ollama.base_of(p) == name or p.get("model") == name]
+        if used:
+            raise HTTPException(409, f"the Studio still runs on it ({', '.join(used)}): remove that model under Models first")
+        _ollama(ollama.remove, name)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ benchmarks (bench.py)
+    @app.get("/api/bench")
+    def bench_state() -> dict:
+        from . import bench
+        return {"job": bench.status(), "benchmarks": list(bench.BENCHMARKS)}
+
+    @app.post("/api/bench/quick-fit")
+    def bench_quick_fit(body: dict | None = None) -> dict:
+        """What fits this machine before anything is downloaded (model headers only; a minute or two)."""
+        from . import bench
+        b = body or {}
+        return _models(bench.quick_fit, int(b.get("ctx") or 65536), int(b.get("limit") or 6), b.get("free_gpu", True) is not False)
+
+    @app.post("/api/bench")
+    def bench_start(body: dict) -> dict:
+        """Start a full benchmark: models × harnesses × the analyst's benchmarks. The Studio's runtime is stopped while
+        it runs (one model on the card) and started again after."""
+        from . import bench
+        try:
+            return bench.start(list(body.get("profiles") or []), body.get("harnesses"), body.get("benchmarks"),
+                               int(body.get("iterations") or 1), body.get("name"))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.post("/api/bench/cancel")
+    def bench_cancel() -> dict:
+        from . import bench
+        return {"ok": bench.cancel()}
+
     @app.get("/api/harnesses/choices")
     def harnesses_choices() -> list[dict]:
         """The agent harnesses a chat can run on, for the drop-down."""
@@ -1361,16 +1455,32 @@ def create_app() -> FastAPI:
                        params=body.params if "params" in fields else None, notes=body.notes if "notes" in fields else None)
 
     @app.delete("/api/models/profiles/{pid}")
-    def model_delete(pid: str) -> dict:
-        from . import models
+    def model_delete(pid: str, files: bool = False) -> dict:
+        """Remove a model from the Studio. `files`: also delete what it runs on from this computer: the model file of a
+        local one (when no other model uses it), or the model in Ollama. A cloud model has nothing on this computer."""
+        from . import models, ollama
         p = models.profile(pid)
         if p is None:
             raise HTTPException(404, "no such model")
-        _models(models.delete_profile, p["id"])
+        rt = runtime()
+        if rt.turn is not None and ((rt.desc or {}).get("profile") or {}).get("id") == p["id"]:
+            raise HTTPException(409, "a turn is running on this model: wait for it to end, or stop it")
+        freed = []
+        if ollama.base_of(p):
+            freed = _ollama(ollama.forget, p, files)["removed"]
+        else:
+            model_id = p.get("model_id")
+            _models(models.delete_profile, p["id"])
+            if files and p["kind"] == "local" and model_id:
+                others = [x for x in models.overview(fresh=True)["profiles"] if x.get("model_id") == model_id]
+                if others:
+                    raise HTTPException(409, f"the model was removed; its file is kept because {others[0]['name']} uses it too")
+                _models(models.delete_model, model_id, True)
+                freed.append(model_id)
         for s in store().list():                              # chats that ran on it go back to the default model
             if s.get("model") == p["id"]:
                 store().update(s["id"], model=None)
-        return {"ok": True}
+        return {"ok": True, "removed": freed}
 
     @app.post("/api/models/profiles/{pid}/use")
     def model_use(pid: str) -> dict:

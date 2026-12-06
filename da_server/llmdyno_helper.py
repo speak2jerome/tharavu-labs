@@ -456,7 +456,78 @@ def model_delete(req: dict) -> dict:
     return {"ok": True, "removed": llmdyno.model(req["id"]).delete(files=bool(req.get("files")))}
 
 
-ACTIONS = {"describe": describe, "profiles": list_profiles, "paths": paths, "overview": overview, "models": models, "specs": specs,
+# ---------------------------------------------------------------------------------------------- benchmarks
+def bench(req: dict) -> dict:
+    """Run a benchmark plan and stay until it ends (started by the gateway as a process of its own, like a download).
+    Prints {"plan_id": …} as soon as the plan exists, so that its progress can be followed, then the leaderboard."""
+    import llmdyno
+    _db()
+    p = llmdyno.bench(req["profiles"], benchmarks=req.get("benchmarks") or ["da_branch_analytics"], harnesses=req.get("harnesses") or ["pi"],
+                      iterations=int(req.get("iterations") or 1), name=req.get("name"), acknowledge_risks=True, wait=False, quiet=True)
+    print(json.dumps({"plan_id": p.id}), flush=True)
+    res = p.wait(quiet=True)
+    return {"ok": True, "plan_id": p.id, "status": p.status, "leaderboard": res.leaderboard()}
+
+
+def plan_status(req: dict) -> dict:
+    """A plan's progress: status, counts, and its runs (status, profile, harness, benchmark, score, time)."""
+    import llmdyno
+    _db()
+    p = llmdyno.plan(req["plan_id"])
+    d = p._get()
+    runs = [{k: r.get(k) for k in ("id", "status", "stage", "profile_id", "harness_id", "benchmark_id", "iteration", "correctness",
+                                   "tests_passed", "tests_total", "wall_s", "decode_tps", "spill_detected", "error")} for r in d.get("runs") or []]
+    out = {"ok": True, "plan_id": p.id, "name": d.get("name"), "status": d.get("status"), "counts": d.get("counts"), "runs": runs}
+    if d.get("status") in ("done", "cancelled", "failed"):
+        try:
+            out["leaderboard"] = p.results().leaderboard()
+        except Exception as e:  # noqa: BLE001 — a plan with no finished run has no results
+            out["leaderboard"], out["note"] = [], str(e)[:200]
+    return out
+
+
+def plan_cancel(req: dict) -> dict:
+    import llmdyno
+    _db()
+    llmdyno.plan(req["plan_id"]).cancel()
+    return {"ok": True}
+
+
+def quick_fit(req: dict) -> dict:
+    """What fits this machine, before any download or test: its specs, and for each candidate (LLMDyno's recommended
+    models, and models already on disk) the fit at the context asked for, from the model file's header."""
+    import llmdyno
+    _db()
+    ctx = int(req.get("ctx") or 65536)
+    out = {"ok": True, "specs": llmdyno.specs(), "candidates": []}
+    for r in llmdyno.recommended_models()[: int(req.get("limit") or 8)]:
+        item = {k: r.get(k) for k in ("repo", "family", "kind", "why", "downloaded")}
+        try:
+            info = llmdyno.repo_info(r["repo"])           # the quantisations, with their sizes
+            variants = [v for v in info.get("variants") or [] if v.get("quant") not in (None, "other") and not v.get("mmproj")]
+            item["variants"] = len(variants)
+            # the largest quantisation whose estimate fits wholly on the card (bigger is better quality); else the
+            # smallest, with its verdict. Only those the file listing calls likely to fit are estimated (one header read each).
+            tried, best = 0, None
+            for v in sorted(variants, key=lambda v: -(v.get("size_bytes") or 0)):
+                if v.get("fits_hint") not in (None, "likely", "yes", "fits") or tried >= 4:
+                    continue
+                tried += 1
+                c = (llmdyno.estimate(r["repo"], v["quant"], ctx=ctx).get("check") or {})
+                cand = {"quant": v["quant"], "size_bytes": v.get("size_bytes"), "verdict": c.get("verdict"),
+                        "decode_tps": c.get("decode_tps_estimate"), "headroom_mib": c.get("headroom_mib"), "warnings": c.get("warnings") or []}
+                if c.get("verdict") == "fits":
+                    best = cand
+                    break
+                best = cand
+            item["best"] = best
+        except Exception as e:  # noqa: BLE001 — one model that cannot be estimated does not stop the rest
+            item["error"] = str(e)[:200]
+        out["candidates"].append(item)
+    return out
+
+
+ACTIONS = {"bench": bench, "plan_status": plan_status, "plan_cancel": plan_cancel, "quick_fit": quick_fit, "describe": describe, "profiles": list_profiles, "paths": paths, "overview": overview, "models": models, "specs": specs,
            "provider_add": provider_add, "provider_update": provider_update, "provider_key": provider_key, "provider_test": provider_test,
            "provider_reset": provider_reset, "provider_delete": provider_delete, "provider_secret_take": provider_secret_take, "price": price, "local_servers": local_servers,
            "profile_cloud": profile_cloud, "profile_local": profile_local, "profile_update": profile_update, "profile_delete": profile_delete,

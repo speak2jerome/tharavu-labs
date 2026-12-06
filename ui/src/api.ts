@@ -109,6 +109,23 @@ export type Plugin = {
   provides: { connectors: string[]; commands: string[]; skills: string[]; guides: string[]; themes: string[]; hooks: string[] };
 };
 
+// ---------------------------------------------------------------------------------------------- Ollama and benchmarks
+export type OllamaModel = { name: string; size: number | null; params: string | null; quant: string | null; family: string | null; tharavu_copy: boolean; profiles: { id: string; name: string }[] };
+export type OllamaPull = { name: string; state: "pulling" | "done" | "failed" | "cancelled"; status: string; total: number | null; done: number; progress: number | null; error: string | null; started: number };
+export type OllamaState = { running: boolean; version: string | null; url: string; models: OllamaModel[]; loaded: { name: string; size_vram: number | null }[]; pulls: OllamaPull[] };
+export type OllamaHit = { name: string; description: string; capabilities: string[]; sizes: string[]; pulls: number | null; updated: string | null; tools: boolean };
+export type OllamaFit = { verdict: "fits" | "partly" | "cpu" | "unknown"; need_gb: number; vram_gb: number; model_gb: number; kv_gb: number; tools: boolean; native_ctx: number | null; why: string | null };
+export type BenchRun = { id: string; status: string; stage: string | null; profile_id: string; harness_id: string; benchmark_id: string; tests_passed: number | null; tests_total: number | null; wall_s: number | null; decode_tps: number | null };
+export type BenchRow = { rank: number; profile: string; harness: string; final: number; correctness: number; quality: number; efficiency: number; decode_tps: number | null; wall_s_total: number | null; peak_vram_mib: number | null };
+export type BenchJob = {
+  state: "running" | "done" | "failed" | "cancelled" | "unknown"; started: number; ended?: number | null; plan_id: string | null; error: string | null;
+  request: { profiles: string[]; harnesses: string[]; benchmarks: string[]; iterations: number; name: string };
+  plan?: { status: string; counts: Record<string, number>; runs: BenchRun[]; leaderboard?: BenchRow[] };
+};
+export type QuickFitCandidate = { repo: string; family: string | null; kind: string | null; why: string | null; downloaded: boolean | null; error?: string;
+  best: { quant: string; size_bytes: number | null; verdict: string | null; decode_tps: number | null; headroom_mib: number | null; warnings: string[] } | null };
+export type QuickFit = { specs: Record<string, unknown>; candidates: QuickFitCandidate[]; note: string | null; ctx: number };
+
 // ---------------------------------------------------------------------------------------------- models
 export type ModelProfile = {
   id: string; name: string; kind: "local" | "cloud"; params: Record<string, unknown>; ctx: number | null; max_output_tokens: number | null;
@@ -333,7 +350,19 @@ export interface Backend {
   modelPrice(vendor: string, model: string): Promise<{ input?: number; output?: number; cached?: number; context?: number; name?: string } | null>;
   localServers(): Promise<{ name?: string; url?: string; base_url?: string; models?: string[] }[]>;
   saveModel(body: ModelBody, id?: string): Promise<ModelProfile>;
-  deleteModel(id: string): Promise<void>;
+  deleteModel(id: string, files?: boolean): Promise<{ removed?: string[] } | void>;
+  ollama(): Promise<OllamaState>;
+  ollamaSearch(q: string): Promise<{ models: OllamaHit[]; note: string | null }>;
+  ollamaTags(model: string): Promise<{ tags: { tag: string; size: string | null; context: string | null }[]; note: string | null }>;
+  ollamaFit(name: string, ctx: number): Promise<OllamaFit>;
+  ollamaPull(name: string): Promise<OllamaPull>;
+  ollamaCancelPull(name: string): Promise<void>;
+  ollamaAdd(name: string, ctx: number): Promise<ModelProfile>;
+  ollamaDelete(name: string): Promise<void>;
+  bench(): Promise<{ job: BenchJob | null; benchmarks: string[] }>;
+  benchQuickFit(body?: { ctx?: number; limit?: number }): Promise<QuickFit>;
+  benchStart(body: { profiles: string[]; harnesses: string[]; benchmarks?: string[]; iterations?: number }): Promise<BenchJob>;
+  benchCancel(): Promise<void>;
   useModel(id: string): Promise<void>;
   checkModel(body: ModelBody): Promise<FitCheck>;
   modelDefaults(kind: "local" | "cloud", modelId?: string): Promise<Record<string, unknown>>;
@@ -508,7 +537,19 @@ const httpBackend: Backend = {
   modelPrice: async (vendor, model) => (await http<{ match: Record<string, number> | null }>("GET", `/api/models/price?${q({ vendor, model })}`)).match,
   localServers: () => http("GET", "/api/models/local-servers"),
   saveModel: (body, id) => (id ? http("PUT", `/api/models/profiles/${id}`, body) : http("POST", "/api/models/profiles", body)),
-  deleteModel: async (id) => { await http("DELETE", `/api/models/profiles/${id}`); },
+  deleteModel: (id, files) => http("DELETE", `/api/models/profiles/${id}?${q({ files: files || undefined })}`),
+  ollama: () => http("GET", "/api/ollama"),
+  ollamaSearch: (query) => http("GET", `/api/ollama/search?${q({ q: query })}`),
+  ollamaTags: (model) => http("GET", `/api/ollama/tags?${q({ model })}`),
+  ollamaFit: (name, ctx) => http("GET", `/api/ollama/fit?${q({ name, ctx })}`),
+  ollamaPull: (name) => http("POST", "/api/ollama/pull", { name }),
+  ollamaCancelPull: async (name) => { await http("DELETE", `/api/ollama/pull?${q({ name })}`); },
+  ollamaAdd: (name, ctx) => http("POST", "/api/ollama/add", { name, ctx }),
+  ollamaDelete: async (name) => { await http("DELETE", `/api/ollama/models?${q({ name })}`); },
+  bench: () => http("GET", "/api/bench"),
+  benchQuickFit: (body) => http("POST", "/api/bench/quick-fit", body ?? {}),
+  benchStart: (body) => http("POST", "/api/bench", body),
+  benchCancel: async () => { await http("POST", "/api/bench/cancel"); },
   useModel: async (id) => { await http("POST", `/api/models/profiles/${id}/use`); },
   checkModel: (body) => http("POST", "/api/models/profiles/check", body),
   modelDefaults: (kind, modelId) => http("GET", `/api/models/defaults?${q({ kind, model_id: modelId })}`),
