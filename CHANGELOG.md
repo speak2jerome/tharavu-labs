@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.6.0 — unreleased
+## 0.6.0 — 2026-12-06
 
 ### New
 - **The Studio on your home network.** `tharavu lan on` (or **Settings → From your phone or another computer → On
