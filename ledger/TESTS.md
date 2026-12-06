@@ -34,6 +34,13 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-073 · 2026-12-07 · The npm placeholder; Dependabot's pull request after the rebase (R-029) — PASS
+
+| Check | Result |
+|---|---|
+| `npm deprecate tharavu-labs@0.0.0-stage "…" --auth-type=web`, the page in the user's Chrome | the first security-key prompt timed out; the user approved later; the registry shows the note on `0.0.0-stage`, none on 0.6.1 and 0.6.3, `latest` = 0.6.3 |
+| Pull request #1 (`@types/node` 22.20.7 → 26.6.11 in `js/`, dev dependency only; `js/package.json`, `js/package-lock.json`) rebased by Dependabot, CI run 47705647078 | pass, every job: the Studio and npm package, the packages, tests on Linux (3.12, 3.13), Windows and macOS, the whole suite with Docker and LLMDyno, installs on three systems. Not merged: the user's call |
+
 ### T-072 · 2026-12-07 · The README everywhere; 0.6.2 stopped; 0.6.3 on PyPI, npm (from GitHub) and GitHub (R-027) — PASS
 
 | Check | Result |

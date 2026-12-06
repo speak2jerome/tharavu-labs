@@ -556,3 +556,17 @@ Answer to "How should GitHub publish future npm versions of tharavu-labs?": "Dir
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-028.1 | "all the gaps we found with llmdyno" | Every finding in the ledgers and the code, checked, with where each is worked around; two that looked like LLMDyno's named as Tharavu's own | the answer in the conversation: U-1 … U-5, the dashboard's token, `llmdyno token` without `LLMDYNO_DATA`, impossible speed projections, no architecture check before a download, `benchmark validate` not running the reference, no stable API (internals reached by `llmdyno_helper.py`), the `0.0.0-stage` placeholder on npm | – | – |
+
+## R-029 · 2026-12-07 · The npm placeholder deprecated; Dependabot's pull request rebased — done
+
+> Yes, do both
+
+> Done
+
+(The yes answered "Shall I deprecate the npm placeholder and ask Dependabot to rebase its pull request?"; "Done":
+the user approved the deprecation with the security key.)
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-029.1 | deprecate the npm placeholder | `npm deprecate tharavu-labs@0.0.0-stage` with a note pointing at `latest`; never unpublish or reject it (L-11's lesson) | npm | – | T-073 |
+| R-029.2 | rebase Dependabot's pull request | A comment `@dependabot rebase` on #1; its checks run again against today's workflows; merging stays the user's | pull request #1 | – | T-073 |

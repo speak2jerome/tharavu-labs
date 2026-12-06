@@ -2,6 +2,13 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-029: the npm placeholder deprecated; Dependabot's pull request rebased
+
+### Published
+- npm: `tharavu-labs@0.0.0-stage` deprecated ("A placeholder npm made while the first version was reviewed; install
+  tharavu-labs@latest.").
+- GitHub: a comment on pull request #1 asking Dependabot to rebase; it did, and its checks pass.
+
 ## 2026-12-07 — R-027: the README on GitHub, PyPI and npm; 0.6.3; R-028
 
 ### Project
