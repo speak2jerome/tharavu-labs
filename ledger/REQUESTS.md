@@ -530,3 +530,29 @@ can submit the sitemap?" The user was already signed in to both in Chrome.)
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-026.1 | "open them" | Open both in the user's Chrome; add the site, prove ownership, submit the sitemap | Search Console (URL-prefix property), Bing Webmaster Tools; `site/google45c223acb433ee4b.html`, the `msvalidate.01` tag | D-080 | T-071 |
+
+## R-027 · 2026-12-07 · The README on GitHub, PyPI and npm; the CI badge — done (0.6.3)
+
+> Bruh.. please be thorough with readme everywhere - github, pypi, npm..
+
+(With a picture of the README's badges: CI "failing".)
+
+> What are these?
+
+(A picture of the open pull request's checks: six failing.)
+
+Answer to "How should GitHub publish future npm versions of tharavu-labs?": "Direct from GitHub (Recommended)".
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-027.1 | the red CI badge | No test had failed: runs on `main` were cancelled by the next push, and the badge shows a cancelled run as failing | `ci.yml`: no cancelling on `main`; `ledger/**` starts no run (`ci.yml`, `real.yml`) | D-081 | T-072 |
+| R-027.2 | "be thorough with readme everywhere - github, pypi, npm" | Each page checked as it is shown there; the npm page written for npm; on PyPI the documents link to the website; PyPI and npm take a new README only with a new version | `README.md`, `js/README.md`, `js/package.json`, `pyproject.toml`; released as 0.6.3 (0.6.2 tagged, not published) | D-081 | T-072 |
+| R-027.3 | "What are these?" | Dependabot's pull request #1 (`@types/node` 22 → 26 in `js/`), opened on 2026-12-01: every job failed in seconds on `astral-sh/setup-uv@v10`, a version that does not exist, in the workflow as it was then; not the update itself | answered; left open | – | – |
+
+## R-028 · 2026-12-07 · The gaps found in LLMDyno — answered
+
+> Tell me all the gaps we found with llmdyno we found so far so that I can work on that
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-028.1 | "all the gaps we found with llmdyno" | Every finding in the ledgers and the code, checked, with where each is worked around; two that looked like LLMDyno's named as Tharavu's own | the answer in the conversation: U-1 … U-5, the dashboard's token, `llmdyno token` without `LLMDYNO_DATA`, impossible speed projections, no architecture check before a download, `benchmark validate` not running the reference, no stable API (internals reached by `llmdyno_helper.py`), the `0.0.0-stage` placeholder on npm | – | – |

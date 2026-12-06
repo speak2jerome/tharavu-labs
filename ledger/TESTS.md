@@ -34,6 +34,25 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-072 · 2026-12-07 · The README everywhere; 0.6.2 stopped; 0.6.3 on PyPI, npm (from GitHub) and GitHub (R-027) — PASS
+
+| Check | Result |
+|---|---|
+| Why the badge was red | no failure: the CI runs of `7d11de5`, `d5e2223`, `047f192` were cancelled by the next push; `874e313` then passed |
+| Links in `README.md` and `js/README.md` (every relative path, every address) | all answer; npm's pages refuse scripted requests (403) and open in a browser |
+| The PyPI description built from the wheel, rendered with `readme_renderer` (as PyPI does) | renders; 43 links, none relative; documents to the website, folders as folders; every address answers |
+| The npm README rendered | pass; seen in the browser pane |
+| `tests/test_site.py`, `tests/test_release.py`, `release.py check`, `npm pack --dry-run` | pass |
+| CI on `c4a96c0` | pass, every job |
+| npm trusted publisher saved (the user's security key) and `NPM_PUBLISH=true` | pass ("Pending validation" until the first publish) |
+| Release run of `v0.6.2` | **FAIL** at "Verify the wheel" on Linux: 4 errors in `tests/test_site.py` (`scripts/build_site.py` not there); macOS and Windows cancelled; nothing published |
+| `tests/test_site.py` in a folder with the tests only | skips, as `tests/test_release.py` does |
+| CI and a release rehearsal on `1e656a9` | pass: verify on Linux, Windows and macOS; nothing published |
+| Release run of `v0.6.3` | pass: PyPI, npm (from GitHub, "Signed provenance statement", sigstore), GitHub release (wheel, source archive, npm tarball) |
+| PyPI 0.6.3 page | the new README: website links, CI passing, Homepage and Documentation the website |
+| npm 0.6.3 | registry `latest` = 0.6.3 after npm's processing (about 3 minutes), attestations present, homepage the website; the page shows the new README with the provenance mark |
+| Live badges and the website | CI passing, npm v0.6.3, the website "Version 0.6.3" |
+
 ### T-071 · 2026-12-07 · The website in Google Search Console and Bing Webmaster Tools (R-026) — PASS
 
 | Check | Result |

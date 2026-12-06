@@ -122,6 +122,31 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-081 · The README per site; npm straight from GitHub; a rehearsal before every tag — accepted
+2026-12-07 · R-027
+
+**The CI badge.** It read "failing" though no test had failed: `cancel-in-progress` cancelled a run on `main` when
+the next push came, and GitHub's badge shows the last run, cancelled, as failing. **Choice:** on `main` every run
+goes to the end (`cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}`); pull requests still replace their
+runs; a push that touches only `ledger/**` starts no CI and no real-model run.
+
+**The README per site.** GitHub shows `README.md` with its relative links. PyPI shows the same text, rewritten
+when the wheel is built (`hatch-fancy-pypi-readme`): pictures from raw.githubusercontent, the documents linked to
+their pages on the website (new), folders as GitHub folders (new), other files on GitHub. npm shows `js/README.md`,
+which is now a page of its own for someone who finds the package on npm: what Tharavu Labs is, what it needs
+(Python through uv or pipx, Docker, LLMDyno, Node 20), `npx`, the client, badges and a picture, absolute links only.
+Links named in words, not file names. PyPI and npm take a new README only with a new version.
+
+**npm from GitHub.** The user chose direct publishing (asked; npm marks it "not recommended" against staged
+publishing, where each version waits for approval with the security key). Trusted publisher on npmjs.com:
+`speak2jerome/tharavu-labs`, `release.yml`, environment `npm`, *Allow npm publish* only (not dist-tag);
+`NPM_PUBLISH=true`. 0.6.3 is the first version from CI, with provenance; the connection was validated by it.
+
+**0.6.2 was burned.** Its release stopped at "Verify the wheel" on Linux: `tests/test_site.py` looked for
+`scripts/build_site.py`, which is not beside an installed package (CI on `main` runs from a checkout and passed).
+Nothing was published; a tag is never reused, so 0.6.3 carries 0.6.2. **From now on a tag is pushed only after CI
+on `main` is green and a release rehearsal (`release.yml` by hand on `main`) has passed for that commit.**
+
 ## D-080 · The website: a static build of the repository's own documents, on GitHub Pages — accepted
 2026-12-07 · R-025
 

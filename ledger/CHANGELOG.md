@@ -2,6 +2,24 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-027: the README on GitHub, PyPI and npm; 0.6.3; R-028
+
+### Project
+- `js/README.md` rewritten for npm; `js/package.json` keywords. `README.md`: `npx` and the client, the website,
+  links named in words. `pyproject.toml`: PyPI links the documents to the website and folders as folders.
+- `.github/workflows/ci.yml`: no cancelling on `main`; `ci.yml`, `real.yml`: no run for `ledger/**` alone.
+- `tests/test_site.py` skips beside an installed package.
+- Versions 0.6.2 (`ab3f662`, tag `v0.6.2`, not published) and 0.6.3 (`1e656a9`, `a3489cc`, tag `v0.6.3`).
+
+### Published
+- **PyPI** 0.6.3; **npm** 0.6.3 from the release workflow with provenance (the first from CI); **GitHub** release
+  *Tharavu Labs 0.6.3*.
+- npmjs.com: the trusted publisher for `release.yml` (environment `npm`, publish only). GitHub: the repository
+  variable `NPM_PUBLISH` = `true`.
+
+### Machine
+- None beyond the scratchpad (a local wheel, rendered README pages).
+
 ## 2026-12-07 — R-026: the website in Google Search Console and Bing Webmaster Tools
 
 ### Project

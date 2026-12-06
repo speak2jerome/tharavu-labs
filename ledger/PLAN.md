@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-07 (Phase 23: R-024 to R-026, 0.6.1 on PyPI, GitHub and npm; the website, in Google and Bing).
+Last update: 2026-12-07 (Phase 23: R-024 to R-027, 0.6.3 on PyPI, npm (from CI) and GitHub; the website, in Google and Bing).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -224,7 +224,7 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 
 The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 
-## Phase 23 — Release 0.6.1 (R-024)
+## Phase 23 — Releases 0.6.1 and 0.6.3; npm; the website (R-024 … R-027)
 
 | # | Step | Status |
 |---|---|---|
@@ -233,9 +233,12 @@ The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 | 23.3 | CI on `main` green on every system (three fixes) | ☑ T-069 |
 | 23.4 | 0.6.1 on PyPI and GitHub; installed from PyPI into an empty environment | ☑ T-069 |
 | 23.5 | npm: the user signs in; the verified tarball published from this PC (through Claude in Chrome, R-025) | ☑ T-070 |
-| 23.6 | npm's trusted publisher and `NPM_PUBLISH=true`, so later versions come from CI | ☐ at the next release (an unused connection expires after two days) |
+| 23.6 | npm's trusted publisher and `NPM_PUBLISH=true`, so later versions come from CI | ☑ T-072 (0.6.3 from CI, with provenance) |
 | 23.7 | The website on GitHub Pages: home, documents, search data, llms.txt (R-025) | ☑ T-070 |
 | 23.8 | The website in Google Search Console and Bing Webmaster Tools: verified, sitemaps submitted (R-026) | ☑ T-071 |
+| 23.9 | The README checked on GitHub, PyPI and npm, and rewritten for npm; the CI badge (R-027) | ☑ T-072 |
+| 23.10 | 0.6.2 tagged, stopped at "Verify the wheel" (nothing published) | ☒ T-072 |
+| 23.11 | 0.6.3 on PyPI, npm and GitHub, after CI and a rehearsal | ☑ T-072 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting
