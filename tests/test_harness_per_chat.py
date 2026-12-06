@@ -158,7 +158,7 @@ def test_a_chat_from_before_ran_on_the_default_harness():
 
 
 def test_qwen_codes_own_memory_is_off_in_the_chats_home():
-    """Qwen Code's memory helper ran after every turn (UC-28: 210 s for a chart); the Studio has its own memory."""
+    """Qwen Code's memory helper ran after every turn (seen in UC-28); the Studio has its own memory."""
     sid = store().create()["id"]
     r = Runtime()
     settings = {"model": {"name": "local-model"}, "memory": {"enableTeamMemory": False}}

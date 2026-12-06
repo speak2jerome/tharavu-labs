@@ -32,8 +32,8 @@ SKIP_DIRS = {"cache", ".git", "__pycache__", ".ipynb_checkpoints", "node_modules
 MAX_QUEUE = 20                 # messages that may wait for the running turn
 ALIAS_FILES = {"qwen-code": "QWEN.md", "crush": "CRUSH.md"}
 # Settings laid over a harness's own (LLMDyno's) settings file in the chat's home. Qwen Code keeps a memory of its
-# own: after every turn a helper conversation writes notes (GPU time; 210 s for one chart turn in UC-28), and a
-# reminder of them follows every tool result. The Studio has its memory already (memory.py), so it is off.
+# own: after every turn a helper conversation writes notes of its own (more requests to the model), and a reminder of
+# them follows every tool result. The Studio has its memory already (memory.py), so it is off.
 HARNESS_SETTINGS = {"qwen-code": (".qwen/settings.json", {"memory": {"enableManagedAutoMemory": False, "enableManagedAutoDream": False}})}
 
 

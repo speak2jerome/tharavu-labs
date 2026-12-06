@@ -34,6 +34,22 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-067 · 2026-12-06 · A harness per chat (R-022) — PASS: unit, sandbox, and the real model on three harnesses
+
+| Check | Result |
+|---|---|
+| `tests/test_harness_per_chat.py` (12): stored and checked, offered from the catalog with the default first, the hand-over text (questions and final answers, newest kept, long answers cut), which harness saw which turn, chats from before, Qwen Code's settings, its result lines, the condensed notice | pass |
+| `tests/test_runtime.py::test_a_chat_can_change_harness` in the real sandbox with the scripted model, Pi → OpenCode → Pi and Pi → Qwen Code → Pi: image switched, hand-over in the request, back on Pi its own history plus turn 2 | pass (after the fixes below) |
+| `tests/test_runtime.py`, `tests/test_models_runtime.py` (27) | 26 pass first; the Qwen Code switch failed and found the three Qwen Code issues of D-072, then passed |
+| UC-28 (new): one chat across Pi, OpenCode, Qwen Code and back to Pi on Qwen3.8-27B, every answer depending on the ones before | 15/15; run again after D-072: 14/15, turn 1 gave South and Central as $0.95M and $0.19M (right, rounded past the check's 0.5 %) |
+| The use cases on OpenCode: UC-2, 4, 9, 10, 16, 21 | 50 of 50 checks |
+| The same on Qwen Code | 49 of 50: UC-16's "the Studio said what hung" — nothing hung: Qwen Code's read_file returns on a named pipe, and the analyst probed it with timeouts and said so |
+| Every answer with figures read against the data (UC-2, 4, 21, 28 on both) | all figures right; UC-21 applied the posted filter on both (6,681,723.05 with the unmapped branches as a row on OpenCode; 6,335,169 for the five regions on Qwen Code, said so). One loose sentence: OpenCode's "all three of the smaller regions missed" (North is the second largest) above a correct table |
+| Found and fixed on the way | the case driver took a side conversation's text as the answer (Qwen Code's memory note): it now keeps the main conversation's |
+
+Times on Qwen3.8-27B: OpenCode UC-2 3.9 min, UC-4 4.2, UC-21 7.7; Qwen Code 6.3, 6.0, 4.6. The sandbox images
+`tharavu-agent:opencode-1.19.4` and `tharavu-agent:qwen-code-0.26.1` were built during the tests.
+
 ### T-066 · 2026-12-06 · The use cases on Qwen 4 IQ4_XS (R-021.5) — FAIL as a reason to switch: 263 of 266 at best, and wrong figures in answers no check caught
 
 `python scripts/run_usecases.py UC-1 … UC-23 --model Qwen4-35B-A3B-UD-IQ4_XS` with the Studio on Qwen 4 IQ4_XS + Pi

@@ -122,6 +122,31 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-072 · Qwen Code's own memory is off in the sandbox; the brakes read its result lines — accepted
+2026-12-06 · R-022, T-067
+
+Running the Studio's turns on Qwen Code showed three things the other harnesses do not do. After every turn it ran
+a helper conversation that wrote notes of its own into the chat's home, and it put a reminder of them after every
+tool result; the Studio has its memory (memory.py), so `memory.enableManagedAutoMemory` and `enableManagedAutoDream`
+are set to false in the settings file LLMDyno writes for it (runtime.HARNESS_SETTINGS). Its results end with
+"Error: (none)" and "Exit Code: 0", which the brakes counted as failures and stopped a turn after nine successful
+commands of one kind: the failure pattern now leaves "(none)" alone and reads "Exit Code: [1-9]". The moving
+reminder made the proxy flag every request as a rewritten history: the notice "Earlier messages were condensed" is
+said only when more than two messages were replaced.
+
+## D-071 · A harness per chat; one that joins part-way is handed the conversation as text — accepted
+2026-12-06 · R-022, T-067
+
+A chat has a harness as it has a model (None: the default). Only Pi, OpenCode and Qwen Code are offered
+(config.CHAT_HARNESSES): the three the selection benchmarked and the Studio's own turns have now run on; LLMDyno's
+others (Codex, Crush, Aider, mini-SWE-agent) are not offered until they have. A turn puts the sandbox on that
+harness's image (built from LLMDyno's the first time, a few minutes, said in the chat); the model is not reloaded.
+Each harness keeps its own history in the chat's home, so the Studio records which harness ran each turn
+(`.turn/harnesses.json`), and a harness that has not seen some turns is given their questions and final answers with
+the next message (not the commands and their output, which a harness cannot replay; the files are in the
+workspace), and the chat says so. Coming back to a harness continues its own history plus what it missed. Chats
+from before ran every turn on the default harness.
+
 ## D-070 · Qwen3.8-27B stays the Studio's model; Qwen 4 IQ4_XS did not pass the use cases — accepted
 2026-12-06 · R-021.5, T-066
 

@@ -212,6 +212,18 @@ as possible, because each round on GitHub's machines takes ten minutes and finds
 | 20.2 | A badge per version, written by `release.py tag`, insisted on by `check --tag` (D-068) | ☑ T-063 |
 | 20.3 | To `main`; the README on GitHub checked | ☑ |
 
+## Phase 21 — A harness per chat (R-022) ☑
+
+| Step | What | Status |
+|---|---|---|
+| 21.1 | Per-chat harness: API, runtime (image per harness, hand-over), Studio | ☑ D-071 |
+| 21.2 | Unit and sandbox tests; Qwen Code's differences fixed | ☑ D-072, T-067 |
+| 21.3 | UC-28 and six cases each on OpenCode and Qwen Code on the real model | ☑ T-067 |
+
+## Phase 22 — Onboarding, a new look, Ollama, folders, the knowledge base (R-023) ◐
+
+The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
+
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting
 - ☑ Ledgers complete; open questions listed (OPEN_QUESTIONS: G-1 … G-20, L-1 … L-3)

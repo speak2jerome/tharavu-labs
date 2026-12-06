@@ -451,3 +451,31 @@ Asked whether to run the Studio's own end-to-end cases on Qwen 4 IQ4_XS and swit
 | R-021.3 | "evaluate the quality of the output" | Every run's deliverables read and graded against the raw data on a written rubric | `docs/evidence/model_selection/2026-12-06_qwen4_output_quality.md` | – | T-065 |
 | R-021.5 | "yes, run the use cases and switch if they pass" | UC-1 … UC-23 on Qwen 4 IQ4_XS + Pi in the Studio, every failure and every analytical answer read; switch only if it holds up | MODEL_SELECTION §6.1; not switched | D-070 | T-066 |
 | R-021.4 | "why this frequent compaction happens … chats from one test does not bleed into the other" | Qwen Code moves its memory-catalog reminder to the end of every request; LLMDyno's view reads that as a rewrite. Each run has its own container, home and workspace | – | – | T-065 |
+
+## R-022 · 2026-12-06 · A harness per chat — done
+
+> Which harness is it using btw?
+
+> Give open to in tharavu labs to choose the harness per chat as well
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-022.1 | "choose the harness per chat as well" | Like a chat's model: Pi, OpenCode or Qwen Code, in New conversation and in the chat's menu, changeable mid-chat | `sessions.harness`, `runtime.ensure_model(harness=)`, `/api/harnesses/choices`, Composer and NewChat | D-071, D-072 | T-067 |
+
+## R-023 · 2026-12-06 · Onboarding, a new look, Ollama, folders as workspaces, chat-managed knowledge, the knowledge base, models in and out — in progress
+
+Sent while R-022 was being tested, to be done after it:
+
+> Once that is finished do the following:
+>
+> 1. Onboarding - When someone first opens, a proper easy, simple and straight forward onboarding should be done. Get their name, get their PC specs, run quick checks and benchmarks, determine what models, how and which harness might best fit (do not run the full tests yet), allow users to choose their models and harness apart from your selection, ask them if they would like to add knowledge through files, ask in the user wants to run a full benchmark for proper fit test then off to chat.
+> 2. UI/UX Rework - The current UI looks kind of dated and intimidating. Use the modern glass UI principles, rounded edges, sleek but not interruptive animations, improve accessibility. Anyone should be able to open and just use it but advance users should not miss out any knobs for tweaking.
+> 3. Ollama support. Add support for pulling models and using them from ollama as well. Add proper UI for search and lookup from both hugging face and ollama and benchmarking them.
+> 4. Move away from the current workspace system and use folders as workspace instead - just like claude code. Have a default workspace as well - which should be asked when the user first installs on onboarding.
+> 4. Instructions to update semantic layer, knowledge base and memory through chat.
+> 5. Drag and drop files into KB - With optimal and manual chunking and retrieval strategy
+> 6. Option to add/remove models
+>
+> Plan and execute each of these proper. First a proper detailed plan .md then working through it.
+
+The plan: [PLAN_R023.md](PLAN_R023.md). Phases A–E done on branch `r023`; F (the look) and G (onboarding) in progress.

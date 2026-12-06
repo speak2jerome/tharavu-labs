@@ -2,6 +2,21 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-06 — R-022: a harness per chat
+
+### Project
+- A chat runs on Pi, OpenCode or Qwen Code (New conversation, the chat's menu); the harness that takes over is handed
+  the conversation so far. `config.CHAT_HARNESSES`, `sessions.harness`, `runtime` (ensure_model with a harness, the
+  image per harness, `harness_turns`, `handover_text`), `/api/harnesses/choices`, the `model` event names the harness.
+- Qwen Code: its own memory off in the sandbox; the brakes read its result lines; "condensed" said only when it was.
+- `scripts/run_usecases.py --harness`, the driver keeps the main conversation's answer; UC-28.
+- `tests/test_harness_per_chat.py`; the harness switch in `tests/test_runtime.py`.
+- `docs/api.md`, `docs/models.md`, README; D-071, D-072, T-067.
+
+### Machine
+- Sandbox images `tharavu-agent:opencode-1.19.4` and `tharavu-agent:qwen-code-0.26.1` built.
+- The Studio was restarted twice, with the user's go-ahead, to run the use cases on the new code.
+
 ## 2026-12-06 — R-021.5: the use cases on Qwen 4; not switched
 
 ### Project

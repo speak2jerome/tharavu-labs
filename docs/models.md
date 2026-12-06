@@ -79,8 +79,8 @@ a chat uses it (a few minutes, once). Each harness keeps its own history of a ch
 part-way, the one taking over is handed the questions and answers of the turns it did not run (not the commands
 and their output; the files are in the workspace), and the chat says so. In the benchmarks on this machine
 ([MODEL_SELECTION](../ledger/MODEL_SELECTION.md)) Pi was the fastest and the most to the point, Qwen Code wrote the
-most thorough analyses and was the slowest, and OpenCode was in between. Qwen Code's own memory is switched off in
-the sandbox: the Studio's memory does that job.
+most thorough analyses and was the slowest (it checks its own charts), and OpenCode was in between. Qwen Code's own
+memory is switched off in the sandbox: the Studio's memory does that job.
 
 On the machine this was built on, both defaults came from an LLMDyno benchmark plan (see
 [ledger/MODEL_SELECTION.md](../ledger/MODEL_SELECTION.md)); to re-run that selection after benchmarking other models,
