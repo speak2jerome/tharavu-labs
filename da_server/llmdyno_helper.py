@@ -520,11 +520,31 @@ def quick_fit(req: dict) -> dict:
                     best = cand
                     break
                 best = cand
-            item["best"] = best
+            item["best"] = _plausible_speed(best, r.get("kind"), out["specs"])
         except Exception as e:  # noqa: BLE001 — one model that cannot be estimated does not stop the rest
             item["error"] = str(e)[:200]
         out["candidates"].append(item)
     return out
+
+
+SPEED_CEILING = 200          # tokens a second no model in this list writes on one consumer card (R-023: up to 3,626 seen)
+
+
+def _plausible_speed(best: dict | None, kind: str | None, specs: dict) -> dict | None:
+    """LLMDyno's projected writing speed, kept only when the card could reach it: a dense model reads all its weights
+    for every token, so it cannot write faster than the memory bandwidth divided by its size; nothing here passes the
+    ceiling. A projection beyond either is dropped with a note (the full benchmark measures it)."""
+    if not best or not best.get("decode_tps"):
+        return best
+    bw = max((g.get("bandwidth_gbs") or 0) for g in (specs.get("gpus") or [{}]))
+    size_gb = (best.get("size_bytes") or 0) / 1e9
+    cap = SPEED_CEILING
+    if kind == "dense" and bw and size_gb:
+        cap = min(cap, 1.1 * bw / size_gb)
+    if best["decode_tps"] > cap:
+        best = {**best, "decode_tps": None, "speed_note": f"LLMDyno projected {round(best['decode_tps'])} tokens a second, more than this "
+                                                        f"card can do (at most about {round(cap)}); the full benchmark measures it"}
+    return best
 
 
 ACTIONS = {"bench": bench, "plan_status": plan_status, "plan_cancel": plan_cancel, "quick_fit": quick_fit, "describe": describe, "profiles": list_profiles, "paths": paths, "overview": overview, "models": models, "specs": specs,
