@@ -1,6 +1,6 @@
 {
   "name": "tharavu-labs",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Tharavu Labs, a private AI data analyst for sensitive data: a typed client for its Studio API, and `npx tharavu-labs` to start it.",
   "type": "module",
   "main": "./dist/index.js",

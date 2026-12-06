@@ -3,7 +3,19 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.6.0 — 2026-12-06
+## 0.6.1 — unreleased
+
+The first published release with everything in 0.6.0 below: onboarding, a harness per chat, folders as workspaces,
+Ollama, keeping things from the chat, the knowledge base's drop-in, and the new look. 0.6.0 was tagged but never
+published, because its checks failed on macOS.
+
+### Fixed
+- **macOS: a folder in your temporary folder can be a workspace.** macOS keeps it under `/private/var/folders`,
+  inside the system folder `/var`, and it was refused as a system folder. The rest of `/var` still is.
+- **A benchmark restarts the model runtime before it reports that it is done**, so a "done" never comes before the
+  runtime is coming back.
+
+## 0.6.0 — 2026-12-06 (tagged, not published)
 
 ### New
 - **The Studio on your home network.** `tharavu lan on` (or **Settings → From your phone or another computer → On
