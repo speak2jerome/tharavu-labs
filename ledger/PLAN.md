@@ -1,7 +1,7 @@
 # Plan
 
 Status: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. Updated as work moves.
-Last update: 2026-12-06 (Phase 23: R-024, 0.6.1 on PyPI and GitHub; npm waits for the user's sign-in).
+Last update: 2026-12-07 (Phase 23: R-024 and R-025, 0.6.1 on PyPI, GitHub and npm; the website).
 
 ## Phase 0 — Survey and research ☑
 - ☑ Hardware, disks, installed software ([SYSTEM.md](SYSTEM.md))
@@ -232,8 +232,9 @@ The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 | 23.2 | 0.6.0 tagged; its release run stopped at macOS (nothing published) | ☒ T-069 |
 | 23.3 | CI on `main` green on every system (three fixes) | ☑ T-069 |
 | 23.4 | 0.6.1 on PyPI and GitHub; installed from PyPI into an empty environment | ☑ T-069 |
-| 23.5 | npm: the user signs in; the verified tarball published from this PC | ☐ the user's sign-in |
-| 23.6 | npm's trusted publisher and `NPM_PUBLISH=true`, so later versions come from CI | ☐ after 23.5 |
+| 23.5 | npm: the user signs in; the verified tarball published from this PC (through Claude in Chrome, R-025) | ☑ T-070 |
+| 23.6 | npm's trusted publisher and `NPM_PUBLISH=true`, so later versions come from CI | ☐ at the next release (an unused connection expires after two days) |
+| 23.7 | The website on GitHub Pages: home, documents, search data, llms.txt (R-025) | ☑ T-070 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

@@ -2,6 +2,24 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-025: npm 0.6.1; the website
+
+### Project
+- `site/home.html`, `site/style.css`: the website's home page and style (the Studio's colours, light and dark).
+- `scripts/build_site.py`: builds and checks the site; `tests/test_site.py`; `.github/workflows/pages.yml`.
+- `README.md`: links to the website and an npm badge. `pyproject.toml`: Homepage and Documentation point at the
+  website; `markdown` in the `test` extra. `js/package.json`: homepage. `.gitignore`: `_site/`. Commit `af6a8bd`.
+
+### Published
+- **npm:** `tharavu-labs` 0.6.1 (the release's tarball), 2026-12-07.
+- **GitHub Pages:** https://speak2jerome.github.io/tharavu-labs/ (Pages enabled, built by the workflow).
+- **GitHub repository:** homepage set to the website; topics added (ai-data-analyst, text-to-sql, llm, ollama,
+  local-ai, data-analyst, offline-ai, gguf).
+
+### Machine
+- `markdown` installed into the user's Python 3.12 (a test dependency now). npm signed in on this PC.
+- `.claude/launch.json`: `site-preview` (a static server for the built site in the scratchpad), not in the repository.
+
 ## 2026-12-06 — R-024: 0.6.1 on PyPI and GitHub
 
 ### Project
@@ -14,7 +32,7 @@ Newest first. Covers files in the project and changes made to the machine.
 
 ### Published
 - **PyPI:** `tharavu-labs` 0.6.1, by the release workflow. **GitHub:** the release *Tharavu Labs 0.6.1* with the
-  wheel, the source archive and the npm tarball. **npm:** not yet (D-079).
+  wheel, the source archive and the npm tarball. **npm:** on 2026-12-07 (R-025).
 
 ### Machine
 - `npm login --auth-type=web` started twice in the Terminal panel; both timed out and crashed. A scratch

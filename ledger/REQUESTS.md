@@ -490,7 +490,7 @@ The plan: [PLAN_R023.md](PLAN_R023.md).
 | R-023.6 | "Drag and drop files into KB - With optimal and manual chunking and retrieval strategy" | Drop zones; six ways of cutting, retrieval modes, a preview | `ingest.cut_with`, `library.py`, `LibraryPanel.tsx` | D-075 | T-068 |
 | R-023.7 | "Option to add/remove models" | Add from Hugging Face, Ollama or a provider; remove with or without the files | `/api/models/profiles/{id}?files=`, Models | D-074 | T-068 |
 
-## R-024 · 2026-12-06 · Screenshots of the onboarding, then release to PyPI and npm — PyPI and GitHub done (0.6.1); npm waits for the user's sign-in
+## R-024 · 2026-12-06 · Screenshots of the onboarding, then release to PyPI and npm — done (0.6.1 on PyPI, GitHub and, on 2026-12-07, npm)
 
 > Can you show me screenshots of the full onboarding journey before we push to pypi and npm?
 
@@ -501,4 +501,21 @@ The plan: [PLAN_R023.md](PLAN_R023.md).
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-024.1 | "screenshots of the full onboarding journey" | Every step, from the mock backend with this PC's real specs and quick fit, sent to the user | `docs/screenshots/onboarding/` | — | T-069 |
-| R-024.2 | "push to pypi and npm" … "Proceed now" | Release what is on `main`: 0.6.1 (0.6.0 was tagged and stopped at the macOS check; nothing went out); npm from this PC once the user is signed in | PyPI, GitHub release v0.6.1, npm (pending) | D-079 | T-069 |
+| R-024.2 | "push to pypi and npm" … "Proceed now" | Release what is on `main`: 0.6.1 (0.6.0 was tagged and stopped at the macOS check; nothing went out); npm from this PC once the user is signed in | PyPI, GitHub release v0.6.1, npm (2026-12-07, R-025) | D-079 | T-069, T-070 |
+
+## R-025 · 2026-12-07 · npm through Claude in Chrome; a website on GitHub Pages with search and AI-assistant files — done
+
+> Use claude in chrome for npm.. also create github pages and all the SEO and AIO stuff
+
+> Done continue
+
+> Done
+
+(The two "Done" messages: the user approved with the security key, first the npm sign-in and publish, then the
+npm package settings page.)
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-025.1 | "Use claude in chrome for npm" | `npm login` and `npm publish` with web sign-in; their pages opened in the user's Chrome; the user approves with the security key | npm `tharavu-labs` 0.6.1 | D-079, D-080 | T-070 |
+| R-025.2 | "create github pages" | A website from the repository's own documentation, published by a workflow on every change | `site/`, `scripts/build_site.py`, `.github/workflows/pages.yml`; https://speak2jerome.github.io/tharavu-labs/ | D-080 | T-070 |
+| R-025.3 | "all the SEO and AIO stuff" | Search engines: titles, descriptions, canonical addresses, social cards, schema.org data, sitemap, robots. AI assistants (AIO): llms.txt, llms-full.txt, every page as Markdown, questions answered in plain facts. GitHub: homepage and topics | the same; the repository's settings | D-080 | T-070 |

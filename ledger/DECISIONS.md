@@ -122,6 +122,35 @@ An analytics agent should not be able to change production data by accident. **C
 read-only statement and opens read-only sessions where the database supports them. Error messages are scrubbed of
 secret values before they reach the agent.
 
+## D-080 · The website: a static build of the repository's own documents, on GitHub Pages — accepted
+2026-12-07 · R-025
+
+**Choice:** `scripts/build_site.py` (about 550 lines, one dependency: `markdown`) turns `site/home.html` and the
+documents (`docs/*.md`, `SECURITY.md`, `CHANGELOG.md`) into static pages; `.github/workflows/pages.yml` builds and
+publishes it on every change to them. The documents stay the single source: the README and GitHub keep working, and
+links written for GitHub are turned into site links (headings keep GitHub's ids). Rejected: a site generator (MkDocs,
+Docusaurus, Astro): another toolchain and a second copy of the navigation for ten pages; the Studio's React app: it
+needs JavaScript to show text, which search engines and AI crawlers read worst.
+
+**Search (SEO):** a title, description, canonical address, Open Graph and Twitter card on every page; schema.org
+JSON-LD (SoftwareApplication with version, price 0, licence and features; WebSite; Organization; FAQPage; TechArticle
+and BreadcrumbList on documents); sitemap with each page's git date; 404 with `noindex`; pages readable without
+JavaScript, one `<h1>` each, alt text on every picture. **AI assistants (AIO):** `llms.txt` (llmstxt.org form),
+`llms-full.txt`, each document as Markdown with absolute links (`<link rel="alternate" type="text/markdown">`), and
+eleven questions answered with the README's own facts, on the page and as FAQPage data (they must match). The build
+checks every page and link and fails the workflow on a problem; `tests/test_site.py` runs it in CI.
+
+**Limits, said plainly:** a project site lives at `speak2jerome.github.io/tharavu-labs/`; crawlers read `robots.txt`
+only at the host's root, which belongs to a `speak2jerome.github.io` repository, so ours is informative and the
+sitemap is found through the pages' links or by submitting it in Google Search Console / Bing Webmaster Tools (the
+user's accounts). Nothing tracks visitors.
+
+**npm (R-025.1):** published through Claude in Chrome: `npm login --auth-type=web` and `npm publish --auth-type=web`
+in the Terminal panel, their pages opened in the user's Chrome, the user approving each with the security key. The
+first publish got `409 Conflict`, the second went through; npm then showed a placeholder `0.0.0-stage` ("submitted
+for review") for about three minutes before 0.6.1 appeared. The trusted publisher (23.6) waits for the next release:
+an unused connection expires after two days (`docs/releasing.md`).
+
 ## D-079 · R-023 is released as 0.6.1; npm's first version is published from this PC — accepted
 2026-12-06 · R-024
 

@@ -34,7 +34,22 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
-### T-069 · 2026-12-06 · Release 0.6.1 (R-024) — PASS on PyPI and GitHub; npm waits for the user's sign-in
+### T-070 · 2026-12-07 · npm 0.6.1; the website (R-025) — PASS
+
+| Check | Result |
+|---|---|
+| `npm login --auth-type=web`, the page opened in the user's Chrome by Claude in Chrome, the security key | pass: `npm whoami` = the user's account |
+| `npm publish tharavu-labs-0.6.1.tgz --access public --auth-type=web` (the release's verified tarball) | first try **FAIL** `409 Conflict … Failed to save packument`; second try pass; npm showed a placeholder `0.0.0-stage` for about three minutes, then `latest` = 0.6.1 |
+| The registry's integrity for 0.6.1 against the local tarball | same (`sha512-x6DiAGANWg0x…GhctFbzfw==`) |
+| `npm install tharavu-labs@0.6.1` in an empty folder; `import('tharavu-labs')`; `npx tharavu-labs --help` | pass: `Studio`, `StudioError`, `answerOf`; the `tharavu` help |
+| `scripts/build_site.py`: 13 pages, every page and link checked | first build one problem (the 404 page's description too short), fixed; pass |
+| `tests/test_site.py` (4) and `tests/test_release.py` (4) on this PC; `scripts/release.py check` | pass |
+| The site in the browser pane: home light and dark, a document, phone width (no sideways scroll) | pass; the install box shortened so it fits without scrolling |
+| Pages workflow on `af6a8bd` | pass: build and check, publish |
+| CI on `af6a8bd` (the site test included, through the `test` extra) | pass, every job on Linux, Windows and macOS |
+| Live: home, docs index, guide, security, changelog, `guide.md`, llms.txt, llms-full.txt, sitemap, robots, manifest, favicon, social card, a screenshot, style; an unknown address | 200 each with the right type; 404 |
+
+### T-069 · 2026-12-06 · Release 0.6.1 (R-024) — PASS on PyPI and GitHub; npm in T-070
 
 | Check | Result |
 |---|---|
