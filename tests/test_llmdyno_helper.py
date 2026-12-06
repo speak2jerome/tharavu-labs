@@ -106,6 +106,9 @@ def dyno(monkeypatch):
 
     @contextlib.contextmanager
     def session_keys(keys):
+        for pid in keys:                     # as LLMDyno 0.7 does: a key for a provider it does not have is refused
+            if pid not in {p["id"] for p in m.list_providers()}:
+                raise Exception(f"no provider {pid!r} to give a key to")
         m.held = dict(keys)
         try:
             yield
@@ -204,8 +207,8 @@ def test_a_profile_that_is_gone_lists_the_ones_there_are(dyno, monkeypatch):
 # ---------------------------------------------------------------------------------------------- keys from a vault
 def test_keys_handed_over_reach_llmdyno_for_that_call_only(dyno, monkeypatch):
     dyno.spec = spec_cloud()
-    r = run_main("describe", {"profile": "prof_c", "harness": "pi", "_keys": {"prov_a": KEY, "prov_empty": ""}}, monkeypatch)
-    assert r["ok"] and dyno.keys_seen[-1] == {"prov_a": KEY}, "by provider id, empty ones left out"
+    r = run_main("describe", {"profile": "prof_c", "harness": "pi", "_keys": {"prov_a": KEY, "prov_empty": "", "prov_gone": "sk-old"}}, monkeypatch)
+    assert r["ok"] and dyno.keys_seen[-1] == {"prov_a": KEY}, "by provider id; empty ones, and ones of providers LLMDyno has not, left out"
     assert dyno.held == {}, "and dropped when the call ends"
     run_main("describe", {"profile": "prof_c", "harness": "pi"}, monkeypatch)
     assert dyno.keys_seen[-1] == {}, "no _keys: LLMDyno uses its own store"

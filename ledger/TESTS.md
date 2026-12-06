@@ -50,6 +50,7 @@ the case itself created; the permissions are taken back afterwards.
 | `tharavu doctor` | "version 0.7.1 (API 1.0)"; a test for too old (the upgrade command, in doctor and onboarding) and for llama.cpp far behind |
 | A real turn, local Qwen3.8-27B (`scripts/real_model_check.py`) | PASS in 11 s, 63.8 tok/s, the four totals right |
 | A real turn, Claude Haiku 5.5 | PASS in 11 s, the four totals right, about $0.001; the proxy ran with `ANTHROPIC_THINKING=adaptive`, `EFFORT=medium`; the harness asked for a budget of 8,192 and the model answered 200 (refused with 400 before 0.7) |
+| CI on `e5cc880` | **FAIL** in the two jobs with a real LLMDyno off Windows (the Linux sandbox suite; the Mac sandbox): "no provider 'prov_…' to give a key to". `session_keys` refuses an id LLMDyno does not have, and the vault held keys of providers made in another (temporary) data folder. Windows never hands keys over, so this PC could not see it. Fixed: only keys of providers LLMDyno has are handed over; the stand-in now refuses an unknown id as LLMDyno does; checked against the real 0.7.1 (an unknown id ignored, a handed key used). Every other job passed, and the release rehearsal and the real model on Linux passed |
 | The Studio and LLMDyno's dashboard started again | the Studio 0.7.0 with home-network access on; the dashboard with `--trust 192.168.88.0/24`: a request from the home-network address answers without the token |
 
 ### T-074 · 2026-12-07 · The badges (R-030) — PASS

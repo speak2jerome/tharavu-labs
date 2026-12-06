@@ -466,10 +466,16 @@ def main(argv: list[str]) -> int:
     try:
         request = json.loads(raw) if raw.strip() else {}
         handed = request.pop("_keys", None) if isinstance(request, dict) else None
+        keys = {}
         if handed:
             # Keys the gateway keeps in its own vault (macOS, Linux), by provider id: LLMDyno uses them for this one
-            # process and writes nothing (llmdyno.session_keys).
-            with _llmdyno().session_keys({str(k): str(v) for k, v in handed.items() if v}):
+            # process and writes nothing (llmdyno.session_keys). Only for providers LLMDyno has: session_keys refuses
+            # an id it does not know, and the vault can hold the key of a provider removed elsewhere or kept in another
+            # LLMDyno data folder (CI, 2026-12-07).
+            known = {p["id"] for p in _dicts(_llmdyno().list_providers())}
+            keys = {str(k): str(v) for k, v in handed.items() if v and str(k) in known}
+        if keys:
+            with _llmdyno().session_keys(keys):
                 result = ACTIONS[action](request)
         else:
             result = ACTIONS[action](request)
