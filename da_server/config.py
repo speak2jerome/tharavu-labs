@@ -111,6 +111,9 @@ DEFAULT_SETTINGS = {
     # chosen under Models or with `tharavu use`; scripts/select_runtime.py fills them from LLMDyno benchmark results
     "profile": None,
     "harness": None,
+    # --- the first run (onboarding.py): the user's name, and how far onboarding went
+    "user_name": "",
+    "onboarding": None,
     # --- brakes: a turn must not run away or hang (ledger D-024)
     "turn_max_minutes": 30,             # a turn is stopped after this long; 0 = no limit
     "turn_checkin_minutes": 8,          # after this long the analyst is told to wrap up or report

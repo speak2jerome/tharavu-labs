@@ -2,7 +2,7 @@
 // In memory, deterministic enough to design and test the screens against (open the Studio with ?mock=1).
 import type {
   Attachment, Backend, BenchJob, FitCheck, KbCollection, KbDocument, KbSettings, ModelFile, ModelProfile, ModelProvider, ModelsState, OllamaHit, OllamaModel, OllamaPull,
-  Plugin, SemDefinition, SemDetail, SemKind, SemState, Workspace,
+  OnboardingState, Plugin, SemDefinition, SemDetail, SemKind, SemState, Workspace,
 } from "./api";
 
 const now = () => Date.now() / 1000;
@@ -94,7 +94,7 @@ type More = Pick<Backend, "setWorkspace" | "workspace" | "workspaces" | "createW
   | "semantic" | "semanticGet" | "semanticSave" | "semanticDelete" | "semanticRevert" | "semanticPromote" | "semanticQuery" | "semanticImportPbi" | "semanticExport" | "semanticImport"
   | "plugins" | "pluginAction" | "reloadPlugins" | "models" | "modelChoices" | "harnessChoices" | "machine" | "folders" | "saveProvider" | "deleteProvider" | "testProvider" | "resetProviderSpend" | "modelPrice"
   | "localServers" | "saveModel" | "deleteModel" | "useModel" | "checkModel" | "modelDefaults" | "hubSearch" | "hubRecommended" | "hubRepo" | "hubEstimate" | "hubDownload" | "modelFiles" | "deleteModelFile"
-  | "ollama" | "ollamaSearch" | "ollamaTags" | "ollamaFit" | "ollamaPull" | "ollamaCancelPull" | "ollamaAdd" | "ollamaDelete" | "bench" | "benchQuickFit" | "benchStart" | "benchCancel">;
+  | "onboarding" | "saveOnboarding" | "onboardingChecks" | "onboardingRecommend" | "ollama" | "ollamaSearch" | "ollamaTags" | "ollamaFit" | "ollamaPull" | "ollamaCancelPull" | "ollamaAdd" | "ollamaDelete" | "bench" | "benchQuickFit" | "benchStart" | "benchCancel">;
 
 const KB_STRATEGIES: Record<string, string> = {
   auto: "Optimal: by the document's own structure (sections, pages, paragraphs), sized for the embedder",
@@ -112,6 +112,8 @@ let ollamaModels: OllamaModel[] = [
 ];
 let ollamaPulls: OllamaPull[] = [];
 let benchJob: BenchJob | null = null;
+// ?mock&onboard shows the first run
+let onb: OnboardingState = { done: typeof location === "undefined" || !new URLSearchParams(location.search).has("onboard"), existing: false, user_name: "", onboarding: {} };
 
 export const mockMore: More = {
   setWorkspace(w) { current = w || "main"; },
@@ -344,6 +346,23 @@ export const mockMore: More = {
     return p;
   },
   async ollamaDelete(name) { const m = ollamaModels.find((x) => x.name === name); if (m?.profiles.length) throw new Error(`the Studio still runs on it (${m.profiles[0]!.name}): remove that model under Models first`); ollamaModels = ollamaModels.filter((x) => x.name !== name); },
+  async onboarding() { return onb; },
+  async saveOnboarding(patch) {
+    onb = { ...onb, user_name: patch.user_name ?? onb.user_name, done: patch.done ?? onb.done, onboarding: { ...onb.onboarding, ...(patch.done !== undefined ? { done_at: patch.done ? now() : null } : {}), ...(patch.choice ? { choice: patch.choice } : {}) } };
+    return onb;
+  },
+  async onboardingChecks() {
+    await wait(500);
+    return { ready: true, machine: { cpu: "AMD Ryzen 9 9900X3D 12-Core Processor", threads: 24, ram_gb: 61.6, gpus: [{ name: "NVIDIA GeForce RTX 5080", vram_gb: 15.9 }] }, items: [
+      { id: "docker", label: "Docker", ok: true, detail: "29.1.3", fix: null }, { id: "llmdyno", label: "LLMDyno", ok: true, detail: "installed", fix: null },
+      { id: "gpu", label: "Graphics card", ok: true, detail: "NVIDIA GeForce RTX 5080, 16 GB", fix: null }, { id: "disk", label: "Free disk space", ok: true, detail: "412 GB free", fix: null },
+      { id: "sandbox", label: "The analyst's sandbox", ok: true, detail: "ready", fix: null }, { id: "ollama", label: "Ollama", ok: true, optional: true, detail: "version 0.40.21", fix: null }] };
+  },
+  async onboardingRecommend() {
+    const fit = await mockMore.benchQuickFit!();
+    return { fit, harness: "pi", model: { kind: "profile", profile: profiles[0]!.id, name: profiles[0]!.name, repo: "unsloth/Qwen3.8-27B-GGUF", quant: "UD-IQ3_XXS" },
+      reasons: [`${profiles[0]!.name} is already on this computer and fits the graphics card.`, "Harness: Pi, the fastest in the benchmarks and the one the Studio is tuned and tested on. OpenCode and Qwen Code can be chosen per chat."] };
+  },
   async bench() {
     if (benchJob?.state === "running" && benchJob.plan) {
       const next = benchJob.plan.runs.findIndex((r) => r.status !== "done");          // one more run finishes each time it is asked

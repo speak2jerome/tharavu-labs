@@ -274,6 +274,10 @@ function Interface() {
         </div>
         <label className="flex items-center justify-between gap-3 text-[12.5px] text-fg">Less motion<Toggle checked={p.reduceMotion} onChange={(v) => set({ reduceMotion: v })} label="Less motion" /></label>
         <label className="flex items-center justify-between gap-3 text-[12.5px] text-fg">Solid panels instead of glass<Toggle checked={p.reduceTransparency} onChange={(v) => set({ reduceTransparency: v })} label="Solid panels instead of glass" /></label>
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-3 text-[12.5px] text-fg">
+          <span>Setting up<span className="block text-[11.5px] text-faint">Your name, what fits this computer, your model and folder</span></span>
+          <Button size="sm" onClick={() => void api.saveOnboarding({ done: false }).then(() => location.reload())}>Run setup again</Button>
+        </div>
       </div>
     </section>
   );

@@ -1,9 +1,10 @@
 import { ArrowLeft, BookMarked, BookOpen, CalendarClock, ChevronsDownUp, ChevronsUpDown, Clock, Command, Cpu, MoreHorizontal, Database, Eye, FolderTree, Gauge, Globe, Hourglass, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Pencil, Play, Plug, Plus, Ruler, Search, ShieldQuestion, SlidersHorizontal, Square, Sun, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { CommandPalette } from "./components/CommandPalette";
+import { Onboarding } from "./components/Onboarding";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { usePrefs } from "./prefs";
-import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type NewChat, type Session, type SessionPatch, type Settings, type Status, type StreamState, type Workspace } from "./api";
+import { api, ApiError, isMock, type ApprovalRequest, type MemoryMode, type NewChat, type OnboardingState, type Session, type SessionPatch, type Settings, type Status, type StreamState, type Workspace } from "./api";
 import { Composer, STARTERS } from "./components/Composer";
 import { LibraryPanel } from "./components/LibraryPanel";
 import { MemoryPanel } from "./components/MemoryPanel";
@@ -269,6 +270,8 @@ const RAIL: { id: Tab; label: string; icon: typeof FolderTree; group: string; si
 export default function App() {
   const [, toggleTheme] = useTheme();
   const [prefs] = usePrefs();
+  const [onb, setOnb] = useState<OnboardingState | null>(null);
+  useEffect(() => { api.onboarding().then(setOnb, () => undefined); }, []);
   const [showAll, setShowAll] = useState(false);
   const [palette, setPalette] = useState(false);
   const [status, statusError, reloadStatus] = useStatus();
@@ -525,6 +528,7 @@ export default function App() {
         </nav>}
       </div>
       <StatusBar status={status} error={statusError} transcript={transcript} running={running} stream={stream} onStart={start} onStop={stopRuntime} />
+      {onb && !onb.done && <Onboarding initialName={onb.user_name} onDone={() => { setOnb({ ...onb, done: true }); loadSessions(); loadWorkspaces(); reloadStatus(); }} />}
       {palette && <CommandPalette onClose={() => setPalette(false)} items={[
         { id: "new", label: "New conversation", group: "Actions", icon: <Plus className="size-4" />, run: () => setDialog("new") },
         { id: "ws", label: "Workspaces", hint: "open a folder, the default", group: "Actions", icon: <FolderTree className="size-4" />, run: () => setDialog("workspaces") },

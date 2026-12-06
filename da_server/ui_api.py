@@ -1349,6 +1349,30 @@ def create_app() -> FastAPI:
         _ollama(ollama.remove, name)
         return {"ok": True}
 
+    # ------------------------------------------------------------------ the first run (onboarding.py)
+    @app.get("/api/onboarding")
+    def onboarding_state() -> dict:
+        from . import onboarding
+        return onboarding.state()
+
+    @app.put("/api/onboarding")
+    def onboarding_save(body: dict) -> dict:
+        from . import onboarding
+        return onboarding.save(body)
+
+    @app.get("/api/onboarding/checks")
+    def onboarding_checks() -> dict:
+        """This computer and what the Studio needs, each with what to do when it is missing."""
+        from . import onboarding
+        return onboarding.checks()
+
+    @app.post("/api/onboarding/recommend")
+    def onboarding_recommend(body: dict | None = None) -> dict:
+        """The quick fit (model headers only, a minute or two) and the model and harness to start with."""
+        from . import bench, onboarding
+        fit = _models(bench.quick_fit, int((body or {}).get("ctx") or 65536), int((body or {}).get("limit") or 6))
+        return {"fit": fit, **onboarding.recommend(fit)}
+
     # ------------------------------------------------------------------ benchmarks (bench.py)
     @app.get("/api/bench")
     def bench_state() -> dict:

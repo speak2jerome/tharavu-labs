@@ -130,6 +130,11 @@ export type BenchJob = {
 };
 export type QuickFitCandidate = { repo: string; family: string | null; kind: string | null; why: string | null; downloaded: boolean | null; error?: string;
   best: { quant: string; size_bytes: number | null; verdict: string | null; decode_tps: number | null; headroom_mib: number | null; warnings: string[] } | null };
+export type OnboardingState = { done: boolean; existing: boolean; user_name: string; onboarding: { done_at?: number | null; skipped?: string[]; choice?: Record<string, unknown> } };
+export type CheckItem = { id: string; label: string; ok: boolean; detail: string; fix: string | null; optional?: boolean };
+export type Checks = { machine: Record<string, unknown>; items: CheckItem[]; ready: boolean };
+export type Recommendation = { fit: QuickFit; harness: string; reasons: string[];
+  model: { kind: "profile"; profile: string; name: string; repo: string; quant: string | null } | { kind: "download"; repo: string; quant: string; name: string; size_bytes: number | null; decode_tps: number | null } | null };
 export type QuickFit = { specs: Record<string, unknown>; candidates: QuickFitCandidate[]; note: string | null; ctx: number };
 
 // ---------------------------------------------------------------------------------------------- models
@@ -367,6 +372,10 @@ export interface Backend {
   ollamaCancelPull(name: string): Promise<void>;
   ollamaAdd(name: string, ctx: number): Promise<ModelProfile>;
   ollamaDelete(name: string): Promise<void>;
+  onboarding(): Promise<OnboardingState>;
+  saveOnboarding(patch: { user_name?: string; done?: boolean; skipped?: string[]; choice?: Record<string, unknown> }): Promise<OnboardingState>;
+  onboardingChecks(): Promise<Checks>;
+  onboardingRecommend(): Promise<Recommendation>;
   bench(): Promise<{ job: BenchJob | null; benchmarks: string[] }>;
   benchQuickFit(body?: { ctx?: number; limit?: number }): Promise<QuickFit>;
   benchStart(body: { profiles: string[]; harnesses: string[]; benchmarks?: string[]; iterations?: number }): Promise<BenchJob>;
@@ -556,6 +565,10 @@ const httpBackend: Backend = {
   ollamaCancelPull: async (name) => { await http("DELETE", `/api/ollama/pull?${q({ name })}`); },
   ollamaAdd: (name, ctx) => http("POST", "/api/ollama/add", { name, ctx }),
   ollamaDelete: async (name) => { await http("DELETE", `/api/ollama/models?${q({ name })}`); },
+  onboarding: () => http("GET", "/api/onboarding"),
+  saveOnboarding: (patch) => http("PUT", "/api/onboarding", patch),
+  onboardingChecks: () => http("GET", "/api/onboarding/checks"),
+  onboardingRecommend: () => http("POST", "/api/onboarding/recommend", {}),
   bench: () => http("GET", "/api/bench"),
   benchQuickFit: (body) => http("POST", "/api/bench/quick-fit", body ?? {}),
   benchStart: (body) => http("POST", "/api/bench", body),
