@@ -248,7 +248,7 @@ The plan, phase by phase: [PLAN_R023.md](PLAN_R023.md).
 | 24.2 | The bridge on the public API; workarounds removed; API 1.x required | ☑ T-075 |
 | 24.3 | Tests: a stand-in bridge test for every system; the real-LLMDyno tests; the whole suite; a live quick fit; real turns | ☑ T-075 |
 | 24.4 | Documents and ledgers; CI on `llmdyno>=0.7` | ☑ |
-| 24.5 | Release 0.7.0 after CI and a rehearsal | ☐ |
+| 24.5 | Release 0.7.0 after CI and a rehearsal | ☑ T-076 |
 
 ## Phase 9 — Handover ☑
 - ☑ README: start, stop, add a connection, typical prompts, troubleshooting

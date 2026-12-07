@@ -2,6 +2,12 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-07 — R-032: 0.7.0 published
+
+### Published
+- **PyPI** and **npm** (from the release workflow, with provenance): `tharavu-labs` 0.7.0. **GitHub:** the release
+  *Tharavu Labs 0.7.0* with the wheel, the source archive and the npm tarball. Commit `4f44737`, tag `v0.7.0`.
+
 ## 2026-12-07 — R-031: built on LLMDyno 0.7's public API
 
 ### Project

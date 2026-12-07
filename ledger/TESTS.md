@@ -34,6 +34,18 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-076 · 2026-12-07 · Release 0.7.0 (R-032) — PASS
+
+| Check | Result |
+|---|---|
+| Before the tag | `main` at `407607a`: ledgers only on top of `f8c77a1`, where CI, the release rehearsal and `real.yml` passed (T-075) |
+| `release.py tag --push` | the changelog section dated, the six version badges (README.md, js/README.md) at v0.7.0, commit `4f44737`, tag `v0.7.0` |
+| Release run of `v0.7.0` | pass: check, build, verify on Linux, Windows and macOS, PyPI, npm, GitHub release (wheel, source archive, npm tarball) |
+| PyPI | 0.7.0; its description says LLMDyno 0.7 or later |
+| npm | 0.7.0 is `latest`, with attestations (provenance) |
+| The website | "Version 0.7.0 · … · LLMDyno 0.7 or later" |
+| `tharavu-labs==0.7.0` from PyPI into an empty environment: `tharavu version`, `tharavu doctor` | 0.7.0; "LLMDyno … version 0.7.1 (API 1.0)", llama.cpp b13019 |
+
 ### T-075 · 2026-12-07 · Built on LLMDyno 0.7's public API (R-031) — PASS
 
 | Check | Result |
