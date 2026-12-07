@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.7.0 — unreleased
+## 0.7.0 — 2026-12-07
 
 Built on LLMDyno 0.7 and its public API. **LLMDyno 0.7 or later is needed now:** `uv tool upgrade llmdyno` (or
 `pipx upgrade llmdyno`); `tharavu doctor` and the first-run checks say when an older one is installed. LLMDyno upgrades
