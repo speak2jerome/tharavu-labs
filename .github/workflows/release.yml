@@ -75,7 +75,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: npm --prefix ui ci && npm --prefix ui test && npm --prefix ui run build
       - run: uv build
       - run: python scripts/check_packages.py
