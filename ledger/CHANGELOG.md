@@ -2,6 +2,15 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-13 — R-033: why the local model was slow
+
+### Project
+- `docs/evidence/model_selection/2026-12-13_local_speed.md`: 18 configurations measured; no code changed (the causes are
+  in LLMDyno's launch arguments: OPEN_QUESTIONS U-14 … U-18).
+
+### Machine
+- llama-server started and stopped 18 times on port 18299 (scratchpad `speedbench.py`); nothing left running.
+
 ## 2026-12-07 — R-032: 0.7.0 published
 
 ### Published

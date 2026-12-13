@@ -606,3 +606,16 @@ the user approved the deprecation with the security key.)
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-032.1 | "publish 0.7.0" | Tag `v0.7.0` on the commit after the one CI, the rehearsal and `real.yml` passed on (ledgers only in between) | PyPI, npm (from the workflow, with provenance), GitHub release *Tharavu Labs 0.7.0* | D-081, D-083 | T-076 |
+
+## R-033 · 2026-12-13 · Why the local model is slow — answered; the fixes go to LLMDyno
+
+> Why is the local model so slow? I am seeing people with much lower spec hardware cross 100+ t/s easily on qwen 4. Research thoroughly and check where we are going wrong
+
+> What is the ETA for completion
+
+> Dont do the fixes here that can be done in LLMdyno upstream. Give exact prompt to fix it, so that I can give it to that agent
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-033.1 | "Why is the local model so slow? … check where we are going wrong" | Our launch arguments against what is published, then 18 configurations measured on this card | `docs/evidence/model_selection/2026-12-13_local_speed.md` | – | T-077 |
+| R-033.2 | "Dont do the fixes here that can be done in LLMdyno upstream. Give exact prompt" | Every cause is in the llama-server arguments LLMDyno chooses (the Studio passes them on): nothing changed here; a prompt for LLMDyno's agent | OPEN_QUESTIONS U-14 … U-18; the prompt in the conversation | – | – |

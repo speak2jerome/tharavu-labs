@@ -97,7 +97,7 @@ with scikit-learn (D-030).
 ## Findings in LLMDyno worth fixing upstream
 
 Found in LLMDyno 0.6.3 and worked around here; **LLMDyno 0.7.0 (2026-12-07) fixed U-1 … U-5 and U-8 … U-13**, and the
-workarounds are gone (R-031, D-083). Open: U-7.
+workarounds are gone (R-031, D-083). Open: U-7, and U-14 … U-18 (speed, R-033).
 
 | # | Finding | Worked around by |
 |---|---|---|
@@ -113,6 +113,11 @@ workarounds are gone (R-031, D-083). Open: U-7.
 | U-11 | The quick fit projected impossible speeds (231 … 3,626 tokens a second on an RTX 5080). | Fixed in 0.7 (52.8 against 56.6 measured for Qwen3.8-27B, T-075); this application's cap is gone |
 | U-12 | The fit check did not say whether the installed llama.cpp can load a model's architecture (b12844 could not load Qwen 4). | Fixed in 0.7: `check.llama_cpp`, `launch_spec()["local"]["llama_cpp"]`; the Studio shows "llama.cpp too old" and does not recommend such a model |
 | U-13 | `benchmark validate` graded a reference solution's folder without running it. | Fixed in 0.7: `reference_command`; `da_branch_analytics` still ships its reference outputs, which works either way |
+| U-14 | **Open (R-033).** Profiles never use a model's MTP draft head (`nextn_layers` > 0; `--spec-type draft-mtp`). Qwen3.8-27B: 60 → 130 tok/s measured. | Not worked around here (the user's rule: fixes that belong in LLMDyno go there) |
+| U-15 | **Open (R-033).** A mixture of experts that does not fit is placed by whole layers (`--n-cpu-moe`); the GPU expert cache (`--moe-cache-mib`, all experts on the CPU) with MTP 2 is far faster on 16 GB: Qwen 4 IQ3 86 → 135–147, IQ4_XS 66–76 → 114. | – |
+| U-16 | **Open (R-033).** With tensors on the CPU, profiles keep mmap; llama.cpp advises `--load-mode none` (prompt 2,201 → 2,786). The RAM for the then-resident n-gram table must be counted. | – |
+| U-17 | **Open (R-033).** The fit's spill margin is measured after loading, not at full context: 6 expert layers on the CPU spilled on a 15k-token prompt (58 tok/s). | – |
+| U-18 | **Open (R-033).** The quick fit's speed leaves out MTP (52.8 projected for the 27B; ~120 with it); `llama_cpp_status` calls 152 builds behind current. | – |
 
 ## Assumptions made without asking (say if any is wrong)
 

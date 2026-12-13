@@ -34,6 +34,20 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-077 · 2026-12-13 · Local generation speed, 18 configurations (R-033) — the causes found
+
+| Check | Result |
+|---|---|
+| The Studio's own share | real turns on Qwen3.8-27B: median 62 tok/s (173 replies in `state/logs/llama-server.log`), the same as llama-server alone (59.8): the Studio costs nothing |
+| Qwen3.8-27B, LLMDyno's profile against its MTP draft head (`--spec-type draft-mtp`) | 59.8 → **129.7** tok/s short, 57.8 → **118.0** deep (4 drafts, 65% accepted), +0.8 GB VRAM |
+| Qwen4-35B-A3B IQ3_XXS: LLMDyno's fit (14 expert layers on the CPU) against fewer layers | 85.7 → 101.8 (8 layers, 15.8 GB); 6 layers spilled on a long prompt (58); 4 spilled at once (22.7) |
+| … every expert on the CPU with a GPU expert cache (`--moe-cache-mib`) and MTP 2 | **135.2** (8 GB cache, 13.2 GB) and **146.9** (10 GB, 15.25 GB); prompt reading 662–801 tok/s instead of ~2,000–2,800 |
+| Qwen4-35B-A3B IQ4_XS: 66–76 tok/s in the 2026-12-06 benchmarks (20 layers on the CPU) | 94.5 with 14 layers and `--load-mode none`; **114.4** with the cache and MTP 2 (13.1 GB) |
+| The n-gram table of Qwen 4 | not on the GPU (lazy loading); pinning it to the CPU changed nothing in b13019 |
+| `--load-mode none` with tensors on the CPU (llama.cpp's own advice in our log) | prompt 2,201 → 2,786 tok/s, generation 102 → 107 |
+| MTP on Qwen 4 with the card already full | slower (102 → 89, 50% accepted): MTP needs headroom |
+| Nothing left running | every server stopped; the GPU back to 0.6 GB |
+
 ### T-076 · 2026-12-07 · Release 0.7.0 (R-032) — PASS
 
 | Check | Result |
