@@ -38,7 +38,8 @@ scripts and services on the same computer.
   `npx tharavu-labs` runs it with whichever is there.
 - **[Docker](https://www.docker.com/)**: the analyst's code runs in an offline sandbox.
 - **[LLMDyno](https://github.com/speak2jerome/llmdyno) 0.7 or later** (`uv tool install llmdyno && llmdyno setup`): llama.cpp for
-  your hardware, and a model sized to your graphics card before anything is downloaded.
+  your hardware, and a model sized to your graphics card before anything is downloaded. 0.9 or later runs local
+  models about twice as fast.
 - Node.js 20 or newer for this package.
 
 ## Start it

@@ -103,8 +103,14 @@ FAQ: list[tuple[str, str]] = [
      "Local models in GGUF format through LLMDyno and llama.cpp, and models from Ollama. When a task calls for a cloud "
      "model: Anthropic, OpenAI, Google Gemini, Amazon Bedrock, Microsoft Foundry, Vertex AI, DeepSeek, Kimi, Mistral, "
      "OpenRouter and any OpenAI-compatible endpoint, with spending limits per provider, per day and per request."),
+    ("How fast is a local model?",
+     "With LLMDyno 0.9 or later, on a 16 GB RTX 5080: Qwen3.8-27B writes about 135 tokens a second and Qwen4-35B-A3B "
+     "about 150 to 160. LLMDyno uses the model's built-in draft head, which llama.cpp checks token by token so answers "
+     "are unchanged, and keeps a cache of a mixture of experts' busiest experts on the graphics card. A computer without "
+     "a GPU runs models far slower."),
     ("How do I install it?",
-     "You need Python 3.12 or newer, Docker and LLMDyno 0.7 or later. Run: uv tool install llmdyno && llmdyno setup, then uv tool "
+     "You need Python 3.12 or newer, Docker and LLMDyno 0.7 or later (0.9 or later runs local models about twice as "
+     "fast). Run: uv tool install llmdyno && llmdyno setup, then uv tool "
      "install tharavu-labs (or pip install tharavu-labs), then tharavu doctor to see what the computer still needs, and "
      "tharavu start to open the Studio at http://127.0.0.1:8790."),
     ("Which operating systems does it run on?",

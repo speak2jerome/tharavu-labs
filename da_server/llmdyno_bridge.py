@@ -98,3 +98,22 @@ def paths() -> dict:
     if _paths is None:
         _paths = ask("paths")
     return _paths
+
+
+FAST_API = (1, 2)                     # LLMDyno 0.9.0: MTP drafting, the GPU expert cache, and an answer that holds while loaded
+UPDATE = "uv tool upgrade llmdyno   (or: pipx upgrade llmdyno)"
+
+
+def slow_reason(api_version) -> str | None:
+    """Why the installed LLMDyno runs local models slower than it could, or None. LLMDyno 0.8 added MTP drafting and
+    the GPU expert cache (about twice as fast on a 16 GB card); 0.9 stopped it from answering with a slower layout
+    while the model is loaded, which made the Studio reload the model that way (R-033 … R-037)."""
+    try:
+        have = tuple(int(x) for x in str(api_version).split(".")[:2])
+    except ValueError:
+        return None
+    if len(have) < 2 or have[0] != FAST_API[0] or have >= FAST_API:
+        return None
+    if have < (1, 1):
+        return "no MTP drafting or GPU expert cache: local models run at about half the speed LLMDyno 0.9 gives"
+    return "it can give a slower layout while a model is loaded, and the Studio then reloads the model that way"

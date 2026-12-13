@@ -314,6 +314,35 @@ def test_doctor_and_the_first_run_say_how_to_update_llmdyno_and_llama_cpp(monkey
     assert next(i for i in onboarding.checks()["items"] if i["id"] == "llmdyno")["detail"] == "version 0.7.1"
 
 
+def test_an_llmdyno_before_0_9_is_named_as_the_slow_one(monkeypatch):
+    """R-038: LLMDyno 0.8 brought MTP drafting and the GPU expert cache (about twice as fast), and 0.9 stopped it from
+    answering with a slower layout while the model is loaded (U-19). Before 0.9 both checks say so, as advice: the
+    Studio still works, so it is never a requirement. 0.9 (API 1.2) and later say nothing."""
+    from tharavu_labs import cli
+    from da_server import llmdyno_bridge, models, onboarding
+    assert llmdyno_bridge.slow_reason("1.0").startswith("no MTP drafting")
+    assert "reloads the model" in llmdyno_bridge.slow_reason("1.1")
+    assert all(llmdyno_bridge.slow_reason(v) is None for v in ("1.2", "1.10", "2.0", "", None, "x"))
+    monkeypatch.setattr(models, "available", lambda: (True, ""))
+    what = "LLMDyno runs local models the fast way (0.9 or later)"
+    for version, api, slow in (("0.7.1", "1.0", True), ("0.8.0", "1.1", True), ("0.9.0", "1.2", False)):
+        monkeypatch.setattr(llmdyno_bridge, "paths", lambda v=version, a=api: {"version": v, "api_version": a, "data": "x", "harnesses": [],
+                                                                               "llama": {}, "llama_status": {}})
+        rows = {r["what"]: r for r in cli.checks()}
+        items = {i["id"]: i for i in onboarding.checks()["items"]}
+        assert rows["LLMDyno (runs the models)"]["ok"] and items["llmdyno"]["ok"]
+        if slow:
+            row, item = rows[what], items["llmdyno_speed"]
+            assert not row["ok"] and not row["needed"] and version in row["detail"] and row["fix"].startswith("uv tool upgrade llmdyno")
+            assert not item["ok"] and item["optional"] and "uv tool upgrade llmdyno" in item["fix"]
+        else:
+            assert what not in rows and "llmdyno_speed" not in items
+    ready = onboarding.checks()["ready"]
+    monkeypatch.setattr(llmdyno_bridge, "paths", lambda: {"version": "0.8.0", "api_version": "1.1", "data": "x", "harnesses": [],
+                                                          "llama": {}, "llama_status": {}})
+    assert onboarding.checks()["ready"] == ready, "advice only: an older LLMDyno never stops the first run"
+
+
 # ---------------------------------------------------------------------------------------------- what CI on three systems found
 def test_the_sandbox_runs_as_the_person_who_runs_the_studio_where_docker_mounts_folders_as_they_are(monkeypatch):
     """Docker Engine on Linux (CI, 2026-12-01): the container's root, with every capability dropped, could not write

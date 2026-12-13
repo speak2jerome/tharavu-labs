@@ -82,7 +82,11 @@ installed; elsewhere reports are read from their files and LibreOffice does the 
 The hard part of running a model locally is picking one that fits. [LLMDyno](https://github.com/speak2jerome/llmdyno)
 does it: it installs llama.cpp for your hardware (CUDA, Metal, Vulkan or CPU), and **before anything is
 downloaded** it reads a model file's header from Hugging Face and tells you whether it fits your graphics card at
-the context size you want. In the Studio that is **Models**: search, *Will it fit*, download, use, remove. Models
+the context size you want. It also runs the model the fast way: a model's built-in draft head writes ahead and
+llama.cpp checks every token, and a mixture of experts too big for the card keeps a cache of its busiest experts
+there. On a 16 GB RTX 5080, Qwen3.8-27B writes about 135 tokens a second and Qwen4-35B-A3B about 150–160
+([measured](docs/evidence/model_selection/2026-12-13_local_speed.md)). In the Studio that is **Models**: search,
+*Will it fit*, download, use, remove. Models
 from **Ollama** work too: search its library, pull, and use them with a context fit for an analyst. **Benchmark**
 runs models and harnesses on the analyst's own tasks and ranks them for your computer.
 
@@ -98,7 +102,8 @@ so far.
 ## Install
 
 You need Python 3.12 or newer, [Docker](https://www.docker.com/) and [LLMDyno](https://github.com/speak2jerome/llmdyno)
-0.7 or later (`uv tool upgrade llmdyno` updates an older one).
+0.7 or later; 0.9 or later runs local models about twice as fast (`uv tool upgrade llmdyno` updates an older one,
+and `tharavu doctor` says when yours is older).
 
 ```sh
 uv tool install llmdyno && llmdyno setup      # llama.cpp for this machine, the sandbox images

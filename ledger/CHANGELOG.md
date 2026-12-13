@@ -2,6 +2,14 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-13 — R-038: release 0.7.1
+
+### Project
+- Version 0.7.1 (`release.py bump patch`). `llmdyno_bridge.slow_reason`: `tharavu doctor` and the first-run checks
+  name an LLMDyno before 0.9 (API 1.2) as slower, with the update command; a test.
+- README, CHANGELOG, `docs/guide.md`, `docs/troubleshooting.md`, `js/README.md`, `site/home.html`,
+  `scripts/build_site.py` (a question on local speed): LLMDyno 0.9 and the speeds measured.
+
 ## 2026-12-13 — R-036, R-037: a slow chat traced to LLMDyno; LLMDyno 0.9.0
 
 ### Project

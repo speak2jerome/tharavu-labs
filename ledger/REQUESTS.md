@@ -664,3 +664,20 @@ The Studio stopped (`tharavu stop`); the GPU back to 1.2 GB. The test databases 
 |---|---|---|---|---|---|
 | R-037.1 | "Check llmdyno 0.9.0" | Install it (API 1.2), the test suite, and U-19: the same arguments with the profile's own model loaded | OPEN_QUESTIONS U-19 closed | No code change | T-080 |
 | R-037.2 | "ensure my UI runs the faster one" | Start the Studio on Qwen4 IQ4_XS and run a chat with the Qwen Code harness (the case that went slow): no reload, the expert cache and MTP in use | `docs/models.md`, `docs/troubleshooting.md` (LLMDyno 0.9) | The Studio left running for the user | T-080 |
+
+## R-038 · 2026-12-13 · Release 0.7.1: docs, README and version badges everywhere
+
+> Now push the updated tharavu labs with proper docs, readme and tags update everywhere - github, npm and pypi
+
+> Pause your work after the run, I need to restart my PC. Once restarted you can continue
+
+> eta please
+
+> Done. Continue.
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-038.1 | "push the updated tharavu labs" | Release 0.7.1: since 0.7.0 only documents had changed, so the release also carries what users need for the speed: `tharavu doctor` and the first-run checks name an LLMDyno before 0.9 as the slow one (advice, never a requirement) | `da_server/llmdyno_bridge.py` (`slow_reason`), `tharavu_labs/cli.py`, `da_server/onboarding.py` | – | `tests/test_platform.py::test_an_llmdyno_before_0_9_is_named_as_the_slow_one`; T-081 |
+| R-038.2 | "proper docs, readme … everywhere" | README (speeds, LLMDyno 0.9), CHANGELOG 0.7.1, the user guide, troubleshooting, the npm README, the website (the version line, a new question "How fast is a local model?") | those files | – | the site build's own checks; T-081 |
+| R-038.3 | "tags update everywhere - github, npm and pypi" | `release.py tag --push` (the release, PyPI and npm badges), after CI on `main` and a release rehearsal | GitHub release, PyPI, npm | – | T-081 |
+| R-038.4 | "Pause … restart my PC" | Stopped after the full test run, nothing committed; continued after the restart | – | – | – |

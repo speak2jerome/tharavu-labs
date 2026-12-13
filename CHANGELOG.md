@@ -3,6 +3,31 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
+## 0.7.1 — unreleased
+
+Local models run about twice as fast with **LLMDyno 0.9 or later**, which this release recommends:
+`uv tool upgrade llmdyno` (or `pipx upgrade llmdyno`). LLMDyno 0.7 and 0.8 still work.
+
+### New
+- **`tharavu doctor` and the first-run checks say when LLMDyno is too old to be fast.** LLMDyno 0.8 added MTP
+  drafting (the model's built-in draft head writes ahead, and llama.cpp checks every token, so answers are
+  unchanged) and the GPU expert cache. LLMDyno 0.9 keeps that layout while a model is loaded. On a 16 GB RTX 5080,
+  Qwen3.8-27B went from about 60 to 135 tokens a second, and Qwen4-35B-A3B from about 85 to 150–160. The check is
+  advice only: it never stops the Studio from starting.
+
+### Changed
+- **The documentation describes the faster local models and what they cost.** A mixture of experts reads long
+  prompts at about 600 tokens a second, so a new chat's first turn takes about 25 seconds before the answer starts.
+  The measurements are in [docs/evidence](docs/evidence/model_selection/2026-12-13_local_speed.md). The website
+  answers "How fast is a local model?".
+
+### Fixed
+- **A chat no longer drops to about 50 tokens a second when its harness differs from the one the Studio started
+  with** (with LLMDyno 0.9). LLMDyno 0.8 sized its answer against the memory the loaded model held. It answered
+  with a slower layout, and the Studio reloaded the model that way.
+- **Troubleshooting covers an LLMDyno installed at a pinned version**, which `uv tool upgrade` does not move:
+  `uv tool install llmdyno@latest`.
+
 ## 0.7.0 — 2026-12-07
 
 Built on LLMDyno 0.7 and its public API. **LLMDyno 0.7 or later is needed now:** `uv tool upgrade llmdyno` (or

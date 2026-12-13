@@ -222,6 +222,10 @@ def checks() -> list[dict]:
     try:
         dyno = llmdyno_bridge.paths()
         add("LLMDyno (runs the models)", True, f"version {dyno.get('version')} (API {dyno.get('api_version')}), data in {dyno.get('data')}")
+        slow = llmdyno_bridge.slow_reason(dyno.get("api_version"))
+        if slow:
+            add("LLMDyno runs local models the fast way (0.9 or later)", False, f"LLMDyno {dyno.get('version')}: {slow}",
+                llmdyno_bridge.UPDATE, needed=False)
     except Exception as e:  # noqa: BLE001
         old = "needs LLMDyno 0.7" in str(e)
         add("LLMDyno (runs the models)", False, str(e)[:240],

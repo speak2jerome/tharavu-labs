@@ -59,15 +59,20 @@ def checks() -> dict:
                   "fix": None if docker else "Start Docker Desktop (or install it from docker.com); the analyst's sandbox runs in it."})
     ok, why = models.available()
     fix = "uv tool install llmdyno && llmdyno setup"
+    slow = None
     if ok:                                   # installed: is it one whose public API this application speaks (0.7 and later)?
         from . import llmdyno_bridge
         try:
             p = llmdyno_bridge.paths()
             why = f"version {p.get('version')}"
+            slow = llmdyno_bridge.slow_reason(p.get("api_version"))
         except llmdyno_bridge.LLMDynoError as e:
             ok, why, fix = False, str(e)[:240], "uv tool upgrade llmdyno"
     items.append({"id": "llmdyno", "label": "LLMDyno", "ok": ok, "detail": why,
                   "fix": None if ok else fix})
+    if slow:                                 # works, but local models would run slower than they can (LLMDyno before 0.9)
+        items.append({"id": "llmdyno_speed", "label": "LLMDyno 0.9 or later (faster local models)", "ok": False, "optional": True,
+                      "detail": slow, "fix": "Update LLMDyno: uv tool upgrade llmdyno"})
     gpu = runtime().gpu()
     items.append({"id": "gpu", "label": "Graphics card", "ok": bool(gpu),
                   "detail": f"{gpu['name']}, {gpu['vram_total_mib'] / 1024:.0f} GB" if gpu else "none found: models run on the processor, slowly",
