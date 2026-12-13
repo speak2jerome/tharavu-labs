@@ -639,3 +639,28 @@ the user approved the deprecation with the security key.)
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-035.1 | "Yes, update it" (the closing question of R-034: update llama.cpp to b13171 and measure again) | `llmdyno update-llama-cpp`, check the profiles' arguments, measure the three profiles again | `docs/evidence/model_selection/2026-12-13_local_speed.md` (b13171 section); `docs/models.md` | – | T-079 |
+
+## R-036 · 2026-12-13 · Qwen4 IQ4_XS as the default; a slow chat found to run its experts on the CPU
+
+> Switch the default model to Qwen4 IQ4_XS and start the server so that I can test
+
+> Check my current chat.. I feel like it is slower and running on my CPU instead
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-036.1 | "Switch the default model to Qwen4 IQ4_XS and start the server" | `tharavu use` the IQ4_XS profile (Pi harness), `tharavu start` | the user's settings | – | started 17:12:37 with the expert cache (9,216 MiB), MTP 2, `--load-mode none` |
+| R-036.2 | "Check my current chat … running on my CPU" | Right: the chat (Qwen Code harness) made the Studio ask LLMDyno again; LLMDyno sized its automatic settings against the memory its loaded model held, answered with no expert cache, no MTP and mmap, and the Studio reloaded the model with that: 47–52 tok/s | OPEN_QUESTIONS U-19; a prompt for LLMDyno's agent | Fixed in LLMDyno (the user's rule) | `state/logs/llama-server.log` 17:14:06; `launch_spec` asked again with the model loaded gave a third answer (5,888 MiB cache, mmap) |
+
+> Stop the services please
+
+The Studio stopped (`tharavu stop`); the GPU back to 1.2 GB. The test databases (`tharavu-testdbs-*`) and
+`stirling-pdf` were left running: not the Studio's, and not started here.
+
+## R-037 · 2026-12-13 · LLMDyno 0.9.0 checked; the Studio runs the fast layout — done
+
+> Done. Check llmdyno 0.9.0 and ensure my UI runs the faster one
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-037.1 | "Check llmdyno 0.9.0" | Install it (API 1.2), the test suite, and U-19: the same arguments with the profile's own model loaded | OPEN_QUESTIONS U-19 closed | No code change | T-080 |
+| R-037.2 | "ensure my UI runs the faster one" | Start the Studio on Qwen4 IQ4_XS and run a chat with the Qwen Code harness (the case that went slow): no reload, the expert cache and MTP in use | `docs/models.md`, `docs/troubleshooting.md` (LLMDyno 0.9) | The Studio left running for the user | T-080 |

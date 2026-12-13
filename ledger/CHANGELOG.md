@@ -2,6 +2,18 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-13 — R-036, R-037: a slow chat traced to LLMDyno; LLMDyno 0.9.0
+
+### Project
+- `docs/models.md`, `docs/troubleshooting.md`: LLMDyno 0.9 or later for the fast layout (0.8 could reload a running
+  model with a slow one, U-19), and the price of the expert cache: long prompts read at about 600 tokens a second.
+- No code changed.
+
+### Machine
+- The selected model: Qwen4-35B-A3B IQ4_XS (Pi harness by default). LLMDyno 0.8.0 → 0.9.0.
+- The Studio started, stopped (asked for), and started again; left running on the fast layout for the user.
+- llama-server started and stopped once on 18180 by the U-19 check; a test chat run and deleted.
+
 ## 2026-12-13 — R-035: llama.cpp b13171
 
 ### Project

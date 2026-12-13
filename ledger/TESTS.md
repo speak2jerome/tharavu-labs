@@ -34,6 +34,15 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-080 · 2026-12-13 · LLMDyno 0.9.0; the Studio keeps the fast layout (R-037) — PASS
+
+| Check | Result |
+|---|---|
+| Install | `uv tool install --refresh-package llmdyno llmdyno@latest` → 0.9.0, API 1.2 (a plain `@latest` used a cached index and stayed on 0.8.0) |
+| The test suite | `pytest -q`: exit 0 with 0.9.0 installed |
+| U-19, through the Studio's bridge (scratchpad `stable090.py`) | Qwen4 IQ4_XS asked with nothing loaded: `--n-cpu-moe 41 --moe-cache-mib 9728`, MTP 2, `--load-mode none`; that server started on 18180 with the Studio's additions (15.1 GB); asked again for Pi and for Qwen Code: **the same arguments** both times |
+| A real chat in the Studio with the Qwen Code harness (scratchpad `chat090.py`) | no reload (one launch, the fast layout); the turn ended in 42 s; generation 125–132 tok/s on short replies, drafts 64–79% accepted; the harness's 15,327-token first prompt read at 604 tok/s (25 s); 15.2 GB of 16.3 in use. The test chat deleted afterwards |
+
 ### T-079 · 2026-12-13 · llama.cpp b13171 (R-035) — PASS
 
 | Check | Result |

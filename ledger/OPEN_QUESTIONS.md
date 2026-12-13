@@ -118,6 +118,7 @@ workarounds are gone (R-031, D-083). Open: U-7. U-14 … U-18 (speed, R-033) clo
 | U-16 | **Closed by LLMDyno 0.8.0 (R-034).** With tensors on the CPU, profiles keep mmap; llama.cpp advises `--load-mode none` (prompt 2,201 → 2,786). The RAM for the then-resident n-gram table must be counted. | – |
 | U-17 | **Closed by LLMDyno 0.8.0 (R-034): a 1 GB margin checked at full context.** The fit's spill margin is measured after loading, not at full context: 6 expert layers on the CPU spilled on a 15k-token prompt (58 tok/s). | – |
 | U-18 | **Closed by LLMDyno 0.8.0 (R-034): the projection counts MTP; outdated from 100 builds.** The quick fit's speed leaves out MTP (52.8 projected for the 27B; ~120 with it); `llama_cpp_status` calls 152 builds behind current. | – |
+| U-19 | **Closed by LLMDyno 0.9.0 (R-037): the same arguments with the model loaded; no reload in the Studio.** `launch_spec()` sizes its automatic settings (expert cache, MTP, `load_mode`) against the memory free at the moment, counting what its own loaded model holds: asked again while Qwen4 IQ4_XS ran, it answered with no cache and no MTP, and the Studio, seeing other arguments, reloaded the model at 47–52 tok/s (from ~153). | Not worked around here; a prompt for LLMDyno's agent. Until then: start the Studio afresh (nothing loaded) after changing the harness or a setting |
 
 ## Assumptions made without asking (say if any is wrong)
 
