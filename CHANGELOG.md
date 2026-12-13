@@ -3,7 +3,7 @@
 What changed for someone who uses Tharavu Labs, newest first. The project's full record (every change, including
 those made to the machine it was built on, with the reasons and the tests) is in [ledger/](ledger/).
 
-## 0.7.1 — unreleased
+## 0.7.1 — 2026-12-13
 
 Local models run about twice as fast with **LLMDyno 0.9 or later**, which this release recommends:
 `uv tool upgrade llmdyno` (or `pipx upgrade llmdyno`). LLMDyno 0.7 and 0.8 still work.
