@@ -34,6 +34,20 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-081 · 2026-12-13 · Release 0.7.1 (R-038) — PASS
+
+| Check | Result |
+|---|---|
+| Before the push | the full suite with the website tests (`uv run --with markdown pytest`): exit 0; the npm package's tests: 5 of 5; the website built into a scratch folder: 14 pages, every check passed; `release.py check`: 0.7.1 in 5 places |
+| `main` at `36f7c5c` | CI (run 49113974037): pass, all jobs; the release rehearsal (`release.yml` on `main`, run 49114025885): pass |
+| `release.py tag --push` | the changelog section dated 2026-12-13, the six version badges (README.md, js/README.md) at v0.7.1, commit `0798435`, tag `v0.7.1` |
+| Release run of `v0.7.1` (49114849558) | pass: the tag is the version, build, verify the wheel on Linux, Windows and macOS, PyPI, npm, GitHub release |
+| PyPI | 0.7.1 (wheel, source archive); its description names LLMDyno 0.9 |
+| npm | 0.7.1 is `latest` (after a few minutes of npm's processing), with a provenance attestation; the package page's README names LLMDyno 0.9, badge v0.7.1 |
+| GitHub | release *Tharavu Labs 0.7.1*, not a draft: the wheel, the source archive, the npm tarball |
+| The website | "Version 0.7.1 · … · LLMDyno 0.7 or later (0.9 for fast local models)"; the question "How fast is a local model?" |
+| `tharavu-labs==0.7.1` from PyPI into an empty environment | `tharavu version` 0.7.1; `tharavu doctor`: LLMDyno 0.9.0 (API 1.2), no speed advice (as it should be on 0.9); "a model is chosen" missing, as in any new home folder |
+
 ### T-080 · 2026-12-13 · LLMDyno 0.9.0; the Studio keeps the fast layout (R-037) — PASS
 
 | Check | Result |
