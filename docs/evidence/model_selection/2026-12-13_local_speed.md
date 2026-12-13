@@ -77,3 +77,19 @@ MTP run together (the log shows both). Every run peaked below the card's 16,303 
 LLMDyno's own numbers for 0.8.0 are higher on Qwen 4 (181 / 166 and 172 / 161) on llama.cpp b13171; it now calls
 b13019 outdated (152 builds behind) and lists six newer builds that change the expert cache or MoE offload
 (`llama_cpp_status()["speed_changes"]`), b13146 among them ("look up and fill the cache within the graph").
+
+### On llama.cpp b13171 (R-035)
+
+`llmdyno update-llama-cpp` moved llama.cpp from b13019 to b13171 (the previous build is kept to go back to). The
+profiles' arguments came back the same; measured again with the Studio's exact arguments (vision on):
+
+| Profile | Short | Greedy | Deep | Prompt (deep) | Drafts accepted | Peak VRAM (MiB) | Against b13019 (short / deep) |
+|---|---|---|---|---|---|---|---|
+| Qwen3.8-27B IQ3_XXS 64k | **135.5** | 146.9 | **115.9** | 2,045 | 66% | 14,960 | the same (135.6 / 117.4) |
+| Qwen4-35B-A3B IQ3_XXS 64k | **156.3** | 165.8 | **159.5** | 706 | 68% | 14,699 | +11% / +20% (141.4 / 132.9) |
+| Qwen4-35B-A3B IQ4_XS 64k | **152.7** | 160.9 | **149.4** | 595 | 72% | 14,889 | +22% / +20% (124.8 / 124.2) |
+
+The newer build speeds up the expert cache (b13146 "look up and fill the cache within the graph", among others), so
+only the mixture of experts gained; the dense 27B did not. LLMDyno's own figures on the same build (181 / 166,
+172 / 161) are 10–15% higher; its method thinks less and counts differently, and ours sends a 15k-token system prompt
+with the vision projector loaded. Against R-033's start: 27B 60 → 136, Qwen 4 IQ3 86 → 156, IQ4_XS 66–76 → 153.

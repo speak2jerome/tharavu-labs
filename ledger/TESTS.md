@@ -34,6 +34,15 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-079 · 2026-12-13 · llama.cpp b13171 (R-035) — PASS
+
+| Check | Result |
+|---|---|
+| Update | `llmdyno update-llama-cpp`: b13019 → b13171 (cuda-13), 0 builds behind, no speed changes pending; the profiles launch `C:\LocalDA\llmdyno\bin\llama.cpp\b13171-cuda-13\llama-server.exe` |
+| Arguments | the same as on b13019 for all five local profiles |
+| Speed, the Studio's exact arguments (vision on) | 27B **135.5 / 115.9** (unchanged); Qwen 4 IQ3 **156.3 / 159.5** (was 141.4 / 132.9); IQ4_XS **152.7 / 149.4** (was 124.8 / 124.2). Drafts accepted 66–72%; peaks 14.7–15.0 GB of 16.3 |
+| Nothing left running | no llama-server; the GPU back to its 1.15 GB baseline |
+
 ### T-078 · 2026-12-13 · LLMDyno 0.8.0 (R-034) — PASS
 
 | Check | Result |

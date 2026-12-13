@@ -2,6 +2,16 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-13 — R-035: llama.cpp b13171
+
+### Project
+- `docs/evidence/model_selection/2026-12-13_local_speed.md`: the three profiles on b13171 (Qwen 4 IQ3 156 / 160,
+  IQ4_XS 153 / 149, 27B unchanged at 136 / 116). `docs/models.md`: the figures.
+
+### Machine
+- llama.cpp b13019 → b13171 (`llmdyno update-llama-cpp`; b13019 kept by LLMDyno to go back to).
+- llama-server started and stopped 3 times on port 18299; nothing left running.
+
 ## 2026-12-13 — R-034: LLMDyno 0.8.0 checked
 
 ### Project

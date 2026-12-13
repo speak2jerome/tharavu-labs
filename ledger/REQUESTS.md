@@ -631,3 +631,11 @@ the user approved the deprecation with the security key.)
 | # | Asked for | Read as | Where it is met | Decision | Tested |
 |---|---|---|---|---|---|
 | R-034.1 | "Check the llmdyno 0.8.0 version" | Install it, check the Studio works on it (API 1.1, the test suite), that the profiles now get the speed arguments, and measure them as R-033 did | `docs/evidence/model_selection/2026-12-13_local_speed.md` (the new section); `docs/models.md`, `docs/troubleshooting.md` | No code change: launch_spec carries the arguments | T-078 |
+
+## R-035 · 2026-12-13 · llama.cpp updated to b13171 — done
+
+> Yes, update it
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-035.1 | "Yes, update it" (the closing question of R-034: update llama.cpp to b13171 and measure again) | `llmdyno update-llama-cpp`, check the profiles' arguments, measure the three profiles again | `docs/evidence/model_selection/2026-12-13_local_speed.md` (b13171 section); `docs/models.md` | – | T-079 |
