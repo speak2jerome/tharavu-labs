@@ -2,6 +2,17 @@
 
 Newest first. Covers files in the project and changes made to the machine.
 
+## 2026-12-13 — R-034: LLMDyno 0.8.0 checked
+
+### Project
+- `docs/evidence/model_selection/2026-12-13_local_speed.md`: the speed under LLMDyno 0.8.0 with the Studio's own
+  arguments (27B 136 / 117, Qwen 4 IQ3 141 / 133, IQ4_XS 125 / 124). `docs/models.md`: LLMDyno picks the fast way
+  to run a model. `docs/troubleshooting.md`: a pinned LLMDyno install, and a slow local model. No code changed.
+
+### Machine
+- LLMDyno 0.7.1 → 0.8.0 (`uv tool install llmdyno@latest`; the old install was pinned). llama.cpp left at b13019.
+- llama-server started and stopped 3 times on port 18299; nothing left running.
+
 ## 2026-12-13 — R-033: why the local model was slow
 
 ### Project

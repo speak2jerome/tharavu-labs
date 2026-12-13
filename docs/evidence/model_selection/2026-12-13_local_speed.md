@@ -56,3 +56,24 @@ Sources read: the 12 GB RTX 3060 configuration at 80–85 tok/s in
 Unsloth's [MTP guide](https://unsloth.ai/docs/models/mtp); the n-gram table and RTX 5090 figures in
 [XenoSpectrum](https://xenospectrum.com/en/qwen4-35b-a3b-local-memory-speed/); 16 GB cards at 71–78 tok/s with
 `--n-cpu-moe 17` in [Turiloop](https://turiloop.com/blog/qwen4-35b-a3b-local-vram-vs-api).
+
+## After LLMDyno 0.8.0 (the same day, R-034)
+
+LLMDyno 0.8.0 made the fixes above (its changelog: MTP drafting, the GPU expert cache, `--load-mode none`, a 1 GB
+margin checked at full context, a new speed projection). Nothing changed in the Studio: the existing profiles now
+come back from `Profile.launch_spec()` with the new arguments. Measured as before, but with the **exact arguments the
+Studio starts** (LLMDyno's, plus the Studio's thinking budget and the vision projector on the CPU), llama.cpp still
+b13019 (the desktop now holds ~1.15 GB):
+
+| Profile (as saved, untouched) | Arguments LLMDyno now gives | Short | Greedy | Deep | Prompt (deep) | Drafts accepted | Peak VRAM (MiB) |
+|---|---|---|---|---|---|---|---|
+| Qwen3.8-27B IQ3_XXS 64k | `--spec-type draft-mtp --spec-draft-n-max 4` | **135.6** | 144.9 | **117.4** | 2,027 | 66% | 14,982 |
+| Qwen4-35B-A3B IQ3_XXS 64k | `--n-cpu-moe 41 --moe-cache-mib 9216`, MTP 2, `--load-mode none`, `-ot per_layer_token_embd=CPU` | **141.4** | 151.2 | **132.9** | 704 | 67% | 14,795 |
+| Qwen4-35B-A3B IQ4_XS 64k | the same with a 9,472 MiB cache | **124.8** | 137.4 | **124.2** | 590 | 66% | 14,936 |
+
+Before (the top of this page): 59.8 / 57.8, 85.7 / 82.7, and 66–76 (LLMDyno's benchmarks). The vision projector and
+MTP run together (the log shows both). Every run peaked below the card's 16,303 MiB less the 1 GB margin.
+
+LLMDyno's own numbers for 0.8.0 are higher on Qwen 4 (181 / 166 and 172 / 161) on llama.cpp b13171; it now calls
+b13019 outdated (152 builds behind) and lists six newer builds that change the expert cache or MoE offload
+(`llama_cpp_status()["speed_changes"]`), b13146 among them ("look up and fill the cache within the graph").

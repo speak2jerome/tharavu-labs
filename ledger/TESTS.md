@@ -34,6 +34,17 @@ the case itself created; the permissions are taken back afterwards.
 
 ## Log
 
+### T-078 · 2026-12-13 · LLMDyno 0.8.0 (R-034) — PASS
+
+| Check | Result |
+|---|---|
+| Install | `uv tool upgrade llmdyno` did nothing: the install was pinned at 0.7.1. `uv tool install llmdyno@latest` → 0.8.0, API 1.1 (the helper accepts 1.x) |
+| The test suite | `pytest -q -x`: exit 0 (all passed) with LLMDyno 0.8.0 installed |
+| The profiles, through the Studio's own bridge (`describe`) | Qwen3.8-27B (both quants): MTP 4. Qwen4-35B-A3B IQ3_XXS / IQ4_XS: every expert in RAM, 9,216 / 9,472 MiB expert cache, MTP 2, `--load-mode none`, `-ot per_layer_token_embd=CPU`. Qwen3.6-35B-A3B unchanged |
+| Speed with the Studio's exact arguments (vision on), llama.cpp b13019 | 27B 59.8 → **135.6** short, 57.8 → **117.4** deep; Qwen 4 IQ3 85.7 → **141.4** / 82.7 → **132.9**; IQ4_XS 66–76 → **124.8** / **124.2**. Drafts accepted 66–67%; peaks 14.8–15.0 GB of 16.3 |
+| Vision with MTP | both load together (the server log: MTP draft context created; multimodal model loaded) |
+| Nothing left running | no llama-server; the GPU back to its 1.15 GB baseline |
+
 ### T-077 · 2026-12-13 · Local generation speed, 18 configurations (R-033) — the causes found
 
 | Check | Result |

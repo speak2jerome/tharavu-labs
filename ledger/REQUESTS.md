@@ -619,3 +619,15 @@ the user approved the deprecation with the security key.)
 |---|---|---|---|---|---|
 | R-033.1 | "Why is the local model so slow? … check where we are going wrong" | Our launch arguments against what is published, then 18 configurations measured on this card | `docs/evidence/model_selection/2026-12-13_local_speed.md` | – | T-077 |
 | R-033.2 | "Dont do the fixes here that can be done in LLMdyno upstream. Give exact prompt" | Every cause is in the llama-server arguments LLMDyno chooses (the Studio passes them on): nothing changed here; a prompt for LLMDyno's agent | OPEN_QUESTIONS U-14 … U-18; the prompt in the conversation | – | – |
+
+## R-034 · 2026-12-13 · LLMDyno 0.8.0 checked — done
+
+> Check the llmdyno 0.8.0 version
+
+> Status please
+
+> ETA please
+
+| # | Asked for | Read as | Where it is met | Decision | Tested |
+|---|---|---|---|---|---|
+| R-034.1 | "Check the llmdyno 0.8.0 version" | Install it, check the Studio works on it (API 1.1, the test suite), that the profiles now get the speed arguments, and measure them as R-033 did | `docs/evidence/model_selection/2026-12-13_local_speed.md` (the new section); `docs/models.md`, `docs/troubleshooting.md` | No code change: launch_spec carries the arguments | T-078 |

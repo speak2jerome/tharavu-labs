@@ -17,6 +17,13 @@ takes the guessing out:
   would change.
 - It downloads the file (resumable, checksum-verified), runs it with llama.cpp, and can benchmark models against
   each other as agents. The default model here was chosen that way ([Model and harness](#model-and-harness)).
+- **It picks the fast way to run the model** (LLMDyno 0.8 or later). A model with a built-in draft head (every
+  Unsloth quant of Qwen3.8-27B and Qwen4-35B-A3B) drafts tokens with it, and llama.cpp checks every one, so
+  answers are unchanged. A mixture of experts that doesn't fit keeps its experts in system memory with a cache of
+  the busiest on the card. The Studio uses whatever LLMDyno chooses. On a 16 GB RTX 5080 this took
+  Qwen3.8-27B from 60 to 118–136 tokens a second, and Qwen4-35B-A3B from 83–86 to 133–141. The cost is that the
+  mixture of experts reads long prompts at about 600–700 tokens a second
+  ([the measurements](evidence/model_selection/2026-12-13_local_speed.md)).
 
 ## The Models panel
 
